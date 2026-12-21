@@ -42,9 +42,13 @@ android {
     packagingOptions {
         jniLibs {
             excludes += ['META-INF/*']
+            keepDebugSymbols += ['**/*.so']
+            keepDebugSymbols += ['**/*.so']
         }
         resources {
             excludes += ['META-INF/*']
+            keepDebugSymbols += ['**/*.so']
+            keepDebugSymbols += ['**/*.so']
         }
     }
 
@@ -58,7 +62,7 @@ android {
 
     buildTypes {
         debug {
-            debuggable false
+            debuggable true
             jniDebuggable true
             minifyEnabled false
 
@@ -75,7 +79,7 @@ android {
                 strippedNativeLibsDir 'build/intermediates/stripped_native_libs/release/out/lib'
                 unstrippedNativeLibsDir 'build/intermediates/merged_native_libs/release/out/lib'
             }
-            debuggable false
+            debuggable true
             jniDebuggable true
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
