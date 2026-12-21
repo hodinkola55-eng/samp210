@@ -41,14 +41,11 @@ android {
 
     packagingOptions {
         jniLibs {
+            keepDebugSymbols += ['**/*.so']
             excludes += ['META-INF/*']
-            keepDebugSymbols += ['**/*.so']
-            keepDebugSymbols += ['**/*.so']
         }
         resources {
             excludes += ['META-INF/*']
-            keepDebugSymbols += ['**/*.so']
-            keepDebugSymbols += ['**/*.so']
         }
     }
 
