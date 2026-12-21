@@ -323,8 +323,8 @@ void MainLoop()
 void InitGui()
 {
 	// new voice
-	Plugin::OnPluginLoad();
-	Plugin::OnSampLoad();
+	//Plugin::OnPluginLoad();
+	//Plugin::OnSampLoad();
 
 	std::string font_path = string_format("%sSAMP/fonts/%s", g_pszStorage, FONT_NAME);
 	pUI = new UI(ImVec2(RsGlobal->maximumWidth, RsGlobal->maximumHeight), font_path.c_str());
