@@ -59,7 +59,7 @@ android {
 
     buildTypes {
         debug {
-            debuggable true
+            debuggable false
             jniDebuggable true
             minifyEnabled false
 
@@ -76,7 +76,7 @@ android {
                 strippedNativeLibsDir 'build/intermediates/stripped_native_libs/release/out/lib'
                 unstrippedNativeLibsDir 'build/intermediates/merged_native_libs/release/out/lib'
             }
-            debuggable true
+            debuggable false
             jniDebuggable true
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
