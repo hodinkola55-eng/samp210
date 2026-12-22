@@ -11,17 +11,30 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="20dp"
-        android:paddingTop="24dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="14dp"
+        android:paddingStart="22dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="10dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
+        <FrameLayout
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/gc_chip_active">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_gc_shield" />
+        </FrameLayout>
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -33,37 +46,40 @@
                 android:letterSpacing="0.04"
                 android:text="Серверы"
                 android:textColor="#FFFFFF"
-                android:textSize="24sp" />
+                android:textSize="20sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
                 android:fontFamily="@font/montserrat_medium"
                 android:text="Официальные миры GREEN CITY RP"
                 android:textColor="#8D99AE"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
-        <FrameLayout
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="@drawable/gc_chip_active">
-
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_gc_shield" />
-        </FrameLayout>
+        <Button
+            android:id="@+id/btn_refresh_servers"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/gc_btn_secondary"
+            android:drawableStart="@drawable/ic_gc_refresh"
+            android:drawablePadding="8dp"
+            android:fontFamily="@font/montserrat_bold"
+            android:paddingStart="14dp"
+            android:paddingEnd="16dp"
+            android:stateListAnimator="@null"
+            android:text="Обновить онлайн"
+            android:textAllCaps="false"
+            android:textColor="#F3F6FA"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <View
         android:id="@+id/servers_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
+        android:layout_marginStart="22dp"
+        android:layout_marginEnd="22dp"
         android:background="#1EFFFFFF"
         app:layout_constraintTop_toBottomOf="@+id/servers_header_block" />
 
@@ -72,35 +88,13 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clipToPadding="false"
-        android:paddingStart="18dp"
-        android:paddingTop="16dp"
-        android:paddingEnd="18dp"
-        android:paddingBottom="16dp"
-        app:layout_constraintBottom_toTopOf="@+id/btn_refresh_servers"
+        android:paddingStart="22dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="14dp"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/servers_divider" />
-
-    <Button
-        android:id="@+id/btn_refresh_servers"
-        android:layout_width="0dp"
-        android:layout_height="48dp"
-        android:layout_marginStart="18dp"
-        android:layout_marginEnd="18dp"
-        android:layout_marginBottom="16dp"
-        android:background="@drawable/gc_btn_secondary"
-        android:drawableStart="@drawable/ic_gc_refresh"
-        android:drawablePadding="0dp"
-        android:fontFamily="@font/montserrat_bold"
-        android:paddingStart="20dp"
-        android:paddingEnd="44dp"
-        android:stateListAnimator="@null"
-        android:text="Обновить онлайн"
-        android:textAllCaps="false"
-        android:textColor="#F3F6FA"
-        android:textSize="13sp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

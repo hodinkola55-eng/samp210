@@ -43,6 +43,9 @@ extern bool bGameInited;
 #include "COcclusion.h"
 #include "RealTimeShadowManager.h"
 #include "game/Widgets/WidgetGta.h"
+#include "../settings.h"
+
+extern CSettings* pSettings;
 
 extern UI* pUI;
 extern CGame* pGame;
@@ -669,7 +672,9 @@ uint32_t(*CWeapon__FireInstantHit)(CWeapon* thiz, CPedGTA* pFiringEntity, CVecto
 uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVector* vecOrigin, CVector* muzzlePosn, CEntityGTA* targetEntity,
 									 CVector* target, CVector* originForDriveBy, bool arg6, bool muzzle)
 {
-	if (pNetGame && pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed)		// CWeapon::Fire
+	if (pNetGame && pNetGame->GetPlayerPool() && pNetGame->GetPlayerPool()->GetLocalPlayer() &&
+		pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed() &&
+		pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed)		// CWeapon::Fire
     {
        	if(pFiringEntity != GamePool_FindPlayerPed())
 			return muzzle;
@@ -855,8 +860,14 @@ bool ComputeDamageResponse(CPedDamageResponseCalculator* calculator, CPedGTA* pP
 	if (!pNetGame) return false;
 
     CPedGTA* pDamager = calculator->m_pDamager;
-	if (pDamager != pGamePed && IsValidGamePed(pGamePed)) /* CCivilianPed */
-		return true;
+	if (pDamager != nullptr && pDamager != pGamePed)
+	{
+		if (FindPlayerIDFromGtaPtr(pDamager) == INVALID_PLAYER_ID &&
+			FindActorIDFromGtaPtr(pDamager) == INVALID_PLAYER_ID)
+		{
+			return true; /* CCivilianPed */
+		}
+	}
 
 	if (pPed == pGamePed) {
 		isLocalPed = true;
@@ -886,7 +897,8 @@ bool ComputeDamageResponse(CPedDamageResponseCalculator* calculator, CPedGTA* pP
 											  calculator->m_fDamageFactor,
 											  calculator->m_weaponType,
 											  calculator->m_pedPieceType);
-			if (pPlayerPool->GetAt(PlayerID)->IsNPC())
+			CRemotePlayer* pVictim = pPlayerPool->GetAt(PlayerID);
+			if (pVictim && pVictim->IsNPC())
 				return true;
 		}
 		else
@@ -907,9 +919,8 @@ bool ComputeDamageResponse(CPedDamageResponseCalculator* calculator, CPedGTA* pP
 	if (!pNetGame->m_pNetSet->bFriendlyFire)
 		return false;
 	uint8_t byteTeam = pPlayerPool->GetLocalPlayer()->m_byteTeam;
-	if (byteTeam == NO_TEAM ||
-		PlayerID == INVALID_PLAYER_ID ||
-		pPlayerPool->GetAt(PlayerID)->m_byteTeam != byteTeam) {
+	CRemotePlayer* pOther = (PlayerID != INVALID_PLAYER_ID) ? pPlayerPool->GetAt(PlayerID) : nullptr;
+	if (byteTeam == NO_TEAM || !pOther || pOther->m_byteTeam != byteTeam) {
 		return false;
 	}
 
@@ -1954,6 +1965,46 @@ void InstallSpecialHooks()
 	CHook::InlineHook("_ZN25CCustomBuildingDNPipeline18CustomPipeRenderCBEP10RwResEntryPvhj", &CCustomBuildingDNPipeline__CustomPipeRenderCB_hook, &CCustomBuildingDNPipeline__CustomPipeRenderCB);
 }
 
+static CEntityGTA* (*CPlayerPed__FindWeaponLockOnTarget_orig)(CPedGTA* thiz);
+static CEntityGTA* CPlayerPed__FindWeaponLockOnTarget_hook(CPedGTA* thiz)
+{
+    if (CWorld::PlayerInFocus != 0 || thiz != GamePool_FindPlayerPed() || !pSettings || !pSettings->Get().bAutoAim)
+    {
+        return nullptr;
+    }
+    return CPlayerPed__FindWeaponLockOnTarget_orig(thiz);
+}
+
+static CEntityGTA* (*CPlayerPed__FindNextWeaponLockOnTarget_orig)(CPedGTA* thiz, CEntityGTA* pPrev, bool bNext);
+static CEntityGTA* CPlayerPed__FindNextWeaponLockOnTarget_hook(CPedGTA* thiz, CEntityGTA* pPrev, bool bNext)
+{
+    if (CWorld::PlayerInFocus != 0 || thiz != GamePool_FindPlayerPed() || !pSettings || !pSettings->Get().bAutoAim)
+    {
+        return nullptr;
+    }
+    return CPlayerPed__FindNextWeaponLockOnTarget_orig(thiz, pPrev, bNext);
+}
+
+static void (*CPed__SetWeaponLockOnTarget_orig)(CPedGTA* thiz, CEntityGTA* pTarget);
+static void CPed__SetWeaponLockOnTarget_hook(CPedGTA* thiz, CEntityGTA* pTarget)
+{
+    if (pTarget != nullptr && (CWorld::PlayerInFocus != 0 || thiz != GamePool_FindPlayerPed() || !pSettings || !pSettings->Get().bAutoAim))
+    {
+        return;
+    }
+    CPed__SetWeaponLockOnTarget_orig(thiz, pTarget);
+}
+
+static void (*CWeaponEffects__MarkTarget_orig)(int iCrosshairId, CVector pos, uint8_t r, uint8_t g, uint8_t b, uint8_t a, float fSize, uint8_t bCam);
+static void CWeaponEffects__MarkTarget_hook(int iCrosshairId, CVector pos, uint8_t r, uint8_t g, uint8_t b, uint8_t a, float fSize, uint8_t bCam)
+{
+    if (iCrosshairId != 0 || CWorld::PlayerInFocus != 0 || !pSettings || !pSettings->Get().bAutoAim)
+    {
+        return;
+    }
+    CWeaponEffects__MarkTarget_orig(iCrosshairId, pos, r, g, b, a, fSize, bCam);
+}
+
 void InstallHooks()
 {
     CHook::Redirect("_Z13Render2dStuffv", &Render2dStuff);
@@ -1983,6 +2034,10 @@ void InstallHooks()
     CHook::InlineHook("_ZN28CPedDamageResponseCalculator21ComputeDamageResponseEP4CPedR18CPedDamageResponseb", &CPedDamageResponseCalculator__ComputeDamageResponse_hook, &CPedDamageResponseCalculator__ComputeDamageResponse);
     CHook::InlineHook("_ZN7CWeapon18ProcessLineOfSightERK7CVectorS2_R9CColPointRP7CEntity11eWeaponTypeS6_bbbbbbb", &CWeapon__ProcessLineOfSight_hook, &CWeapon__ProcessLineOfSight);
     CHook::InlineHook("_ZN11CBulletInfo9AddBulletEP7CEntity11eWeaponType7CVectorS3_", &CBulletInfo_AddBullet_hook, &CBulletInfo_AddBullet);
+    CHook::InlineHook("_ZN10CPlayerPed22FindWeaponLockOnTargetEv", &CPlayerPed__FindWeaponLockOnTarget_hook, &CPlayerPed__FindWeaponLockOnTarget_orig);
+    CHook::InlineHook("_ZN10CPlayerPed26FindNextWeaponLockOnTargetEP7CEntityb", &CPlayerPed__FindNextWeaponLockOnTarget_hook, &CPlayerPed__FindNextWeaponLockOnTarget_orig);
+    CHook::InlineHook("_ZN4CPed21SetWeaponLockOnTargetEP7CEntity", &CPed__SetWeaponLockOnTarget_hook, &CPed__SetWeaponLockOnTarget_orig);
+    CHook::InlineHook("_ZN14CWeaponEffects10MarkTargetEi7CVectorhhhhfh", &CWeaponEffects__MarkTarget_hook, &CWeaponEffects__MarkTarget_orig);
 
     //CHook::InlineHook("_ZN11CFileLoader18LoadObjectInstanceEPKc", &CFileLoader__LoadObjectInstance_hook, &CFileLoader__LoadObjectInstance);
 

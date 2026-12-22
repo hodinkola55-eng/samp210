@@ -214,11 +214,11 @@ void CRemotePlayer::Process()
 				m_pPlayerPed->m_pPed->SetVelocity(m_ofSync.vecMoveSpeed);
 			}
 
-			if ((GetTickCount() - m_dwLastRecvTick) > 1500) {
+			if ((GetTickCount() - m_dwLastRecvTick) > 3500) {
 				m_bIsAFK = true;
 			}
 
-			if (m_bIsAFK && ((GetTickCount() - m_dwLastRecvTick) > 3000))
+			if (m_bIsAFK && ((GetTickCount() - m_dwLastRecvTick) > 5000))
 			{
 				m_ofSync.lrAnalog = 0;
 				m_ofSync.udAnalog = 0;
@@ -304,19 +304,19 @@ void CRemotePlayer::Process()
 			{
 				if (!m_bIsAFK)
 				{
-					if ((GetTickCount() - m_dwLastRecvTick) > 1500)
+					if ((GetTickCount() - m_dwLastRecvTick) > 3500)
 						m_bIsAFK = true;
 				}
 			}
 			else if (!m_bIsAFK)
 			{
-				if ((GetTickCount() - m_dwLastRecvTick) > 3000)
+				if ((GetTickCount() - m_dwLastRecvTick) > 5000)
 					m_bIsAFK = true;
 			}
 		}
 		else if (GetState() == PLAYER_STATE_PASSENGER && m_pPlayerPed->IsInVehicle())
 		{
-			if((GetTickCount() - m_dwLastRecvTick) > 3000)
+			if((GetTickCount() - m_dwLastRecvTick) > 5000)
 				m_bIsAFK = true;
 
 			m_pPlayerPed->SetKeys(m_psSync.wKeys,0,0);
@@ -335,7 +335,7 @@ void CRemotePlayer::Process()
 			m_pPlayerPed->SetHealth(1000.0f);
 		}
 
-		if ((GetTickCount() - m_dwLastRecvTick) < 3000) {
+		if ((GetTickCount() - m_dwLastRecvTick) < 5000) {
 			m_bIsAFK = false;
 		}
 	}
@@ -585,7 +585,7 @@ void CRemotePlayer::HandleDeath()
 
 void CRemotePlayer::StoreOnFootFullSyncData(ONFOOT_SYNC_DATA *ofSync, uint32_t dwTime)
 {
-	if (dwTime == 0 || dwTime - m_dwLastStoredSyncDataTime >= 0)
+	if (dwTime == 0 || (int32_t)(dwTime - m_dwLastStoredSyncDataTime) >= 0)
 	{
 		m_dwLastStoredSyncDataTime = dwTime;
 		memcpy(&m_ofSync, ofSync, sizeof(ONFOOT_SYNC_DATA));
@@ -611,7 +611,7 @@ void CRemotePlayer::StoreOnFootFullSyncData(ONFOOT_SYNC_DATA *ofSync, uint32_t d
 // 0.3.7
 void CRemotePlayer::StoreInCarFullSyncData(INCAR_SYNC_DATA* picSync, uint32_t dwTime)
 {
-	if (!dwTime || dwTime - m_dwLastStoredSyncDataTime >= 0) {
+	if (!dwTime || (int32_t)(dwTime - m_dwLastStoredSyncDataTime) >= 0) {
 		m_dwLastStoredSyncDataTime = dwTime;
 		memcpy(&m_icSync, picSync, sizeof(INCAR_SYNC_DATA));
 		m_VehicleID = picSync->VehicleID;
@@ -657,6 +657,7 @@ float DecompressAspectRatio(char v)
 void CRemotePlayer::StoreAimFullSyncData(AIM_SYNC_DATA* paimSync)
 {
 	if (!m_pPlayerPed) return;
+	m_dwLastRecvTick = GetTickCount();
 	m_pPlayerPed->SetCameraMode(paimSync->byteCamMode);
 
 	CAMERA_AIM Aim;

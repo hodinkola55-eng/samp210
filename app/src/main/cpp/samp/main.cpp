@@ -242,6 +242,7 @@ void ApplyAllEngineSettings() {
 	SetMobileSetting(5, sh);            // MOB_SH
 	SetMobileSetting(6, s.bAutoAim ? 0 : 1); // MOB_TAR (0=lock-on, 1=free)
 	SetMobileSetting(7, carRef);        // CAR_REF
+	SetMobileSetting(10, 0);            // CAR_CAM_HEIGHT (0=low behind car 1.3, 1=high 3.0)
 	SetMobileSetting(11, sfx);          // FEA_SFX
 	SetMobileSetting(12, mus);          // FEA_MUS
 	SetMobileSetting(15, s.bInvertY ? 1 : 0); // FEC_ILU

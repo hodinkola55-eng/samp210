@@ -10,11 +10,18 @@
 #include "WidgetRegionLook.h"
 #include "TouchInterface.h"
 #include "WidgetButton.h"
+#include "settings.h"
 
 extern CNetGame *pNetGame;
 extern CGame *pGame;
+extern CSettings *pSettings;
 extern bool ShouldHideFireButtons();
 extern bool IsAimToggleActive();
+
+static bool IsFreeAimFireMode()
+{
+    return !pSettings || !pSettings->Get().bAutoAim;
+}
 
 static bool IsFireWidget(CWidgetGta* pWidget)
 {
@@ -23,6 +30,30 @@ static bool IsFireWidget(CWidgetGta* pWidget)
         || pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VC_SHOOT]
         || pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VC_SHOOT_ALT]
         || pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_SHOOT_LOOK];
+}
+
+static bool IsActiveAimFireWidget(CWidgetGta* pWidget)
+{
+    if (!pWidget || !CTouchInterface::m_pWidgets) return false;
+    if (IsFreeAimFireMode())
+    {
+        return pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VC_SHOOT];
+    }
+    return pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_ATTACK];
+}
+
+static bool ShouldForceHideWidget(CWidgetGta* pWidget)
+{
+    if (!IsFireWidget(pWidget)) return false;
+    if (ShouldHideFireButtons()) return true;
+    // While aiming a firearm on foot, show EXACTLY ONE fire button matching aim mode
+    if (IsAimToggleActive() && !IsActiveAimFireWidget(pWidget)) return true;
+    return false;
+}
+
+static bool ShouldForceShowWidget(CWidgetGta* pWidget)
+{
+    return IsAimToggleActive() && IsActiveAimFireWidget(pWidget);
 }
 
 static void ForceHideFireWidget(CWidgetGta* pWidget)
@@ -163,13 +194,17 @@ void CWidget__SetEnabled_hook(CWidgetGta* pWidget, bool bEnabled)
 {
     if(pNetGame)
     {
-        if (IsFireWidget(pWidget) && ShouldHideFireButtons())
+        if (ShouldForceHideWidget(pWidget))
         {
             g_bFireWidgetsWereHidden = true;
             g_iFireRestoreFrames = 4;
             CWidget__SetEnabled(pWidget, false);
             ForceHideFireWidget(pWidget);
             return;
+        }
+        else if (ShouldForceShowWidget(pWidget))
+        {
+            bEnabled = true;
         }
         else switch(ProcessFixedWidget(pWidget))
         {
@@ -187,20 +222,17 @@ void (*CWidgetButton__Update)(CWidgetButton* thiz);
 void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     if(pNetGame)
     {
-        if (IsFireWidget(thiz))
+        if (ShouldForceHideWidget(thiz))
         {
-            if (ShouldHideFireButtons())
-            {
-                g_bFireWidgetsWereHidden = true;
-                g_iFireRestoreFrames = 4;
-                ForceHideFireWidget(thiz);
-                return;
-            }
-            else if (g_iFireRestoreFrames > 0 && IsPlayerOnFoot())
-            {
-                thiz->m_bEnabled = true;
-                thiz->m_Color.a = 255;
-            }
+            g_bFireWidgetsWereHidden = true;
+            g_iFireRestoreFrames = 4;
+            ForceHideFireWidget(thiz);
+            return;
+        }
+        if (ShouldForceShowWidget(thiz) || (IsFireWidget(thiz) && !IsAimToggleActive() && g_iFireRestoreFrames > 0 && IsPlayerOnFoot()))
+        {
+            thiz->m_bEnabled = true;
+            thiz->m_Color.a = 255;
         }
         switch(ProcessFixedWidget(thiz))
         {
@@ -215,7 +247,7 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
 void (*CWidgetButton__Draw)(CWidgetButton* thiz);
 void CWidgetButton__Draw_hook(CWidgetButton* thiz)
 {
-    if (pNetGame && IsFireWidget(thiz) && ShouldHideFireButtons())
+    if (pNetGame && ShouldForceHideWidget(thiz))
     {
         ForceHideFireWidget(thiz);
         return;
@@ -226,14 +258,14 @@ void CWidgetButton__Draw_hook(CWidgetButton* thiz)
 void (*CWidgetButtonAttack__Update)(CWidgetButton* thiz);
 void CWidgetButtonAttack__Update_hook(CWidgetButton* thiz)
 {
-    if (pNetGame && ShouldHideFireButtons())
+    if (pNetGame && ShouldForceHideWidget(thiz))
     {
         g_bFireWidgetsWereHidden = true;
         g_iFireRestoreFrames = 4;
         ForceHideFireWidget(thiz);
         return;
     }
-    bool restore = (pNetGame && IsPlayerOnFoot() && (g_bFireWidgetsWereHidden || g_iFireRestoreFrames > 0 || IsAimToggleActive()));
+    bool restore = (pNetGame && IsPlayerOnFoot() && (ShouldForceShowWidget(thiz) || (!IsAimToggleActive() && (g_bFireWidgetsWereHidden || g_iFireRestoreFrames > 0))));
     if (restore)
     {
         thiz->m_bEnabled = true;
@@ -251,14 +283,14 @@ void CWidgetButtonAttack__Update_hook(CWidgetButton* thiz)
 void (*CWidgetButtonVCShoot__Update)(CWidgetButton* thiz);
 void CWidgetButtonVCShoot__Update_hook(CWidgetButton* thiz)
 {
-    if (pNetGame && ShouldHideFireButtons())
+    if (pNetGame && ShouldForceHideWidget(thiz))
     {
         g_bFireWidgetsWereHidden = true;
         g_iFireRestoreFrames = 4;
         ForceHideFireWidget(thiz);
         return;
     }
-    bool restore = (pNetGame && IsPlayerOnFoot() && (g_bFireWidgetsWereHidden || g_iFireRestoreFrames > 0 || IsAimToggleActive()));
+    bool restore = (pNetGame && IsPlayerOnFoot() && ShouldForceShowWidget(thiz));
     if (restore)
     {
         thiz->m_bEnabled = true;
@@ -268,6 +300,8 @@ void CWidgetButtonVCShoot__Update_hook(CWidgetButton* thiz)
     {
         thiz->m_bEnabled = true;
         thiz->m_Color.a = 255;
+        g_bFireWidgetsWereHidden = false;
+        if (g_iFireRestoreFrames > 0) g_iFireRestoreFrames--;
     }
 }
 

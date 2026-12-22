@@ -78,14 +78,16 @@
 
     <activity
         android:name=".launcher.MainActivity"
-        android:screenOrientation="portrait"
+        android:screenOrientation="sensorLandscape"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
         android:theme="@style/Theme.AppCompat.NoActionBar"
         android:windowSoftInputMode="adjustResize">
     </activity>
 
     <activity
         android:name=".launcher.SplashActivity"
-        android:screenOrientation="portrait"
+        android:screenOrientation="sensorLandscape"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
         android:exported="true"
         android:theme="@style/Theme.AppCompat.NoActionBar">
         <intent-filter>
@@ -96,7 +98,8 @@
 
     <activity
         android:name=".launcher.UpdateActivity"
-        android:screenOrientation="portrait"
+        android:screenOrientation="sensorLandscape"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
         android:theme="@style/Theme.AppCompat.NoActionBar">
     </activity>
 

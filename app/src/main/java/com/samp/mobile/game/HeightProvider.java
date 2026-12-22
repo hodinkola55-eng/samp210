@@ -16,6 +16,7 @@ public class HeightProvider extends PopupWindow implements ViewTreeObserver.OnGl
     private HeightListener listener;
     private int heightMaxHorizontal; // Record the maximum height of the pop content area
     private int heightMaxVertical; // Record the maximum height of the pop content area
+    private int lastOrientation = -1;
 
     public HeightProvider(final Activity activity) {
         super(activity);
@@ -75,6 +76,15 @@ public class HeightProvider extends PopupWindow implements ViewTreeObserver.OnGl
     public void onGlobalLayout() {
         Rect rect = new Rect();
         rootView.getWindowVisibleDisplayFrame(rect);
+        int orientation = mActivity.getResources().getConfiguration().orientation;
+        if (orientation != lastOrientation) {
+            lastOrientation = orientation;
+            if (rect.bottom > rect.right) {
+                heightMaxVertical = rect.bottom;
+            } else {
+                heightMaxHorizontal = rect.bottom;
+            }
+        }
         int keyboardHeight = 0;
         if(rect.bottom > rect.right)
         {
@@ -97,7 +107,7 @@ public class HeightProvider extends PopupWindow implements ViewTreeObserver.OnGl
             keyboardHeight = 0;
         }
         if (listener != null) {
-            listener.onHeightChanged(mActivity.getResources().getConfiguration().orientation, keyboardHeight);
+            listener.onHeightChanged(orientation, keyboardHeight);
         }
     }
 

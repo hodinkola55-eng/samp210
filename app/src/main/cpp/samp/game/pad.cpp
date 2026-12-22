@@ -438,6 +438,7 @@ static std::atomic<bool> g_bAimToggled{false};
 static std::atomic<bool> g_bAimEnterPulse{false};
 static std::atomic<bool> g_bAimPendingClear{false};
 static std::atomic<int> g_iAimExitFrames{0};
+static std::atomic<int> g_iAimReenterCooldown{0};
 
 static bool IsLocalAimable()
 {
@@ -456,14 +457,16 @@ void SetAimToggleState(bool enabled)
     {
         g_bAimPendingClear.store(false);
         g_iAimExitFrames.store(0);
+        g_iAimReenterCooldown.store(0);
         g_bAimToggled.store(true);
         g_bAimEnterPulse.store(true);
     }
     else
     {
         g_bAimEnterPulse.store(false);
+        g_iAimReenterCooldown.store(0);
         g_bAimToggled.store(false);
-        g_iAimExitFrames.store(6);
+        g_iAimExitFrames.store(10);
         g_bAimPendingClear.store(true);
     }
 }
@@ -488,15 +491,27 @@ bool ShouldHideFireButtons()
 
 void ProcessAimControlOnGameThread()
 {
-    if (g_bAimToggled.load() && !IsLocalAimable())
+    bool bAimable = IsLocalAimable();
+    if (g_bAimToggled.load() && !bAimable)
     {
         g_bAimToggled.store(false);
         g_bAimEnterPulse.store(false);
-        g_iAimExitFrames.store(6);
+        g_iAimReenterCooldown.store(0);
+        g_iAimExitFrames.store(10);
         g_bAimPendingClear.store(true);
     }
 
-    if (g_bAimPendingClear.exchange(false))
+    bool bNeedClear = g_bAimPendingClear.exchange(false);
+#if !VER_x32
+    static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + 0xBBA8D0);
+    bool bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + 0x4B8154, &TheCamera);
+    if (!g_bAimToggled.load() && bAimable && bIsTargeting)
+    {
+        bNeedClear = true;
+    }
+#endif
+
+    if (bNeedClear)
     {
         LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
 #if !VER_x32
@@ -508,7 +523,6 @@ void ProcessAimControlOnGameThread()
                 CHook::CallFunction<void>(g_libGTASA + 0x59F3EC, ped->m_pPed, nullptr); // CPed::SetWeaponLockOnTarget(nullptr)
             }
         }
-        static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + 0xBBA8D0);
         CHook::CallFunction<void>(g_libGTASA + 0x4B81DC, &TheCamera); // CCamera::ClearPlayerWeaponMode
         CHook::CallFunction<void>(g_libGTASA + 0x708D5C, 0);          // CWeaponEffects::ClearCrossHair(0)
 #endif
@@ -524,25 +538,44 @@ bool CPad__GetEnterTargeting_hook(uintptr_t thiz)
     }
     else
     {
-        if (g_bAimToggled.load())
+        if (IsLocalAimable())
         {
-            if (!IsLocalAimable())
-            {
-                g_bAimToggled.store(false);
-                g_bAimEnterPulse.store(false);
-                g_iAimExitFrames.store(6);
-                g_bAimPendingClear.store(true);
-            }
-            else
+            if (g_bAimToggled.load())
             {
                 static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
                 bool bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x3D9F54 + 1 : 0x4B8154), &TheCamera);
-                if (g_bAimEnterPulse.exchange(false) || !bIsTargeting)
+                LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = true;
+                if (g_bAimEnterPulse.exchange(false))
                 {
-                    LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = true;
+                    g_iAimReenterCooldown.store(8);
                     return true;
                 }
+                if (!bIsTargeting)
+                {
+                    int cd = g_iAimReenterCooldown.load();
+                    if (cd <= 0)
+                    {
+                        g_iAimReenterCooldown.store(8);
+                        return true;
+                    }
+                    g_iAimReenterCooldown.store(cd - 1);
+                }
+                else
+                {
+                    g_iAimReenterCooldown.store(0);
+                }
+                return false;
             }
+            // Authoritative off: never fall through to vanilla touch-latching!
+            LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
+            return false;
+        }
+        if (g_bAimToggled.load())
+        {
+            g_bAimToggled.store(false);
+            g_bAimEnterPulse.store(false);
+            g_iAimExitFrames.store(10);
+            g_bAimPendingClear.store(true);
         }
         if (g_iAimExitFrames.load() > 0)
         {
@@ -563,12 +596,6 @@ bool CPad__GetExitTargeting_hook(uintptr_t thiz)
 {
     if (!CWorld::PlayerInFocus)
     {
-        if (g_iAimExitFrames.load() > 0)
-        {
-            g_iAimExitFrames.fetch_sub(1);
-            LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
-            return true;
-        }
         if (g_bAimToggled.load())
         {
             if (IsLocalAimable())
@@ -577,6 +604,28 @@ bool CPad__GetExitTargeting_hook(uintptr_t thiz)
             }
             g_bAimToggled.store(false);
             g_bAimPendingClear.store(true);
+            return true;
+        }
+        if (IsLocalAimable())
+        {
+            static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+            bool bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x3D9F54 + 1 : 0x4B8154), &TheCamera);
+            int frames = g_iAimExitFrames.load();
+            if (frames > 0)
+            {
+                g_iAimExitFrames.store(frames - 1);
+            }
+            if (bIsTargeting || frames > 0)
+            {
+                LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
+                return true;
+            }
+            return false;
+        }
+        if (g_iAimExitFrames.load() > 0)
+        {
+            g_iAimExitFrames.fetch_sub(1);
+            LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
             return true;
         }
     }
@@ -640,7 +689,10 @@ uint32_t CCamera_IsTargetingActive_hook(uintptr_t thiz, CPedGTA* pPed)
         /* CCamera::IsTargetingActive */
         static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
         uint32_t bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x3D9F54 + 1 : 0x4B8154), &TheCamera);
-
+        if (g_bAimToggled.load() && IsLocalAimable())
+        {
+            bIsTargeting = 1;
+        }
         LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = bIsTargeting;
         return bIsTargeting;
     }

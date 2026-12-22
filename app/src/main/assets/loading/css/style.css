@@ -1,0 +1,171 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #000000;
+  font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+}
+
+.loading-screen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #000000;
+}
+
+/* Верхнее левое зелёное свечение */
+.bg-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100vh;
+  width: auto;
+  max-width: none;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Храм Василия Блаженного справа снизу */
+.cathedral {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 94.25vh;
+  width: auto;
+  max-width: none;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* CRMP Mobile в левом верхнем углу */
+.crmp-label {
+  position: absolute;
+  top: 1.95vh;
+  left: 1.55vw;
+  z-index: 10;
+  color: #ffffff;
+  font-size: clamp(11px, 2.05vh, 23px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* Логотип G + GREEN CITY сверху по центру */
+.brand-logo {
+  position: absolute;
+  top: 0.85vh;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 27.55vh;
+  width: auto;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Центральная надпись ЗАГРУЗКА */
+.main-title {
+  position: absolute;
+  top: 51.3%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  height: 18.74vh;
+  width: auto;
+  max-width: 82vw;
+  object-fit: contain;
+  z-index: 6;
+  pointer-events: none;
+}
+
+/* Нижний блок Loading... + белый баллон */
+.loader-block {
+  position: absolute;
+  bottom: 6.77vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.loading-text {
+  color: #ffffff;
+  font-size: clamp(14px, 3.65vh, 41px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  margin-bottom: 1.85vh;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  min-width: 8.6ch;
+  text-align: center;
+}
+
+/* Белый баллон (капсула) — прозрачный внутри, чтобы справа просвечивал собор 1 в 1 */
+.progress-capsule {
+  width: min(70.7vh, 78vw);
+  height: 6.96vh;
+  min-height: 30px;
+  border: max(3px, 1.02vh) solid #ffffff;
+  border-radius: max(10px, 2.41vh);
+  padding: max(2.5px, 0.88vh) max(3px, 0.93vh);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.progress-track {
+  width: 100%;
+  height: 100%;
+  border-radius: max(2px, 0.38vh);
+  overflow: hidden;
+  position: relative;
+}
+
+/* Белая полоса загрузки внутри баллона */
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  background-color: #ffffff;
+  border-radius: max(2px, 0.35vh);
+  will-change: width;
+}
+
+/* Адаптация под портретный экран (если открыть вертикально) */
+@media (max-aspect-ratio: 4 / 3) {
+  .cathedral {
+    height: 58vh;
+    right: -6vw;
+  }
+  .bg-glow {
+    height: 75vh;
+  }
+  .brand-logo {
+    top: 3vh;
+    height: 20vh;
+  }
+  .main-title {
+    height: auto;
+    width: 86vw;
+  }
+  .progress-capsule {
+    width: 82vw;
+    height: 5.5vh;
+    border-width: 4px;
+    border-radius: 14px;
+    padding: 4px;
+  }
+}

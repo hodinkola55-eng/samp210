@@ -7,12 +7,12 @@
     android:background="#070A0F"
     android:keepScreenOn="true">
 
-    <!-- Persistent atmospheric obsidian backdrop across all launcher tabs -->
+    <!-- Persistent atmospheric obsidian widescreen backdrop -->
     <ImageView
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:scaleType="centerCrop"
-        android:src="@drawable/bg"
+        android:src="@drawable/bg_pause"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -39,7 +39,7 @@
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/constraintLayout"
         android:layout_width="match_parent"
-        android:layout_height="68dp"
+        android:layout_height="52dp"
         android:background="@drawable/gc_dock_bg"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
