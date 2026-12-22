@@ -490,6 +490,70 @@ bool ShouldHideFireButtons()
     return IsLocalAimable() && !g_bAimToggled.load();
 }
 
+static void ClearLocalFreeAimFlag(CPedGTA* pPed)
+{
+#if !VER_x32
+    if (!pPed) return;
+    uintptr_t pPlayerData = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(pPed) + 0x540);
+    if (!pPlayerData) return;
+    uint8_t* pFlags = reinterpret_cast<uint8_t*>(pPlayerData + 0x48);
+    *pFlags &= static_cast<uint8_t>(~0x08u); // CPlayerPedData::m_bFreeAiming
+#else
+    (void)pPed;
+#endif
+}
+
+static uintptr_t GetLocalUseGunTask(CPedGTA* pPed)
+{
+#if !VER_x32
+    if (!pPed) return 0;
+    uintptr_t pIntell = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(pPed) + 0x538);
+    if (!pIntell) return 0;
+    return CHook::CallFunction<uintptr_t>(g_libGTASA + 0x5BCB80, pIntell); // CPedIntelligence::GetTaskUseGun
+#else
+    (void)pPed;
+    return 0;
+#endif
+}
+
+static bool (*CTaskSimpleUseGun__PlayerPassiveControlGun_orig)(uintptr_t thiz);
+static bool CTaskSimpleUseGun__PlayerPassiveControlGun_hook(uintptr_t thiz)
+{
+#if !VER_x32
+    if (g_bAimToggled.load() && IsLocalAimable() && pGame)
+    {
+        CPlayerPed* ped = pGame->FindPlayerPed();
+        if (ped && ped->m_pPed && GetLocalUseGunTask(ped->m_pPed) == thiz)
+        {
+            // Prevent GTA from writing eGunCommand::END_LEISURE (6) after releasing a single tap shot!
+            int8_t* pNextCmd = reinterpret_cast<int8_t*>(thiz + 0x17);
+            if (*pNextCmd <= 0 || *pNextCmd == 6 || *pNextCmd == 7)
+            {
+                *pNextCmd = 1; // eGunCommand::AIM
+            }
+            return true;
+        }
+    }
+#endif
+    return CTaskSimpleUseGun__PlayerPassiveControlGun_orig(thiz);
+}
+
+static bool (*CTaskSimpleUseGun__ControlGun_orig)(uintptr_t thiz, CPedGTA* pPed, CEntityGTA* pTarget, int8_t nCommand);
+static bool CTaskSimpleUseGun__ControlGun_hook(uintptr_t thiz, CPedGTA* pPed, CEntityGTA* pTarget, int8_t nCommand)
+{
+#if !VER_x32
+    if (!g_bAllowClearAim.load() && g_bAimToggled.load() && IsLocalAimable() && pPed == GamePool_FindPlayerPed())
+    {
+        // Keep aim locked instead of letting walk/idle branches send END_LEISURE (6) or END_NOW (7)
+        if (nCommand == 6 || nCommand == 7)
+        {
+            nCommand = 1; // eGunCommand::AIM
+        }
+    }
+#endif
+    return CTaskSimpleUseGun__ControlGun_orig(thiz, pPed, pTarget, nCommand);
+}
+
 static void (*CCamera__ClearPlayerWeaponMode_orig)(uintptr_t thiz);
 static void CCamera__ClearPlayerWeaponMode_hook(uintptr_t thiz)
 {
@@ -498,24 +562,6 @@ static void CCamera__ClearPlayerWeaponMode_hook(uintptr_t thiz)
         return; // Keep aim locked while aim toggle button is active
     }
     CCamera__ClearPlayerWeaponMode_orig(thiz);
-}
-
-static void AbortLocalUseGunTask(CPedGTA* pPed)
-{
-#if !VER_x32
-    if (!pPed) return;
-    uintptr_t pIntell = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(pPed) + 0x538);
-    if (!pIntell) return;
-    uintptr_t pGunTask = CHook::CallFunction<uintptr_t>(g_libGTASA + 0x5BCB80, pIntell); // CPedIntelligence::GetTaskUseGun
-    if (pGunTask)
-    {
-        CHook::CallFunction<bool>(g_libGTASA + 0x5DDB04, pGunTask, pPed, 2, nullptr); // MakeAbortable(ABORT_PRIORITY_IMMEDIATE)
-        CHook::CallFunction<void>(g_libGTASA + 0x5DFF74, pGunTask, pPed);             // ClearAnim
-        CHook::CallFunction<void>(g_libGTASA + 0x64E5C8, pIntell + 0x8, nullptr, 0);  // SetTaskSecondary(nullptr, TASK_SECONDARY_ATTACK)
-    }
-#else
-    (void)pPed;
-#endif
 }
 
 void ProcessAimControlOnGameThread()
@@ -530,57 +576,56 @@ void ProcessAimControlOnGameThread()
         g_bAimPendingClear.store(true);
     }
 
-    bool bNeedClear = g_bAimPendingClear.exchange(false);
-    bool bForceAbortTask = bNeedClear;
+    if (!pGame) return;
+    CPlayerPed* ped = pGame->FindPlayerPed();
+    CPedGTA* pPed = ped ? ped->m_pPed : nullptr;
+
+    // Always keep m_bFreeAiming cleared when aim toggle is OFF so sprint/jump never get stuck hidden.
+    if (!g_bAimToggled.load() && pPed)
+    {
+        ClearLocalFreeAimFlag(pPed);
+    }
+
+    if (!g_bAimPendingClear.exchange(false))
+    {
+        return;
+    }
+
+    // ONE-SHOT graceful exit (never spam MakeAbortable/SetTaskSecondary every frame!)
+    LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
 #if !VER_x32
     static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + 0xBBA8D0);
-    bool bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + 0x4B8154, &TheCamera);
-    if (!g_bAimToggled.load() && bAimable)
+    g_bAllowClearAim.store(true);
+    if (pPed)
     {
-        if (bIsTargeting)
+        ClearLocalFreeAimFlag(pPed);
+        CHook::CallFunction<void>(g_libGTASA + 0x59F3EC, pPed, nullptr); // CPed::SetWeaponLockOnTarget(nullptr)
+        uintptr_t pGunTask = GetLocalUseGunTask(pPed);
+        if (pGunTask)
         {
-            bNeedClear = true;
-        }
-        if (pGame && pGame->FindPlayerPed() && pGame->FindPlayerPed()->m_pPed)
-        {
-            uintptr_t pIntell = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(pGame->FindPlayerPed()->m_pPed) + 0x538);
-            if (pIntell && CHook::CallFunction<uintptr_t>(g_libGTASA + 0x5BCB80, pIntell))
+            // Ask GTA's own task loop to finish cleanly via END_NOW (7) — preserves walk/sprint/jump state.
+            *reinterpret_cast<int8_t*>(pGunTask + 0x17) = 7;
+            if (CTaskSimpleUseGun__ControlGun_orig)
             {
-                bForceAbortTask = true;
+                CTaskSimpleUseGun__ControlGun_orig(pGunTask, pPed, nullptr, 7);
+            }
+            else
+            {
+                CHook::CallFunction<bool>(g_libGTASA + 0x5DFB64, pGunTask, pPed, nullptr, 7);
             }
         }
     }
-#endif
-
-    if (bNeedClear || bForceAbortTask)
+    if (CCamera__ClearPlayerWeaponMode_orig)
     {
-        LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
-#if !VER_x32
-        g_bAllowClearAim.store(true);
-        if (pGame)
-        {
-            CPlayerPed* ped = pGame->FindPlayerPed();
-            if (ped && ped->m_pPed)
-            {
-                CHook::CallFunction<void>(g_libGTASA + 0x59F3EC, ped->m_pPed, nullptr); // CPed::SetWeaponLockOnTarget(nullptr)
-                if (bForceAbortTask)
-                {
-                    AbortLocalUseGunTask(ped->m_pPed);
-                }
-            }
-        }
-        if (CCamera__ClearPlayerWeaponMode_orig)
-        {
-            CCamera__ClearPlayerWeaponMode_orig(reinterpret_cast<uintptr_t>(&TheCamera));
-        }
-        else
-        {
-            CHook::CallFunction<void>(g_libGTASA + 0x4B81DC, &TheCamera);
-        }
-        CHook::CallFunction<void>(g_libGTASA + 0x708D5C, 0);          // CWeaponEffects::ClearCrossHair(0)
-        g_bAllowClearAim.store(false);
-#endif
+        CCamera__ClearPlayerWeaponMode_orig(reinterpret_cast<uintptr_t>(&TheCamera));
     }
+    else
+    {
+        CHook::CallFunction<void>(g_libGTASA + 0x4B81DC, &TheCamera);
+    }
+    CHook::CallFunction<void>(g_libGTASA + 0x708D5C, 0); // CWeaponEffects::ClearCrossHair(0)
+    g_bAllowClearAim.store(false);
+#endif
 }
 
 bool (*CPad__GetEnterTargeting)(uintptr_t thiz);
@@ -1221,6 +1266,8 @@ void HookCPad()
     CHook::InlineHook("_ZN4CPad19GetPedWalkLeftRightEv", &CPad__GetPedWalkLeftRight_hook, &CPad__GetPedWalkLeftRight);
     CHook::InlineHook("_ZN4CPad16GetPedWalkUpDownEv", &CPad__GetPedWalkUpDown_hook, &CPad__GetPedWalkUpDown);
     CHook::InlineHook("_ZN7CCamera21ClearPlayerWeaponModeEv", &CCamera__ClearPlayerWeaponMode_hook, &CCamera__ClearPlayerWeaponMode_orig);
+    CHook::InlineHook("_ZN17CTaskSimpleUseGun23PlayerPassiveControlGunEv", &CTaskSimpleUseGun__PlayerPassiveControlGun_hook, &CTaskSimpleUseGun__PlayerPassiveControlGun_orig);
+    CHook::InlineHook("_ZN17CTaskSimpleUseGun10ControlGunEP4CPedP7CEntitya", &CTaskSimpleUseGun__ControlGun_hook, &CTaskSimpleUseGun__ControlGun_orig);
 
     CHook::InlineHook("_ZN4CPad9GetSprintEi", &CPad__GetSprint_hook, &CPad__GetSprint);
     CHook::InlineHook("_ZN4CPad12JumpJustDownEv", &CPad__JumpJustDown_hook, &CPad__JumpJustDown);
