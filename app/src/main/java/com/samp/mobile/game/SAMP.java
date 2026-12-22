@@ -328,7 +328,6 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         Log.i(TAG, "**** onCreate");
         installJavaCrashHandler();
         super.onCreate(savedInstanceState);
-        FullscreenHelper.apply(this);
 
         //if(!SignatureChecker.isSignatureValid(this, getPackageName()))
         //{

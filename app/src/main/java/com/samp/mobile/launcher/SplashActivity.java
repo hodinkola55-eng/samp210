@@ -24,10 +24,30 @@ public class SplashActivity extends AppCompatActivity {
     private TextView mStatusText;
     private boolean mNavigated = false;
 
+    private void installLauncherCrashHandler() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                java.io.File dir = getExternalFilesDir(null);
+                if (dir != null) {
+                    java.io.File out = new java.io.File(dir, "launcher_crash.log");
+                    java.io.FileWriter fw = new java.io.FileWriter(out, true);
+                    fw.write("=== CRASH " + new java.util.Date() + " [" + thread.getName() + "] ===\n");
+                    fw.write(android.util.Log.getStackTraceString(throwable) + "\n");
+                    fw.close();
+                }
+            } catch (Throwable ignored) {
+            }
+            if (prev != null) {
+                prev.uncaughtException(thread, throwable);
+            }
+        });
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        installLauncherCrashHandler();
         super.onCreate(savedInstanceState);
-        FullscreenHelper.apply(this);
         setContentView(R.layout.activity_splash);
         FullscreenHelper.apply(this);
         Config.currentContext = this;

@@ -46,10 +46,23 @@ public class UpdateChecker {
         return sQueue;
     }
 
+    public static final String VERSION_API_URL = "https://api.github.com/repos/hodinkola55-eng/samp210/contents/version.json?ref=main";
+
     public static void fetchRemoteConfig(Context context, Callback callback) {
+        // Prefer GitHub Contents API first (no Fastly CDN 5-min stale cache), fallback to raw URL.
+        fetchFromUrl(context, Config.cacheBust(VERSION_API_URL), true, ok -> {
+            if (ok) {
+                if (callback != null) callback.onResult(true);
+            } else {
+                fetchFromUrl(context, Config.cacheBust(Config.VERSION_URL), false, callback);
+            }
+        });
+    }
+
+    private static void fetchFromUrl(Context context, String url, boolean isGitHubApi, Callback callback) {
         StringRequest req = new StringRequest(
                 Request.Method.GET,
-                Config.cacheBust(Config.VERSION_URL),
+                url,
                 response -> {
                     boolean ok = parseVersionJson(response);
                     if (callback != null) {
@@ -57,20 +70,31 @@ public class UpdateChecker {
                     }
                 },
                 error -> {
-                    Log.w(Config.TAG, "version.json fetch failed: " + error);
+                    Log.w(Config.TAG, "version.json fetch failed (" + url + "): " + error);
                     if (callback != null) {
                         callback.onResult(false);
                     }
                 }
         ) {
             @Override
+            public java.util.Map<String, String> getHeaders() {
+                java.util.Map<String, String> headers = new java.util.HashMap<>();
+                headers.put("Cache-Control", "no-cache, no-store, must-revalidate");
+                headers.put("Pragma", "no-cache");
+                if (isGitHubApi) {
+                    headers.put("Accept", "application/vnd.github.raw+json");
+                }
+                return headers;
+            }
+
+            @Override
             protected Response<String> parseNetworkResponse(NetworkResponse response) {
                 String utf8 = new String(response.data, StandardCharsets.UTF_8);
-                return Response.success(utf8, HttpHeaderParser.parseCacheHeaders(response));
+                return Response.success(utf8, null);
             }
         };
         req.setShouldCache(false);
-        req.setRetryPolicy(new DefaultRetryPolicy(8000, 1, 1.0f));
+        req.setRetryPolicy(new DefaultRetryPolicy(7000, 1, 1.0f));
         getQueue(context).add(req);
     }
 

@@ -89,7 +89,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        FullscreenHelper.apply(this);
         setContentView(R.layout.activity_main);
         FullscreenHelper.apply(this);
         Config.currentContext = this;
