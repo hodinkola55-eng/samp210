@@ -30,10 +30,12 @@ void CPlayerTags::Render(ImGuiRenderer* renderer)
 
     static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
 
-	if (pNetGame && pNetGame->m_pNetSet->bShowNameTags)
+	if (pNetGame && pNetGame->m_pNetSet && pNetGame->m_pNetSet->bShowNameTags && pGame)
 	{
 		CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
-        matLocal = pGame->FindPlayerPed()->m_pPed->GetMatrix().ToRwMatrix();
+		CPlayerPed* pLocalPed = pGame->FindPlayerPed();
+		if (!pPlayerPool || !pLocalPed || !pLocalPed->m_pPed) return;
+		matLocal = pLocalPed->m_pPed->GetMatrix().ToRwMatrix();
 
 		for (PLAYERID playerId = 0; playerId < MAX_PLAYERS; playerId++)
 		{
@@ -45,7 +47,7 @@ void CPlayerTags::Render(ImGuiRenderer* renderer)
 				{
 					CPlayerPed* pPlayerPed = pRemotePlayer->GetPlayerPed();
 
-					if (pPlayerPed && pPlayerPed->m_pPed->GetDistanceFromCamera() <= pNetGame->m_pNetSet->fNameTagDrawDistance)
+					if (pPlayerPed && pPlayerPed->m_pPed && pPlayerPed->m_pPed->GetDistanceFromCamera() <= pNetGame->m_pNetSet->fNameTagDrawDistance)
 					{
 						/*if (pRemotePlayer->GetState() == PLAYER_STATE_DRIVER &&
 							pRemotePlayer->m_pCurrentVehicle &&
@@ -75,7 +77,8 @@ void CPlayerTags::Render(ImGuiRenderer* renderer)
 
 						if (!pNetGame->m_pNetSet->bNameTagLOS || dwHitEntity && !pRemotePlayer->IsNPC())
 						{
-							sprintf(szNickBuf, "%s (%d)", pPlayerPool->GetPlayerName(playerId), playerId);
+							const char* playerName = pPlayerPool->GetPlayerName(playerId);
+							snprintf(szNickBuf, sizeof(szNickBuf), "%s (%d)", playerName ? playerName : "", playerId);
 							this->Draw(renderer,&vecPos, szNickBuf,
 								pRemotePlayer->GetPlayerColor(),
 								pPlayerPed->m_pPed->GetDistanceFromCamera(),
@@ -210,13 +213,13 @@ void CPlayerTags::Draw(ImGuiRenderer* renderer, CVector* vec, const char* szNick
 	ImVec2 b = ImVec2(a.x + ((UISettings::fontSize() / 2) * 1.3f), a.y + ((UISettings::fontSize() / 2) * 1.3f));
 
 	// micro icon
-	if (bMicro)
+	if (bMicro && m_pMicroIconTexture && m_pMicroIconTexture->raster)
 	{
 		ImGui::GetBackgroundDrawList()->AddImage((ImTextureID)m_pMicroIconTexture->raster, a, b);
 	}
 
 	// AFK icon
-	if (bAfk)
+	if (bAfk && m_pAFKIconTexture && m_pAFKIconTexture->raster)
 	{
 		ImVec2 a = ImVec2(HealthBarBDR1.x - ((UISettings::fontSize() / 2) * 1.4f), HealthBarBDR1.y);
 		ImVec2 b = ImVec2(a.x + ((UISettings::fontSize() / 2) * 1.3f), a.y + ((UISettings::fontSize() / 2) * 1.3f));

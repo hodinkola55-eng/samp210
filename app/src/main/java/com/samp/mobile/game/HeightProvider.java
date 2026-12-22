@@ -32,6 +32,9 @@ public class HeightProvider extends PopupWindow implements ViewTreeObserver.OnGl
         // Set width to 0 and height to full screen
         setWidth(0);
         setHeight(LinearLayout.LayoutParams.MATCH_PARENT);
+        setFocusable(false);
+        setTouchable(false);
+        setOutsideTouchable(false);
 
         // Set keyboard pop-up mode
         setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -39,13 +42,22 @@ public class HeightProvider extends PopupWindow implements ViewTreeObserver.OnGl
     }
 
     public HeightProvider init(View view) {
-        if (!isShowing()) {
+        if (view != null && !isShowing()) {
             // Delay loading popupwindow, if not, error will be reported
             final View finalView = view;
             view.post(new Runnable() {
                 @Override
                 public void run() {
-                    showAtLocation(finalView, Gravity.NO_GRAVITY, 0, 0);
+                    if (isShowing() || mActivity == null || mActivity.isFinishing() || mActivity.isDestroyed()) {
+                        return;
+                    }
+                    if (finalView.getWindowToken() == null) {
+                        return;
+                    }
+                    try {
+                        showAtLocation(finalView, Gravity.NO_GRAVITY, 0, 0);
+                    } catch (Throwable ignored) {
+                    }
                 }
             });
         }
@@ -81,6 +93,9 @@ public class HeightProvider extends PopupWindow implements ViewTreeObserver.OnGl
             keyboardHeight = heightMaxHorizontal - rect.bottom;
         }
 
+        if (keyboardHeight < 0) {
+            keyboardHeight = 0;
+        }
         if (listener != null) {
             listener.onHeightChanged(mActivity.getResources().getConfiguration().orientation, keyboardHeight);
         }

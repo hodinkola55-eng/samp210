@@ -239,7 +239,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             //return;
         //}
 
-        //mHeightProvider = new HeightProvider(this);
+        mHeightProvider = new HeightProvider(this).setHeightListener(this);
 
         mKeyboard = new CustomKeyboard(this);
 
@@ -279,7 +279,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     public void onResume() {
         Log.i(TAG, "**** onResume");
         super.onResume();
-        //mHeightProvider.init(view);
+        if (mHeightProvider != null && getWindow() != null) {
+            mHeightProvider.init(getWindow().getDecorView());
+        }
     }
 
     public native void onEventBackPressed();
@@ -314,12 +316,21 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public void onDestroy() {
         Log.i(TAG, "**** onDestroy");
+        if (mHeightProvider != null) {
+            try {
+                if (mHeightProvider.isShowing()) {
+                    mHeightProvider.dismiss();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         super.onDestroy();
     }
 
     @Override
     public void onHeightChanged(int orientation, int height) {
-        //mKeyboard.onHeightChanged(height);
-        //mDialog.onHeightChanged(height);
+        if (mDialog != null) {
+            mDialog.onHeightChanged(height);
+        }
     }
 }

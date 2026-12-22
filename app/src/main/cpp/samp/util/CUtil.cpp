@@ -36,19 +36,19 @@ RwTexture* CUtil::LoadTextureFromDB(const char* dbname, const char* texture)
     TextureDatabaseRuntime::Register(db_handle);
 
     auto tex = CUtil::GetTexture(texture);
+    TextureDatabaseRuntime::Unregister(db_handle);
     if(!tex)
     {
-        FLog("Error: Texture (%s) not found in database (%s)", dbname, texture);
+        FLog("Error: Texture (%s) not found in database (%s)", texture, dbname);
         return nullptr;
     }
-
-    TextureDatabaseRuntime::Unregister(db_handle);
 
     return tex;
 }
 
 RwTexture* CUtil::GetTexture(const char* name)
 {
+    if (!name) return nullptr;
     auto tex = TextureDatabaseRuntime::GetTexture(name);
     if (!tex)
     {

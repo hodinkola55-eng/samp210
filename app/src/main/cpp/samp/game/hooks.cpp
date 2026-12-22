@@ -1320,7 +1320,7 @@ void NvUtilInit_hook()
 
     ReadSettingFile();
 
-    ApplyFPSPatch(120);
+    ApplyFPSPatch(60);
 }
 
 struct stFile
@@ -1333,77 +1333,81 @@ char lastFile[123];
 
 stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
 {
-    strcpy(lastFile, r1);
+    if (!r1 || !g_pszStorage) return nullptr;
+
+    strncpy(lastFile, r1, sizeof(lastFile) - 1);
+    lastFile[sizeof(lastFile) - 1] = '\0';
 
     static char path[255]{};
     memset(path, 0, sizeof(path));
 
-    sprintf(path, "%s%s", g_pszStorage, r1);
+    snprintf(path, sizeof(path), "%s%s", g_pszStorage, r1);
+    size_t r1Len = strlen(r1);
 
     // ----------------------------
-    if(!strncmp(r1+12, "mainV1.scm", 10))
+    if(r1Len >= 12 && !strncmp(r1+12, "mainV1.scm", 10))
     {
-        sprintf(path, "%sSAMP/main.scm", g_pszStorage);
+        snprintf(path, sizeof(path), "%sSAMP/main.scm", g_pszStorage);
         FLog("Loading %s", path);
     }
     // ----------------------------
-    if(!strncmp(r1+12, "SCRIPTV1.IMG", 12))
+    if(r1Len >= 12 && !strncmp(r1+12, "SCRIPTV1.IMG", 12))
     {
-        sprintf(path, "%sSAMP/script.img", g_pszStorage);
+        snprintf(path, sizeof(path), "%sSAMP/script.img", g_pszStorage);
         FLog("Loading script.img..");
     }
     // ----------------------------
     if(!strncmp(r1, "DATA/PEDS.IDE", 13))
     {
-        sprintf(path, "%sSAMP/peds.ide", g_pszStorage);
+        snprintf(path, sizeof(path), "%sSAMP/peds.ide", g_pszStorage);
         FLog("Loading peds.ide..");
     }
     // ----------------------------
     if(!strncmp(r1, "DATA/VEHICLES.IDE", 17))
     {
-        sprintf(path, "%sSAMP/vehicles.ide", g_pszStorage);
+        snprintf(path, sizeof(path), "%sSAMP/vehicles.ide", g_pszStorage);
         FLog("Loading vehicles.ide..");
     }
 
     if (!strncmp(r1, "DATA/GTA.DAT", 12))
     {
-        sprintf(path, "%sSAMP/gta.dat", g_pszStorage);
+        snprintf(path, sizeof(path), "%sSAMP/gta.dat", g_pszStorage);
         FLog("Loading gta.dat..");
     }
 
     if (!strncmp(r1, "DATA/HANDLING.CFG", 17))
     {
-        sprintf(path, "%sSAMP/handling.cfg", g_pszStorage);
+        snprintf(path, sizeof(path), "%sSAMP/handling.cfg", g_pszStorage);
         FLog("Loading handling.cfg..");
     }
 
     if (!strncmp(r1, "DATA/WEAPON.DAT", 15))
     {
-        sprintf(path, "%sSAMP/weapon.dat", g_pszStorage);
+        snprintf(path, sizeof(path), "%sSAMP/weapon.dat", g_pszStorage);
         FLog("Loading weapon.dat..");
     }
 
     if (!strncmp(r1, "DATA/FONTS.DAT", 15))
     {
-        sprintf(path, "%sdata/fonts.dat", g_pszStorage);
+        snprintf(path, sizeof(path), "%sdata/fonts.dat", g_pszStorage);
         FLog("Loading fonts.dat..");
     }
 
     if (!strncmp(r1, "DATA/PEDSTATS.DAT", 15))
     {
-        sprintf(path, "%sdata/pedstats.dat", g_pszStorage);
+        snprintf(path, sizeof(path), "%sdata/pedstats.dat", g_pszStorage);
         FLog("Loading pedstats.dat..");
     }
 
     if (!strncmp(r1, "DATA/TIMECYC.DAT", 15))
     {
-        sprintf(path, "%sdata/timecyc.dat", g_pszStorage);
+        snprintf(path, sizeof(path), "%sdata/timecyc.dat", g_pszStorage);
         FLog("Loading timecyc.dat..");
     }
 
     if (!strncmp(r1, "DATA/POPCYCLE.DAT", 15))
     {
-        sprintf(path, "%sdata/popcycle.dat", g_pszStorage);
+        snprintf(path, sizeof(path), "%sdata/popcycle.dat", g_pszStorage);
         FLog("Loading popcycle.dat..");
     }
 
@@ -1412,6 +1416,7 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
 #else
     auto *st = (stFile*)malloc(0x10);
 #endif
+    if (!st) return nullptr;
     st->isFileExist = false;
 
     FILE *f  = fopen(path, "rb");

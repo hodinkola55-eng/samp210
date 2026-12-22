@@ -159,9 +159,12 @@ public class DialogManager {
         ConstraintLayout.LayoutParams layoutParams = (ConstraintLayout.LayoutParams) this.mDialogTextLayout.getLayoutParams();
         layoutParams.height = -2;
         this.mDialogTextLayout.setLayoutParams(layoutParams);
-        FrameLayout.LayoutParams layoutParams2 = (FrameLayout.LayoutParams) this.mMainLayout.getLayoutParams();
-        layoutParams2.gravity = 17;
-        this.mMainLayout.setLayoutParams(layoutParams2);
+        this.mMainLayout.setPadding(0, 0, 0, 0);
+        if (this.mMainLayout.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams layoutParams2 = (FrameLayout.LayoutParams) this.mMainLayout.getLayoutParams();
+            layoutParams2.gravity = 17;
+            this.mMainLayout.setLayoutParams(layoutParams2);
+        }
 
         loadDialog();
         Util.ShowLayout(this.mMainLayout, true);
@@ -186,6 +189,7 @@ public class DialogManager {
         }
 
         isShow = false;
+        this.mMainLayout.setPadding(0, 0, 0, 0);
         Util.HideLayout(this.mMainLayout, true);
     }
 
@@ -199,17 +203,15 @@ public class DialogManager {
                 ConstraintLayout.LayoutParams layoutParams = (ConstraintLayout.LayoutParams) this.mDialogTextLayout.getLayoutParams();
                 layoutParams.height = -2;
                 this.mDialogTextLayout.setLayoutParams(layoutParams);
-                FrameLayout.LayoutParams layoutParams2 = (FrameLayout.LayoutParams) this.mMainLayout.getLayoutParams();
-                layoutParams2.gravity = 17;
-                this.mMainLayout.setLayoutParams(layoutParams2);
+                this.mMainLayout.setPadding(0, 0, 0, 0);
                 return;
             }
+            int maxPad = this.mMainLayout.getHeight() > 100 ? this.mMainLayout.getHeight() - 100 : i;
+            int bottomPad = Math.min(i, maxPad);
             ConstraintLayout.LayoutParams layoutParams3 = (ConstraintLayout.LayoutParams) this.mDialogTextLayout.getLayoutParams();
             layoutParams3.height = (int) Util.scale(this.activity, 104.0f);
             this.mDialogTextLayout.setLayoutParams(layoutParams3);
-            FrameLayout.LayoutParams layoutParams4 = (FrameLayout.LayoutParams) this.mMainLayout.getLayoutParams();
-            layoutParams4.gravity = 49;
-            this.mMainLayout.setLayoutParams(layoutParams4);
+            this.mMainLayout.setPadding(0, 0, 0, bottomPad);
         }
     }
 
