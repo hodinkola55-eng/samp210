@@ -147,7 +147,11 @@ public class DialogAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     public void onBindViewHolder(ViewHolder viewHolder) {
-        if (viewHolder.getAdapterPosition() == 0 && !this.mbSkip) {
+        int pos = viewHolder.getAdapterPosition();
+        if (pos == RecyclerView.NO_POSITION || pos < 0 || pos >= this.mRowsList.size()) {
+            return;
+        }
+        if (pos == 0 && !this.mbSkip) {
             updateSizes(viewHolder.mFields[0]);
         }
         for (int i2 = 0; i2 < 4; i2++) {
@@ -161,7 +165,7 @@ public class DialogAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 viewHolder.mFields[i2].setText("");
             }
         }
-        String str = this.mRowsList.get(viewHolder.getAdapterPosition());
+        String str = this.mRowsList.get(pos);
         if (!this.mTablist) {
             viewHolder.mFields[0].setText(Util.getColoredString(str));
         } else {
@@ -176,10 +180,12 @@ public class DialogAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 }
             }
         }
-        if (this.mCurrentSelectedPosition == viewHolder.getAdapterPosition()) {
+        if (this.mCurrentSelectedPosition == pos) {
             this.mCurrentSelectedView = viewHolder.mRowBg;
             viewHolder.mRowBg.setVisibility(View.VISIBLE);
-            this.mOnClickListener.onClick(viewHolder.getAdapterPosition(), viewHolder.mFields[0].getText().toString());
+            if (this.mOnClickListener != null) {
+                this.mOnClickListener.onClick(pos, viewHolder.mFields[0].getText().toString());
+            }
         } else {
             viewHolder.mRowBg.setVisibility(View.GONE);
         }
@@ -189,16 +195,22 @@ public class DialogAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
 
         viewHolder.getMView().setOnClickListener(new View.OnClickListener() {
             public void onClick(View view) {
-                if (viewHolder.getAdapterPosition() != DialogAdapter.this.mCurrentSelectedPosition) {
+                int clickPos = viewHolder.getAdapterPosition();
+                if (clickPos == RecyclerView.NO_POSITION) {
+                    return;
+                }
+                if (clickPos != DialogAdapter.this.mCurrentSelectedPosition) {
                     if (DialogAdapter.this.mCurrentSelectedView != null) {
                         DialogAdapter.this.mCurrentSelectedView.startAnimation(DialogAdapter.this.buttonHide);
                         DialogAdapter.this.mCurrentSelectedView.setVisibility(View.GONE);
                     }
-                    int unused = DialogAdapter.this.mCurrentSelectedPosition = viewHolder.getAdapterPosition();
+                    int unused = DialogAdapter.this.mCurrentSelectedPosition = clickPos;
                     View unused2 = DialogAdapter.this.mCurrentSelectedView = viewHolder.mRowBg;
                     viewHolder.mRowBg.startAnimation(DialogAdapter.this.buttonShow);
                     viewHolder.mRowBg.setVisibility(View.VISIBLE);
-                    DialogAdapter.this.mOnClickListener.onClick(viewHolder.getAdapterPosition(), viewHolder.mFields[0].getText().toString());
+                    if (DialogAdapter.this.mOnClickListener != null) {
+                        DialogAdapter.this.mOnClickListener.onClick(clickPos, viewHolder.mFields[0].getText().toString());
+                    }
                 }
                 else if (DialogAdapter.this.mOnDoubleClickListener != null) {
                     view.startAnimation(DialogAdapter.this.buttonScale);

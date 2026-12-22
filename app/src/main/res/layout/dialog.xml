@@ -100,7 +100,7 @@
 						android:background="@android:color/transparent"
 						android:fontFamily="@font/muller_regular"
 						android:hint="Нажмите для ввода"
-						android:imeOptions="actionDone"
+						android:imeOptions="actionDone|flagNoExtractUi"
 						android:inputType="textShortMessage"
 						android:lines="1"
 						android:maxLines="1"

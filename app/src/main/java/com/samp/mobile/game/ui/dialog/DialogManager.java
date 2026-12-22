@@ -130,6 +130,18 @@ public class DialogManager {
         this.mAnimShow = AnimationUtils.loadAnimation(this.activity, R.anim.button_show_alpha);
         this.mAnimHide = AnimationUtils.loadAnimation(this.activity, R.anim.button_hide_alpha);
 
+        this.mDialogInput.addTextChangedListener(new TextWatcher() {
+            public void afterTextChanged(Editable editable) {
+            }
+
+            public void beforeTextChanged(CharSequence charSequence, int i, int i2, int i3) {
+            }
+
+            public void onTextChanged(CharSequence charSequence, int i, int i2, int i3) {
+                String unused = DialogManager.this.mCurrentInputtext = charSequence != null ? charSequence.toString() : "";
+            }
+        });
+
         isShow = false;
         Util.HideLayout(this.mMainLayout, false);
         Util.scaleViewAndChildren(this.activity, this.mMainLayout);
@@ -164,8 +176,12 @@ public class DialogManager {
     }
 
     public void Hide() {
-        if (this.activity.getCurrentFocus() != null) {
-            ((InputMethodManager) this.activity.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(this.activity.getCurrentFocus().getWindowToken(), 0);
+        View focus = this.activity.getCurrentFocus();
+        if (focus != null) {
+            InputMethodManager imm = (InputMethodManager) this.activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+            }
             System.out.println("[Hide] closed input");
         }
 
@@ -198,6 +214,9 @@ public class DialogManager {
     }
 
     public void SendDialogResponse(int i, int i2, String str) {
+        if (str == null) {
+            str = "";
+        }
         if (i2 == -1) {
             int i3 = this.mDialogStyle;
             if (i3 == 2 || i3 == 4 || i3 == 5) {
@@ -216,8 +235,12 @@ public class DialogManager {
     }
 
     public void loadDialog() {
-        if (this.activity.getCurrentFocus() != null) {
-            ((InputMethodManager) this.activity.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(this.activity.getCurrentFocus().getWindowToken(), 0);
+        View focus = this.activity.getCurrentFocus();
+        if (focus != null) {
+            InputMethodManager imm = (InputMethodManager) this.activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+            }
             System.out.println("[loadDialog] closed input");
         }
 
@@ -348,7 +371,7 @@ public class DialogManager {
                 dialogManager.SendDialogResponse(1, dialogManager.mCurrentListitem, DialogManager.this.mCurrentInputtext);
             }
         });
-        if (this.mButtonNegative.length() == 0) {
+        if (this.mButtonNegative == null || this.mButtonNegative.length() == 0) {
             this.mDialogButtonNegative.setVisibility(View.GONE);
         } else {
             this.mDialogButtonNegative.setOnClickListener(new View.OnClickListener() {
@@ -359,17 +382,6 @@ public class DialogManager {
                 }
             });
         }
-        this.mDialogInput.addTextChangedListener(new TextWatcher() {
-            public void afterTextChanged(Editable editable) {
-            }
-
-            public void beforeTextChanged(CharSequence charSequence, int i, int i2, int i3) {
-            }
-
-            public void onTextChanged(CharSequence charSequence, int i, int i2, int i3) {
-                String unused = DialogManager.this.mCurrentInputtext = charSequence.toString();
-            }
-        });
     }
 
     public void setDialogStyle(int i) {

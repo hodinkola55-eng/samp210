@@ -15,12 +15,18 @@ import com.samp.mobile.game.ui.dialog.DialogManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.SignatureChecker;
 
+import java.io.File;
+import java.io.FileWriter;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.Date;
 @Obfuscate
 public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightProvider.HeightListener {
     private static final String TAG = "SAMP";
     private static SAMP instance;
+    private static boolean sCrashHandlerInstalled = false;
 
     private CustomKeyboard mKeyboard;
     private DialogManager mDialog;
@@ -65,7 +71,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                mLoadingScreen.hide();
+                if (mLoadingScreen != null) {
+                    mLoadingScreen.hide();
+                }
             }
         });
     }
@@ -75,13 +83,13 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             @Override
             public void run() {
                 if (pause) {
-                    mDialog.hideWithoutReset();
-                    mAttachEdit.hideWithoutReset();
+                    if (mDialog != null) mDialog.hideWithoutReset();
+                    if (mAttachEdit != null) mAttachEdit.hideWithoutReset();
                 }
                 else {
-                    if(mDialog.isShow)
+                    if (mDialog != null && mDialog.isShow)
                         mDialog.showWithOldContent();
-                    if(mAttachEdit.isShow)
+                    if (mAttachEdit != null && mAttachEdit.isShow)
                         mAttachEdit.showWithoutReset();
                 }
             }
@@ -96,17 +104,24 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     }
 
     public void showDialog(int dialogId, int dialogTypeId, byte[] bArr, byte[] bArr2, byte[] bArr3, byte[] bArr4) {
-        final String caption = new String(bArr, StandardCharsets.UTF_8);
-        final String content = new String(bArr2, StandardCharsets.UTF_8);
-        final String leftBtnText = new String(bArr3, StandardCharsets.UTF_8);
-        final String rightBtnText = new String(bArr4, StandardCharsets.UTF_8);
-        runOnUiThread(() -> { this.mDialog.show(dialogId, dialogTypeId, caption, content, leftBtnText, rightBtnText); });
+        final String caption = bArr != null ? new String(bArr, StandardCharsets.UTF_8) : "";
+        final String content = bArr2 != null ? new String(bArr2, StandardCharsets.UTF_8) : "";
+        final String leftBtnText = bArr3 != null ? new String(bArr3, StandardCharsets.UTF_8) : "";
+        final String rightBtnText = bArr4 != null ? new String(bArr4, StandardCharsets.UTF_8) : "";
+        runOnUiThread(() -> {
+            if (this.mDialog != null) {
+                this.mDialog.show(dialogId, dialogTypeId, caption, content, leftBtnText, rightBtnText);
+            }
+        });
     }
 
     private native void onInputEnd(byte[] str);
     @Override
     public void OnInputEnd(String str)
     {
+        if (str == null) {
+            return;
+        }
         byte[] toReturn = null;
         try
         {
@@ -114,7 +129,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         }
         catch(UnsupportedEncodingException e)
         {
-
+            return;
+        }
+        if (toReturn == null) {
+            return;
         }
 
         try {
@@ -131,7 +149,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             @Override
             public void run() {
                 Log.d("AXL", "showKeyboard()");
-                mKeyboard.ShowInputLayout();
+                if (mKeyboard != null) mKeyboard.ShowInputLayout();
             }
         });
     }
@@ -141,7 +159,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                mKeyboard.HideInputLayout();
+                if (mKeyboard != null) mKeyboard.HideInputLayout();
             }
         });
     }
@@ -151,7 +169,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                mAttachEdit.show();
+                if (mAttachEdit != null) mAttachEdit.show();
             }
         });
     }
@@ -161,7 +179,50 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                mAttachEdit.hide();
+                if (mAttachEdit != null) mAttachEdit.hide();
+            }
+        });
+    }
+
+    private void installJavaCrashHandler() {
+        if (sCrashHandlerInstalled) {
+            return;
+        }
+        sCrashHandlerInstalled = true;
+        final File extDir = getExternalFilesDir(null);
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            if (extDir != null) {
+                FileWriter fw = null;
+                try {
+                    File dir = new File(extDir, "SAMP");
+                    if (!dir.exists()) {
+                        dir.mkdirs();
+                    }
+                    File out = dir.exists() ? new File(dir, "java_crash.txt") : new File(extDir, "java_crash.txt");
+                    StringWriter sw = new StringWriter();
+                    PrintWriter pw = new PrintWriter(sw);
+                    throwable.printStackTrace(pw);
+                    pw.flush();
+                    fw = new FileWriter(out, true);
+                    fw.write("\n=== JAVA CRASH ===\n");
+                    fw.write("time=" + new Date() + "\n");
+                    fw.write("thread=" + (thread != null ? thread.getName() : "?") + "\n");
+                    fw.write(sw.toString());
+                    fw.write("=== END JAVA CRASH ===\n");
+                    fw.flush();
+                } catch (Throwable ignored) {
+                } finally {
+                    if (fw != null) {
+                        try {
+                            fw.close();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+            if (prev != null) {
+                prev.uncaughtException(thread, throwable);
             }
         });
     }
@@ -169,6 +230,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public void onCreate(Bundle savedInstanceState) {
         Log.i(TAG, "**** onCreate");
+        installJavaCrashHandler();
         super.onCreate(savedInstanceState);
 
         //if(!SignatureChecker.isSignatureValid(this, getPackageName()))

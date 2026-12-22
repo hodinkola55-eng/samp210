@@ -147,7 +147,7 @@ void Keyboard::show(Widget* caller)
 {
 	if(pSettings->Get().iAndroidKeyboard)
 	{
-		pJavaWrapper->ShowKeyboard();
+		if (pJavaWrapper) pJavaWrapper->ShowKeyboard();
 	}
 	else {
 		m_history->reset();
@@ -162,7 +162,7 @@ void Keyboard::hide()
 {
 	if(pSettings->Get().iAndroidKeyboard)
 	{
-		pJavaWrapper->HideKeyboard();
+		if (pJavaWrapper) pJavaWrapper->HideKeyboard();
 	}
 	else {
 		this->setVisible(false);
@@ -183,16 +183,15 @@ void Keyboard::send()
 
 void Keyboard::sendForGB(JNIEnv *pEnv, jobject thiz, jbyteArray str)
 {
-	std::string::size_type v8; // r0
-	v8 = pEnv->functions->GetArrayLength(pEnv, (jarray)str);
-	char* buffer = (char*)malloc(v8 + 1);
+	if (!pEnv || !str) return;
+	jsize len = pEnv->GetArrayLength(str);
+	if (len < 0) return;
 	jbyte* elements = pEnv->GetByteArrayElements(str, NULL);
-	memcpy(buffer, elements, v8);
-	buffer[v8] = 0;
-	std::string input = std::string(buffer);
+	if (!elements) return;
+	std::string input(reinterpret_cast<char*>(elements), static_cast<size_t>(len));
+	pEnv->ReleaseByteArrayElements(str, elements, JNI_ABORT);
 	if (m_caller) m_caller->keyboardEvent(input);
 	hide();
-	pEnv->ReleaseByteArrayElements(str, elements, JNI_ABORT);
 }
 
 void Keyboard::activateEvent(bool active)

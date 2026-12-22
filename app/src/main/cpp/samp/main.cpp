@@ -114,95 +114,63 @@ void DoDebugStuff()
 		//ped->SetGravityProcessing(false);
 	}
 }
-struct sigaction act_old;
-struct sigaction act1_old;
-struct sigaction act2_old;
-struct sigaction act3_old;
+struct sigaction act_old{};
+struct sigaction act1_old{};
+struct sigaction act2_old{};
+struct sigaction act3_old{};
+
+static volatile sig_atomic_t g_inCrashHandler = 0;
 
 extern int g_iLastProcessedSkinCollision, g_iLastProcessedEntityCollision, g_iLastRenderedObject;
 extern uintptr_t g_dwLastRetAddrCrash;
-void handler(int signum, siginfo_t *info, void* contextPtr)
+
+static struct sigaction* GetOldAction(int signum)
 {
-	ucontext* context = (ucontext_t*)contextPtr;
-
-	if (act_old.sa_sigaction)
+	switch (signum)
 	{
-		act_old.sa_sigaction(signum, info, contextPtr);
+		case SIGSEGV: return &act_old;
+		case SIGABRT: return &act1_old;
+		case SIGFPE:  return &act2_old;
+		case SIGBUS:  return &act3_old;
+		default:      return nullptr;
 	}
-
-	if(info->si_signo == SIGSEGV)
-	{
-		FLog("SIGSEGV | Fault address: 0x%x", info->si_addr);
-
-		PRINT_CRASH_STATES(context);
-
-		CStackTrace::printBacktrace();
-	}
-
-	return;
 }
 
-void handler1(int signum, siginfo_t *info, void* contextPtr)
+static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 {
-	ucontext* context = (ucontext_t*)contextPtr;
-
-	if (act1_old.sa_sigaction)
+	if (__sync_lock_test_and_set(&g_inCrashHandler, 1))
 	{
-		act1_old.sa_sigaction(signum, info, contextPtr);
+		signal(signum, SIG_DFL);
+		if (signum == SIGABRT) raise(signum);
+		return;
 	}
 
-	if(info->si_signo == SIGABRT)
+	CStackTrace::writeCrashReport(signum, info, contextPtr);
+
+	struct sigaction* oldAct = GetOldAction(signum);
+	if (oldAct)
 	{
-		FLog("SIGABRT | Fault address: 0x%x", info->si_addr);
-
-		PRINT_CRASH_STATES(context);
-
-		CStackTrace::printBacktrace();
+		if ((oldAct->sa_flags & SA_SIGINFO) && oldAct->sa_sigaction != nullptr)
+		{
+			oldAct->sa_sigaction(signum, info, contextPtr);
+			__sync_lock_release(&g_inCrashHandler);
+			return;
+		}
+		if (oldAct->sa_handler != SIG_DFL && oldAct->sa_handler != SIG_IGN && oldAct->sa_handler != nullptr)
+		{
+			oldAct->sa_handler(signum);
+			__sync_lock_release(&g_inCrashHandler);
+			return;
+		}
+		sigaction(signum, oldAct, nullptr);
+	}
+	else
+	{
+		signal(signum, SIG_DFL);
 	}
 
-	return;
-}
-
-void handler2(int signum, siginfo_t *info, void* contextPtr)
-{
-	ucontext* context = (ucontext_t*)contextPtr;
-
-	if (act2_old.sa_sigaction)
-	{
-		act2_old.sa_sigaction(signum, info, contextPtr);
-	}
-
-	if(info->si_signo == SIGFPE)
-	{
-		FLog("SIGFPE | Fault address: 0x%x", info->si_addr);
-
-		PRINT_CRASH_STATES(context);
-
-		CStackTrace::printBacktrace();
-	}
-
-	return;
-}
-
-void handler3(int signum, siginfo_t *info, void* contextPtr)
-{
-	ucontext* context = (ucontext_t*)contextPtr;
-
-	if (act3_old.sa_sigaction)
-	{
-		act3_old.sa_sigaction(signum, info, contextPtr);
-	}
-
-	if(info->si_signo == SIGBUS)
-	{
-		FLog("SIGBUS | Fault address: 0x%x", info->si_addr);
-
-		PRINT_CRASH_STATES(context);
-
-		CStackTrace::printBacktrace();
-	}
-
-	return;
+	__sync_lock_release(&g_inCrashHandler);
+	if (signum == SIGABRT) raise(signum);
 }
 
 void DoInitStuff()
@@ -276,7 +244,7 @@ extern "C" {
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_onEventBackPressed(JNIEnv *pEnv, jobject thiz)
 	{
-		if(pSettings)
+		if(pSettings && pJavaWrapper)
 		{
 			if(pSettings->Get().iAndroidKeyboard)
 				pJavaWrapper->HideKeyboard();
@@ -284,25 +252,27 @@ extern "C" {
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_ui_dialog_DialogManager_sendDialogResponse(JNIEnv* pEnv, jobject thiz, jint i3, jint i, jint i2, jbyteArray str)
 	{
-		jboolean isCopy = true;
+		if(!pEnv || !str) return;
 
+		jboolean isCopy = JNI_FALSE;
 		jbyte* pMsg = pEnv->GetByteArrayElements(str, &isCopy);
-		jsize length = pEnv->GetArrayLength(str);
+		if(!pMsg) return;
 
-		std::string szStr((char*)pMsg, length);
-		
+		jsize length = pEnv->GetArrayLength(str);
+		std::string szStr(reinterpret_cast<char*>(pMsg), length > 0 ? static_cast<size_t>(length) : 0);
+
+		pEnv->ReleaseByteArrayElements(str, pMsg, JNI_ABORT);
+
 		if(pNetGame) {
 			pNetGame->SendDialogResponse(i, i3, i2, (char*)szStr.c_str());
 			//pGame->FindPlayerPed()->TogglePlayerControllableWithoutLock(true);
 		}
-
-		pEnv->ReleaseByteArrayElements(str, pMsg, JNI_ABORT);
 	}
 }
 
 void MainLoop()
 {
-	if (pGame->bIsGameExiting) return;
+	if (!pGame || pGame->bIsGameExiting) return;
 
 	DoInitStuff();
 
@@ -359,19 +329,19 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved)
 	uintptr_t libsamp = CUtil::FindLib("libsamp.so");
 	uintptr_t libc = CUtil::FindLib("libc.so");
 
-	FLog("libGTASA.so: 0x%x", libgtasa);
-	FLog("libsamp.so: 0x%x", libsamp);
-	FLog("libc.so: 0x%x", libc);
+	FLog("libGTASA.so: 0x%lx", static_cast<unsigned long>(libgtasa));
+	FLog("libsamp.so: 0x%lx", static_cast<unsigned long>(libsamp));
+	FLog("libc.so: 0x%lx", static_cast<unsigned long>(libc));
 
 	char str[100];
 
-	sprintf(str, "0x%x", libgtasa);
+	snprintf(str, sizeof(str), "0x%lx", static_cast<unsigned long>(libgtasa));
 	firebase::crashlytics::SetCustomKey("libGTASA.so", str);
-	
-	sprintf(str, "0x%x", libsamp);
+
+	snprintf(str, sizeof(str), "0x%lx", static_cast<unsigned long>(libsamp));
 	firebase::crashlytics::SetCustomKey("libsamp.so", str);
 
-	sprintf(str, "0x%x", libc);
+	snprintf(str, sizeof(str), "0x%lx", static_cast<unsigned long>(libc));
 	firebase::crashlytics::SetCustomKey("libc.so", str);
 
 	CHook::InitHookStuff();
@@ -389,29 +359,14 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved)
 	//pthread_t thread;
 	//pthread_create(&thread, 0, Init, 0);
 
-	struct sigaction act;
-	act.sa_sigaction = handler;
+	struct sigaction act{};
+	act.sa_sigaction = CrashSignalHandler;
 	sigemptyset(&act.sa_mask);
-	act.sa_flags = SA_SIGINFO;
+	act.sa_flags = SA_SIGINFO | SA_ONSTACK;
 	sigaction(SIGSEGV, &act, &act_old);
-
-	struct sigaction act1;
-	act1.sa_sigaction = handler1;
-	sigemptyset(&act1.sa_mask);
-	act1.sa_flags = SA_SIGINFO;
-	sigaction(SIGABRT, &act1, &act1_old);
-
-	struct sigaction act2;
-	act2.sa_sigaction = handler2;
-	sigemptyset(&act2.sa_mask);
-	act2.sa_flags = SA_SIGINFO;
-	sigaction(SIGFPE, &act2, &act2_old);
-
-	struct sigaction act3;
-	act3.sa_sigaction = handler3;
-	sigemptyset(&act3.sa_mask);
-	act3.sa_flags = SA_SIGINFO;
-	sigaction(SIGBUS, &act3, &act3_old);
+	sigaction(SIGABRT, &act, &act1_old);
+	sigaction(SIGFPE, &act, &act2_old);
+	sigaction(SIGBUS, &act, &act3_old);
 		
 	return JNI_VERSION_1_6;
 }

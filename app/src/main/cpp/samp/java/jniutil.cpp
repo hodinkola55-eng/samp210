@@ -2,8 +2,59 @@
 #include "game/game.h"
 extern CGame *pGame;
 
+namespace {
+struct ScopedJNIEnv {
+    JNIEnv* env = nullptr;
+    bool didAttach = false;
+
+    ScopedJNIEnv() {
+        if (!javaVM) return;
+        jint res = javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
+        if (res == JNI_EDETACHED) {
+            if (javaVM->AttachCurrentThread(&env, nullptr) == JNI_OK) {
+                didAttach = true;
+            } else {
+                env = nullptr;
+            }
+        } else if (res != JNI_OK) {
+            env = nullptr;
+        }
+    }
+
+    ~ScopedJNIEnv() {
+        if (env && env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+        }
+        if (didAttach && javaVM) {
+            javaVM->DetachCurrentThread();
+        }
+    }
+
+    JNIEnv* get() const { return env; }
+    explicit operator bool() const { return env != nullptr; }
+};
+
+jbyteArray MakeByteArray(JNIEnv* env, const char* str) {
+    const char* safe = str ? str : "";
+    jsize len = static_cast<jsize>(strlen(safe));
+    jbyteArray arr = env->NewByteArray(len);
+    if (!arr) return nullptr;
+    if (len > 0) {
+        env->SetByteArrayRegion(arr, 0, len, reinterpret_cast<const jbyte*>(safe));
+    }
+    return arr;
+}
+} // namespace
+
 CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 {
+    if (!env || !activity)
+    {
+        FLog("CJavaWrapper: null env or activity");
+        return;
+    }
+
     this->activity = env->NewGlobalRef(activity);
 
     jclass clas = env->GetObjectClass(activity);
@@ -22,10 +73,10 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
     s_hideLoadingScreen = env->GetMethodID(clas, "hideLoadingScreen", "()V");
 
     s_setPauseState = env->GetMethodID(clas, "setPauseState", "(Z)V");
-    
+
     s_ShowDialog = env->GetMethodID(clas, "showDialog", "(II[B[B[B[B)V");
 
-	s_showInputLayout = env->GetMethodID(clas, "showKeyboard", "()V");
+    s_showInputLayout = env->GetMethodID(clas, "showKeyboard", "()V");
     s_hideInputLayout = env->GetMethodID(clas, "hideKeyboard", "()V");
 
     s_exitGame = env->GetMethodID(clas, "exitGame", "()V");
@@ -38,156 +89,158 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 
 void CJavaWrapper::ShowKeyboard()
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_showInputLayout);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showInputLayout) return;
+    jni.get()->CallVoidMethod(activity, s_showInputLayout);
 }
 
 void CJavaWrapper::HideKeyboard()
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_hideInputLayout);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_hideInputLayout) return;
+    jni.get()->CallVoidMethod(activity, s_hideInputLayout);
 }
 
 void CJavaWrapper::ShowLoadingScreen()
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_showLoadingScreen);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showLoadingScreen) return;
+    jni.get()->CallVoidMethod(activity, s_showLoadingScreen);
 }
 
 void CJavaWrapper::HideLoadingScreen()
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_hideLoadingScreen);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_hideLoadingScreen) return;
+    jni.get()->CallVoidMethod(activity, s_hideLoadingScreen);
 }
 
 void CJavaWrapper::SetPauseState(bool pause)
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_setPauseState, pause);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_setPauseState) return;
+    jni.get()->CallVoidMethod(activity, s_setPauseState, pause);
 }
 
 void CJavaWrapper::SetTab(int id, char* names, int score, int pings)
 {
-    JNIEnv* global_env;
-    javaVM->GetEnv((void**)&global_env, JNI_VERSION_1_6);
+    ScopedJNIEnv jni;
+    if (!jni)
+    {
+        LOGI("No env");
+        return;
+    }
+    if (!activity || !s_setTab) return;
 
-	if (!global_env)
-	{
-		LOGI("No env");
-		return;
-	}
+    JNIEnv* env = jni.get();
+    jclass strClass = env->FindClass("java/lang/String");
+    if (!strClass) return;
 
-	jclass strClass = global_env->FindClass("java/lang/String"); 
-	jmethodID ctorID = global_env->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V"); 
-	jstring encoding = global_env->NewStringUTF("UTF-8"); 
+    jmethodID ctorID = env->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V");
+    if (!ctorID)
+    {
+        env->DeleteLocalRef(strClass);
+        return;
+    }
 
-	jbyteArray bytes = global_env->NewByteArray(strlen(names)); 
-	global_env->SetByteArrayRegion(bytes, 0, strlen(names), (jbyte*)names); 
-	jstring str1 = (jstring)global_env->NewObject(strClass, ctorID, bytes, encoding);
+    jstring encoding = env->NewStringUTF("UTF-8");
+    jbyteArray bytes = MakeByteArray(env, names);
+    jstring str1 = nullptr;
+    if (encoding && bytes)
+    {
+        str1 = static_cast<jstring>(env->NewObject(strClass, ctorID, bytes, encoding));
+        if (str1 && !env->ExceptionCheck())
+        {
+            env->CallVoidMethod(activity, s_setTab, id, str1, score, pings);
+        }
+    }
 
-    global_env->CallVoidMethod(activity, s_setTab, id, str1, score, pings);
-
-    EXCEPTION_CHECK(global_env);
+    if (str1) env->DeleteLocalRef(str1);
+    if (bytes) env->DeleteLocalRef(bytes);
+    if (encoding) env->DeleteLocalRef(encoding);
+    env->DeleteLocalRef(strClass);
 }
 
 void CJavaWrapper::ShowTab()
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_showTab);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showTab) return;
+    jni.get()->CallVoidMethod(activity, s_showTab);
 }
 
 void CJavaWrapper::HideTab()
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_hideTab);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_hideTab) return;
+    jni.get()->CallVoidMethod(activity, s_hideTab);
 }
 
 void CJavaWrapper::ClearTab()
 {
-    JNIEnv* p;
-    javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
-    p->CallVoidMethod(activity, s_clearTab);
-    EXCEPTION_CHECK(p);
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_clearTab) return;
+    jni.get()->CallVoidMethod(activity, s_clearTab);
 }
 
 void CJavaWrapper::ShowDialog(int dialogStyle, int dialogID, char* title, char* text, char* button1, char* button2)
 {
-	JNIEnv* env;
-    javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
-
-	if (!env)
-	{
-		FLog("No env");
-		return;
-	}
-
-	std::string sTitle(title);
-	std::string sText(text);
-	std::string sButton1(button1);
-	std::string sButton2(button2);
-
-	jbyteArray jstrTitle = as_byte_array((unsigned char*)sTitle.c_str(), sTitle.length());
-	jbyteArray jstrText = as_byte_array((unsigned char*)sText.c_str(), sText.length());
-	jbyteArray jstrButton1 = as_byte_array((unsigned char*)sButton1.c_str(), sButton1.length());
-	jbyteArray jstrButton2 = as_byte_array((unsigned char*)sButton2.c_str(), sButton2.length());
-
-	env->CallVoidMethod(activity, s_ShowDialog, dialogID, dialogStyle, jstrTitle, jstrText, jstrButton1, jstrButton2);
-
-	EXCEPTION_CHECK(env);
-}
-
-void CJavaWrapper::exitGame() {
-
-    JNIEnv* env;
-    javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
-
-    if (!env)
+    ScopedJNIEnv jni;
+    if (!jni)
     {
         FLog("No env");
         return;
     }
+    if (!activity || !s_ShowDialog) return;
 
-    env->CallVoidMethod(this->activity, this->s_exitGame);
+    JNIEnv* env = jni.get();
+    jbyteArray jstrTitle = MakeByteArray(env, title);
+    jbyteArray jstrText = MakeByteArray(env, text);
+    jbyteArray jstrButton1 = MakeByteArray(env, button1);
+    jbyteArray jstrButton2 = MakeByteArray(env, button2);
+
+    if (jstrTitle && jstrText && jstrButton1 && jstrButton2 && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(activity, s_ShowDialog, dialogID, dialogStyle, jstrTitle, jstrText, jstrButton1, jstrButton2);
+    }
+
+    if (jstrTitle) env->DeleteLocalRef(jstrTitle);
+    if (jstrText) env->DeleteLocalRef(jstrText);
+    if (jstrButton1) env->DeleteLocalRef(jstrButton1);
+    if (jstrButton2) env->DeleteLocalRef(jstrButton2);
 }
 
-void CJavaWrapper::ShowEditObject() {
-
-    JNIEnv* env;
-    javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
-
-    if (!env)
+void CJavaWrapper::exitGame()
+{
+    ScopedJNIEnv jni;
+    if (!jni)
     {
         FLog("No env");
         return;
     }
-
-    env->CallVoidMethod(this->activity, this->s_showEditObject);
+    if (!activity || !s_exitGame) return;
+    jni.get()->CallVoidMethod(this->activity, this->s_exitGame);
 }
 
-void CJavaWrapper::HideEditObject() {
-
-    JNIEnv* env;
-    javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
-
-    if (!env)
+void CJavaWrapper::ShowEditObject()
+{
+    ScopedJNIEnv jni;
+    if (!jni)
     {
         FLog("No env");
         return;
     }
+    if (!activity || !s_showEditObject) return;
+    jni.get()->CallVoidMethod(this->activity, this->s_showEditObject);
+}
 
-    env->CallVoidMethod(this->activity, this->s_hideEditObject);
+void CJavaWrapper::HideEditObject()
+{
+    ScopedJNIEnv jni;
+    if (!jni)
+    {
+        FLog("No env");
+        return;
+    }
+    if (!activity || !s_hideEditObject) return;
+    jni.get()->CallVoidMethod(this->activity, this->s_hideEditObject);
 }

@@ -965,16 +965,17 @@ void CNetGame::UpdatePlayerScoresAndPings()
 
 void CNetGame::SendDialogResponse(uint16_t wDialogID, uint8_t byteButtonID, uint16_t wListBoxItem, const char* szInput)
 {
-	if (GetGameState() != GAMESTATE_CONNECTED) return;
+	if (GetGameState() != GAMESTATE_CONNECTED || !m_pRakClient) return;
 
-	uint8_t length = strlen(szInput);
+	const char* safeInput = szInput ? szInput : "";
+	uint8_t length = static_cast<uint8_t>(strlen(safeInput));
 
 	RakNet::BitStream bsSend;
 	bsSend.Write(wDialogID);
 	bsSend.Write(byteButtonID);
 	bsSend.Write(wListBoxItem);
 	bsSend.Write(length);
-	bsSend.Write(szInput, length);
+	bsSend.Write(safeInput, length);
 	m_pRakClient->RPC(&RPC_DialogResponse, &bsSend, HIGH_PRIORITY, RELIABLE_ORDERED, 0, false, UNASSIGNED_NETWORK_ID, nullptr);
 }
 
