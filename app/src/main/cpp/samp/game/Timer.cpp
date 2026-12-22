@@ -2,6 +2,7 @@
 // Created by x1y2z on 14.04.2023.
 //
 
+#include <atomic>
 #include "Timer.h"
 #include "../vendor/armhook/patch.h"
 #include "../java/jniutil.h"
@@ -11,6 +12,7 @@
 extern CJavaWrapper *pJavaWrapper;
 extern UI *pUI;
 extern CNetGame* pNetGame;
+extern std::atomic<bool> g_bCustomPauseOpen;
 
 uint8_t* gTimerRunning = nullptr;
 
@@ -111,6 +113,10 @@ void CTimer::StartUserPause()
 // 0x561B00
 void CTimer::EndUserPause()
 {
+    if (g_bCustomPauseOpen.load())
+    {
+        return;
+    }
     // process resume event
     if (pUI) pUI->setVisible(true);
     if(pJavaWrapper && pNetGame)

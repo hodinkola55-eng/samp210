@@ -159,13 +159,13 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     if (mHud != null) mHud.setVisible(false);
                 }
                 else {
+                    if (mPauseMenu != null && mPauseMenu.isVisible()) {
+                        return;
+                    }
                     if (mDialog != null && mDialog.isShow)
                         mDialog.showWithOldContent();
                     if (mAttachEdit != null && mAttachEdit.isShow)
                         mAttachEdit.showWithoutReset();
-                    if (mPauseMenu != null && mPauseMenu.isVisible()) {
-                        mPauseMenu.hide();
-                    }
                     if (mHud != null && mHudStarted) mHud.setVisible(true);
                 }
             }
