@@ -65,7 +65,7 @@ public class SharedPreferenceCore {
         if (mSharedPreference.contains(str)) {
             return mSharedPreference.getInt(str, defaultValue);
         }
-        return 0;
+        return defaultValue;
     }
 
     public boolean getBoolean(Context context, String str) {

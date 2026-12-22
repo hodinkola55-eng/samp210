@@ -2,26 +2,51 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="#090C10">
+
+    <TextView
+        android:id="@+id/servers_header"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="18dp"
+        android:layout_marginTop="20dp"
+        android:fontFamily="@font/montserrat_bold"
+        android:letterSpacing="0.04"
+        android:text="Серверы"
+        android:textColor="#F3F6FA"
+        android:textSize="22sp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabLayout_servers"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/_45sdp"
-        app:tabGravity="fill"
-        app:tabIndicatorGravity="bottom"
-        app:tabIndicatorHeight="@dimen/_5sdp"
-        android:background="@color/colorPrimary"
-        app:tabBackground="@android:color/transparent"
-        app:tabIndicatorColor="#FF0037"
-        app:tabSelectedTextColor="#FF0037"
-        app:tabTextAppearance="@style/tab_layout_title"
-        app:tabTextColor="#AAA9A9"
-        app:tabMode="auto"
-        app:tabRippleColor="@null"
+        android:layout_height="44dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="14dp"
+        android:background="@android:color/transparent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"/>
+        app:layout_constraintTop_toBottomOf="@+id/servers_header"
+        app:tabBackground="@android:color/transparent"
+        app:tabGravity="fill"
+        app:tabIndicatorColor="#10B981"
+        app:tabIndicatorGravity="bottom"
+        app:tabIndicatorHeight="2dp"
+        app:tabMode="fixed"
+        app:tabRippleColor="@null"
+        app:tabSelectedTextColor="#F3F6FA"
+        app:tabTextAppearance="@style/tab_layout_title"
+        app:tabTextColor="#6B7686" />
+
+    <View
+        android:id="@+id/servers_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#1AFFFFFF"
+        app:layout_constraintTop_toBottomOf="@+id/tabLayout_servers" />
 
     <com.samp.mobile.launcher.util.ViewPagerWithoutSwipe
         android:id="@+id/viewPager_servers"
@@ -30,6 +55,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/tabLayout_servers" />
+        app:layout_constraintTop_toBottomOf="@+id/servers_divider" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

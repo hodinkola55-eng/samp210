@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="320dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/launcher_dialog_bg"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <ImageView
+        android:id="@+id/story_dialog_image"
+        android:layout_width="match_parent"
+        android:layout_height="156dp"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/launcher_story_bg"
+        android:clipToOutline="true"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/story_dialog_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/launcher_badge"
+        android:fontFamily="@font/montserrat_bold"
+        android:letterSpacing="0.08"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="3dp"
+        android:text="НОВОСТЬ"
+        android:textColor="#34D399"
+        android:textSize="10sp" />
+
+    <TextView
+        android:id="@+id/story_dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:fontFamily="@font/montserrat_bold"
+        android:text="Заголовок"
+        android:textColor="#F3F6FA"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/story_dialog_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:fontFamily="@font/montserrat_regular"
+        android:lineSpacingExtra="3dp"
+        android:text="Текст новости"
+        android:textColor="#A0ABB9"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/story_dialog_close"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/launcher_btn_secondary"
+            android:fontFamily="@font/montserrat_medium"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:stateListAnimator="@null"
+            android:text="Закрыть"
+            android:textAllCaps="false"
+            android:textColor="#C5CFD9"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/story_dialog_action"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/launcher_btn_primary"
+            android:fontFamily="@font/montserrat_bold"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:stateListAnimator="@null"
+            android:text="Открыть"
+            android:textAllCaps="false"
+            android:textColor="#04150E"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -1,88 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="@dimen/_250sdp"
-    android:layout_height="@dimen/_200sdp"
-    android:layout_gravity="center"
-    android:background="@color/colorPrimary">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="300dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/launcher_dialog_bg"
+    android:orientation="vertical"
+    android:padding="20dp">
 
-    <TextView
-        android:id="@+id/server_hostname"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
-        android:fontFamily="@font/montserrat_bold"
-        android:gravity="center"
-        android:text="IP : Port"
-        android:textColor="@color/white"
-        android:textSize="@dimen/_14sdp"
-        android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.153" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <Button
-        android:id="@+id/server_add"
-        android:layout_width="@dimen/_72sdp"
-        android:layout_height="@dimen/_28sdp"
-        android:background="@drawable/ic_buttoncolor"
-        android:fontFamily="@font/montserrat_bold"
-        android:text="Add"
-        android:textAllCaps="false"
-        android:textColor="@color/white"
-        android:textSize="@dimen/_9sdp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.93"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.928" />
+        <TextView
+            android:id="@+id/server_hostname"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/montserrat_bold"
+            android:text="Добавить сервер"
+            android:textColor="#F3F6FA"
+            android:textSize="16sp" />
 
-    <View
-        android:layout_width="@dimen/_200sdp"
-        android:layout_height="@dimen/_3sdp"
-        android:background="#FF0037"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.496"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.288" />
+        <ImageView
+            android:id="@+id/server_close"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:alpha="0.7"
+            android:padding="5dp"
+            android:src="@drawable/ic_close" />
+    </LinearLayout>
 
     <EditText
         android:id="@+id/server_host"
-        android:layout_width="@dimen/_200sdp"
-        android:layout_height="@dimen/_35sdp"
-        android:background="@drawable/ic_nickname_bg"
-        android:ems="10"
-        android:focusable="auto"
-        android:fontFamily="@font/montserrat_regular"
-        android:gravity="center"
-        android:hint="IP : Port"
-        android:imeOptions="flagNoExtractUi"
-        android:inputType="textPersonName"
-        android:textColor="@color/white"
-        android:textColorHint="@color/gray"
-        android:textSize="@dimen/_11sdp"
-        android:visibility="visible"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.492"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/launcher_input_bg"
+        android:fontFamily="@font/montserrat_medium"
+        android:gravity="center_vertical"
+        android:hint="188.127.241.74:3428"
+        android:imeOptions="flagNoExtractUi|actionDone"
+        android:inputType="textNoSuggestions"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:singleLine="true"
+        android:textColor="#F3F6FA"
+        android:textColorHint="#4B5563"
+        android:textSize="13sp" />
 
-    <ImageView
-        android:id="@+id/server_close"
-        android:layout_width="@dimen/_20sdp"
-        android:layout_height="@dimen/_20sdp"
-        android:layout_marginTop="@dimen/_15sdp"
-        android:layout_marginEnd="@dimen/_15sdp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@drawable/ic_close" />
+    <Button
+        android:id="@+id/server_add"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/launcher_btn_primary"
+        android:fontFamily="@font/montserrat_bold"
+        android:stateListAnimator="@null"
+        android:text="Добавить"
+        android:textAllCaps="false"
+        android:textColor="#04150E"
+        android:textSize="13sp" />
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+</LinearLayout>

@@ -8,46 +8,43 @@ import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.os.FileUtils;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
+import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.Log;
+import android.view.View;
 import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.content.FileProvider;
 
-import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.config.Config;
-import com.samp.mobile.launcher.util.SignatureChecker;
+import com.samp.mobile.launcher.util.UpdateChecker;
 
 import java.io.File;
+import java.util.Locale;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
-@Obfuscate
-public class UpdateActivity extends AppCompatActivity{
-    public Messenger mMessenger = new Messenger(new IncomingHandler());
-    public Messenger mService;
-    boolean isBind = false;
-    private UpdateMode mUpdateMode = UpdateMode.Undefined;
-    public int mGpuType;
 
-    private File mGameApk;
+public class UpdateActivity extends AppCompatActivity {
 
-    boolean mIsStartingUpdate = false;
-
-    private boolean mIsBind;
+    private static final int REQ_INSTALL_APK = 1001;
+    private static final int REQ_UNKNOWN_SOURCES = 1002;
 
     public enum UpdateMode {
         Undefined,
@@ -67,7 +64,8 @@ public class UpdateActivity extends AppCompatActivity{
         CheckUpdate,
         CheckFiles,
         DownloadGame,
-        DownloadGameData
+        DownloadGameData,
+        ExtractGameData
     }
 
     public enum eGPUType {
@@ -76,242 +74,388 @@ public class UpdateActivity extends AppCompatActivity{
         ETC
     }
 
-    class IncomingHandler extends Handler {
-        @Override
-        public void handleMessage(Message msg) {
-            if (msg.what == 4) {
-                UpdateActivity.UpdateStatus valueOf = UpdateActivity.UpdateStatus.valueOf(msg.getData().getString("status", ""));
-                if (valueOf == UpdateStatus.DownloadGameData) {
-                    ((TextView)findViewById(R.id.installation_text)).setText("Updating game data...");
-                    Log.d("x1y2z", "statusname = " + valueOf);
-                    long j = msg.getData().getLong("total");
-                    long j2 = msg.getData().getLong("current");
-                    ((TextView) findViewById(R.id.fileName)).setText(msg.getData().getString("filename"));
-                    ((TextView) findViewById(R.id.fileCount)).setText(j2/1048576 + "MB/" + j/1048576+"MB");
-                    ProgressBar progressBar = findViewById(R.id.download_progress);
-                    progressBar.setIndeterminate(false);
-                    Log.d("UpdateActivity", (int) (j/1048576) + "/" + (int) (j2/1048576));
-                    progressBar.setMax((int) (j/1048576));
-                    progressBar.setProgress((int) (j2/1048576));
+    private Messenger mMessenger;
+    private Messenger mService;
+    private boolean mIsBound = false;
+    private boolean mWorkStarted = false;
+    private boolean mGpuDetected = false;
+    private boolean mPendingInstall = false;
+    private int mGpuType = 2; // ETC fallback
 
-                    ((TextView) findViewById(R.id.fileProgressPercent)).setText(j2*100/(j+1) + "%");
-                } else if (valueOf == UpdateActivity.UpdateStatus.CheckUpdate) {
-                    Log.d("x1y2z", "statusname = " + valueOf);
-                    long j = msg.getData().getLong("total");
-                    long j2 = msg.getData().getLong("current");
-                    ((TextView) findViewById(R.id.fileName)).setText(msg.getData().getString("filename"));
-                    ProgressBar progressBar = (ProgressBar) UpdateActivity.this.findViewById(R.id.download_progress);
-                    progressBar.setMax((int) (j)/1048576);
-                    progressBar.setProgress((int) (j2)/1048576);
-                } else if (valueOf == UpdateStatus.DownloadGame) {
-                    ((TextView)findViewById(R.id.installation_text)).setText("Updating game...");
-                    Log.d("x1y2z", "statusname = " + valueOf);
-                    long j = msg.getData().getLong("total");
-                    long j2 = msg.getData().getLong("current");
-                    ((TextView) findViewById(R.id.fileName)).setText(msg.getData().getString("filename"));
-                    ((TextView) findViewById(R.id.fileCount)).setText(msg.getData().getLong("currentfile") + "/" + msg.getData().getLong("totalfiles"));
-                    ProgressBar progressBar = (ProgressBar) UpdateActivity.this.findViewById(R.id.download_progress);
-                    progressBar.setIndeterminate(false);
-                    progressBar.setMax((int) (j)/1048576);
-                    progressBar.setProgress((int) (j2)/1048576);
-                }else if (!mIsStartingUpdate) {
-                    Message obtain2 = Message.obtain((Handler) null, 1);
-                    obtain2.replyTo = UpdateActivity.this.mMessenger;
-                    try {
-                        UpdateActivity.this.mService.send(obtain2);
-                    } catch (RemoteException e6) {
-                        e6.printStackTrace();
-                    }
-                    mIsStartingUpdate = true;
-                }
+    private UpdateMode mUpdateMode = UpdateMode.GameDataUpdate;
+    private File mGameApk;
+
+    private TextView mTitleText;
+    private TextView mSubtitleText;
+    private TextView mPercentText;
+    private TextView mCountText;
+    private TextView mFileNameText;
+    private TextView mErrorText;
+    private ProgressBar mProgressBar;
+    private LinearLayout mActionsLayout;
+    private Button mRetryBtn;
+    private Button mBackBtn;
+
+    private final Handler mUiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mGpuFallbackRunnable = () -> {
+        if (!mGpuDetected && !isFinishing() && !isDestroyed()) {
+            mGpuDetected = true;
+            bindUpdateService();
+        }
+    };
+
+    private final ServiceConnection mServiceConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName componentName, IBinder iBinder) {
+            mService = new Messenger(iBinder);
+            mIsBound = true;
+            if (!mWorkStarted) {
+                startServiceTask();
             }
-            else if(msg.what == 2)
-            {
-                Intent intent;
-                Log.d("x1y2z", "UpdateService.UPDATE_GAME_DATA");
-                //resetProgress(true, 100, 100);
-                if (msg.getData().getBoolean("status", false)) {
-                    String string3 = msg.getData().getString("apkPath", "");
-                    if (string3.length() > 0) {
-                        mGameApk = new File(string3);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName componentName) {
+            mService = null;
+            mIsBound = false;
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_update);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Config.currentContext = this;
+
+        mTitleText = findViewById(R.id.installation_text);
+        mSubtitleText = findViewById(R.id.update_subtitle);
+        mPercentText = findViewById(R.id.fileProgressPercent);
+        mCountText = findViewById(R.id.fileCount);
+        mFileNameText = findViewById(R.id.fileName);
+        mErrorText = findViewById(R.id.update_error_text);
+        mProgressBar = findViewById(R.id.download_progress);
+        mActionsLayout = findViewById(R.id.update_actions);
+        mRetryBtn = findViewById(R.id.btn_update_retry);
+        mBackBtn = findViewById(R.id.btn_update_back);
+
+        mMessenger = new Messenger(new IncomingHandler(Looper.getMainLooper()));
+
+        String rawMode = getIntent() != null ? getIntent().getStringExtra("mode") : null;
+        if (!TextUtils.isEmpty(rawMode)) {
+            try {
+                mUpdateMode = UpdateMode.valueOf(rawMode);
+            } catch (IllegalArgumentException ignored) {
+                mUpdateMode = UpdateMode.GameDataUpdate;
+            }
+        }
+
+        if (mUpdateMode == UpdateMode.GameUpdate) {
+            mTitleText.setText("Обновление лаунчера");
+            mSubtitleText.setText("Скачивание новой версии " + Config.sRemoteVersionName);
+        } else {
+            mTitleText.setText("Установка кэша игры");
+            mSubtitleText.setText("Файлы скачаются и распакуются автоматически");
+        }
+
+        mRetryBtn.setOnClickListener(v -> {
+            if (mUpdateMode == UpdateMode.GameUpdate && mGameApk != null && mGameApk.exists() && mGameApk.length() > 1024 * 1024) {
+                requestInstallGame();
+            } else {
+                hideErrorAndRestart();
+            }
+        });
+
+        mBackBtn.setOnClickListener(v -> {
+            startActivity(new Intent(UpdateActivity.this, MainActivity.class));
+            finish();
+        });
+
+        if (mUpdateMode == UpdateMode.GameUpdate) {
+            mGpuDetected = true;
+            bindUpdateService();
+        } else {
+            setupGpuDetection();
+        }
+    }
+
+    private void setupGpuDetection() {
+        mUiHandler.postDelayed(mGpuFallbackRunnable, 1500);
+        try {
+            GLSurfaceView glView = new GLSurfaceView(this);
+            glView.setRenderer(new GLSurfaceView.Renderer() {
+                @Override
+                public void onSurfaceCreated(GL10 gl10, EGLConfig eglConfig) {
+                    String ext = gl10.glGetString(GL10.GL_EXTENSIONS);
+                    if (ext == null) ext = "";
+                    if (ext.contains("GL_IMG_texture_compression_pvrtc")) {
+                        mGpuType = 3;
+                    } else if (ext.contains("GL_EXT_texture_compression_dxt1")
+                            || ext.contains("GL_EXT_texture_compression_s3tc")
+                            || ext.contains("GL_AMD_compressed_ATC_texture")) {
+                        mGpuType = 1;
+                    } else {
+                        mGpuType = 2;
+                    }
+                    Log.i(Config.TAG, "Detected GPU type=" + mGpuType);
+                    runOnUiThread(() -> {
+                        if (!mGpuDetected && !isFinishing() && !isDestroyed()) {
+                            mGpuDetected = true;
+                            mUiHandler.removeCallbacks(mGpuFallbackRunnable);
+                            bindUpdateService();
+                        }
+                    });
+                }
+
+                @Override
+                public void onSurfaceChanged(GL10 gl10, int width, int height) {}
+
+                @Override
+                public void onDrawFrame(GL10 gl10) {}
+            });
+            ConstraintLayout gpuLayout = findViewById(R.id.gpu);
+            if (gpuLayout != null) {
+                gpuLayout.addView(glView);
+            }
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "GPU detection failed, defaulting to ETC", t);
+            mGpuDetected = true;
+            mUiHandler.removeCallbacks(mGpuFallbackRunnable);
+            bindUpdateService();
+        }
+    }
+
+    private void bindUpdateService() {
+        if (mIsBound) {
+            startServiceTask();
+            return;
+        }
+        Intent intent = new Intent(this, UpdateService.class);
+        mIsBound = bindService(intent, mServiceConnection, Context.BIND_AUTO_CREATE);
+    }
+
+    private void startServiceTask() {
+        if (mService == null) return;
+        mWorkStarted = true;
+        int what = (mUpdateMode == UpdateMode.GameUpdate)
+                ? UpdateService.MSG_START_APK_UPDATE
+                : UpdateService.MSG_START_CACHE_INSTALL;
+        Message msg = Message.obtain(null, what);
+        Bundle b = new Bundle();
+        b.putInt("gputype", mGpuType);
+        msg.setData(b);
+        msg.replyTo = mMessenger;
+        try {
+            mService.send(msg);
+        } catch (RemoteException e) {
+            showError("Ошибка связи со службой загрузки");
+        }
+    }
+
+    private void hideErrorAndRestart() {
+        mErrorText.setVisibility(View.GONE);
+        mActionsLayout.setVisibility(View.GONE);
+        mProgressBar.setIndeterminate(true);
+        mPercentText.setText("0%");
+        mFileNameText.setText("Повторная попытка...");
+        mWorkStarted = false;
+        bindUpdateService();
+    }
+
+    private void showError(String message) {
+        mProgressBar.setIndeterminate(false);
+        mErrorText.setText(message);
+        mErrorText.setVisibility(View.VISIBLE);
+        mRetryBtn.setText("Повторить");
+        mActionsLayout.setVisibility(View.VISIBLE);
+    }
+
+    private class IncomingHandler extends Handler {
+        IncomingHandler(Looper looper) {
+            super(looper);
+        }
+
+        @Override
+        public void handleMessage(@NonNull Message msg) {
+            if (isFinishing() || isDestroyed()) return;
+            Bundle data = msg.getData();
+
+            if (msg.what == UpdateService.MSG_PROGRESS) {
+                String statusName = data.getString("status", "");
+                UpdateStatus status;
+                try {
+                    status = UpdateStatus.valueOf(statusName);
+                } catch (IllegalArgumentException e) {
+                    return;
+                }
+
+                long current = data.getLong("current", 0);
+                long total = data.getLong("total", 0);
+                long curFile = data.getLong("currentfile", 0);
+                long totalFiles = data.getLong("totalfiles", 0);
+                String fileName = data.getString("filename", "");
+
+                if (status == UpdateStatus.CheckUpdate || status == UpdateStatus.CheckFiles) {
+                    mProgressBar.setIndeterminate(true);
+                    mPercentText.setText("...");
+                    mCountText.setText("");
+                    mFileNameText.setText(fileName);
+                } else if (status == UpdateStatus.ExtractGameData) {
+                    mTitleText.setText("Распаковка кэша");
+                    mSubtitleText.setText("Почти готово, не сворачивайте приложение");
+                    int pct = total > 0 ? (int) Math.min(100, (current * 100L) / total) : 0;
+                    int bar = total > 0 ? (int) Math.min(1000, (current * 1000L) / total) : 0;
+                    mProgressBar.setIndeterminate(false);
+                    mProgressBar.setMax(1000);
+                    mProgressBar.setProgress(bar);
+                    mPercentText.setText(pct + "%");
+                    mCountText.setText(curFile + " / " + totalFiles + " файлов");
+                    mFileNameText.setText(fileName);
+                } else {
+                    mTitleText.setText(status == UpdateStatus.DownloadGame
+                            ? "Загрузка обновления"
+                            : "Загрузка кэша игры");
+                    if (total > 0) {
+                        int pct = (int) Math.min(100, (current * 100L) / total);
+                        int bar = (int) Math.min(1000, (current * 1000L) / total);
+                        mProgressBar.setIndeterminate(false);
+                        mProgressBar.setMax(1000);
+                        mProgressBar.setProgress(bar);
+                        mPercentText.setText(pct + "%");
+                        mCountText.setText(formatMb(current) + " / " + formatMb(total));
+                    } else {
+                        mProgressBar.setIndeterminate(true);
+                        mPercentText.setText("...");
+                        mCountText.setText(formatMb(current));
+                    }
+                    if (totalFiles > 1) {
+                        mFileNameText.setText("[" + curFile + "/" + totalFiles + "] " + fileName);
+                    } else {
+                        mFileNameText.setText(fileName);
+                    }
+                }
+            } else if (msg.what == UpdateService.MSG_DONE) {
+                String mode = data.getString("mode", "");
+                if (UpdateMode.GameUpdate.name().equals(mode)) {
+                    String apkPath = data.getString("apkPath", "");
+                    if (!TextUtils.isEmpty(apkPath)) {
+                        mGameApk = new File(apkPath);
                     }
                     if (mGameApk == null || !mGameApk.exists()) {
-                        Log.d("x1y2z", "Error update game data");
-                        intent = new Intent(UpdateActivity.this, MainActivity.class);
-                        startActivity(intent);
-                        finish();
-                    } else {
-                        requestInstallGame();
+                        showError("Файл обновления не найден.");
+                        return;
                     }
+                    mProgressBar.setIndeterminate(false);
+                    mProgressBar.setProgress(1000);
+                    mPercentText.setText("100%");
+                    mTitleText.setText("Готово к установке");
+                    mSubtitleText.setText("Подтвердите установку новой версии");
+                    mRetryBtn.setText("Установить");
+                    mActionsLayout.setVisibility(View.VISIBLE);
+                    requestInstallGame();
+                } else {
+                    mProgressBar.setIndeterminate(false);
+                    mProgressBar.setProgress(1000);
+                    mPercentText.setText("100%");
+                    mTitleText.setText("Кэш установлен");
+                    Toast.makeText(UpdateActivity.this, "Кэш успешно установлен!", Toast.LENGTH_SHORT).show();
+                    startActivity(new Intent(UpdateActivity.this, MainActivity.class));
+                    finish();
                 }
-            }
-            else if (msg.what == 1) {
-                Log.i("UpdateActivity", "UpdateService.UPDATE_GAME");
-                ((TextView)findViewById(R.id.installation_text)).setText("Installation...");
-                ProgressBar progressBar = (ProgressBar) UpdateActivity.this.findViewById(R.id.download_progress);
-                progressBar.setIndeterminate(true);
-                startActivity(new Intent(UpdateActivity.this, MainActivity.class));
-                finish();
+            } else if (msg.what == UpdateService.MSG_ERROR) {
+                String err = data.getString("error", "Ошибка загрузки");
+                showError(err);
             }
         }
     }
 
-    void requestInstallGame()
-    {
-        Log.d("x1y2z", "request install game");
+    private String formatMb(long bytes) {
+        double mb = bytes / 1048576.0;
+        return String.format(Locale.US, "%.1f МБ", mb);
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            Uri uri = FileProvider.getUriForFile(getApplicationContext(),
-                    getApplicationContext().getApplicationContext().getPackageName() + ".provider", mGameApk);
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            intent.setDataAndType(uri, "application/vnd.android.package-archive");
-            startActivity(intent);
-
-        } else if(Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            Uri apkUri = Uri.fromFile(mGameApk);
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(apkUri,
-                    "application/vnd.android.package-archive");
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
+    private void requestInstallGame() {
+        if (mGameApk == null || !mGameApk.exists()) {
+            showError("APK файл обновления не найден.");
+            return;
         }
-        else {
-            runOnUiThread(new Runnable() {
-                @Override
-                public void run() {
-                    Toast.makeText(UpdateActivity.this, "Error, while installing apk. Reenter to the launcher.", Toast.LENGTH_LONG).show();
-                }
-            });
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            mPendingInstall = true;
+            UpdateChecker.showObsidianDialog(
+                    this,
+                    "РАЗРЕШЕНИЕ",
+                    "Установка обновлений",
+                    "Разрешите лаунчеру установку неизвестных приложений, чтобы автоматически обновить клиент.",
+                    "Открыть настройки",
+                    () -> {
+                        try {
+                            Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                            intent.setData(Uri.parse("package:" + getPackageName()));
+                            startActivityForResult(intent, REQ_UNKNOWN_SOURCES);
+                        } catch (Exception e) {
+                            Toast.makeText(this, "Откройте настройки приложения вручную", Toast.LENGTH_LONG).show();
+                        }
+                    },
+                    "Позже",
+                    null,
+                    true
+            );
+            return;
+        }
+
+        mPendingInstall = false;
+        try {
+            Uri uri = FileProvider.getUriForFile(
+                    getApplicationContext(),
+                    getPackageName() + ".provider",
+                    mGameApk
+            );
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            startActivityForResult(intent, REQ_INSTALL_APK);
+        } catch (Exception e) {
+            Log.e(Config.TAG, "Failed launching APK installer", e);
+            showError("Не удалось открыть установщик: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (mPendingInstall && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getPackageManager().canRequestPackageInstalls()) {
+            requestInstallGame();
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        Log.i("UpdateActivity", "onActivityResult -> code quest: " + resultCode + ", resultCode: " + data);
-        if (requestCode == 0) {
-            if (mGameApk != null && mGameApk.exists()) {
-                mGameApk.delete();
+        if (requestCode == REQ_UNKNOWN_SOURCES) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && getPackageManager().canRequestPackageInstalls()) {
+                requestInstallGame();
+            } else {
+                Toast.makeText(this, "Разрешение не выдано — обновление не установлено", Toast.LENGTH_LONG).show();
             }
-            startActivity(new Intent(this, SplashActivity.class));
-            finish();
+        } else if (requestCode == REQ_INSTALL_APK) {
+            // If user cancelled installation, keep button visible to retry
+            if (!isFinishing() && mGameApk != null && mGameApk.exists()) {
+                mRetryBtn.setText("Установить");
+                mActionsLayout.setVisibility(View.VISIBLE);
+            }
         }
     }
-
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_update);
-
-        //if(!SignatureChecker.isSignatureValid(this, getPackageName()))
-        //{
-        //Toast.makeText(this, "Use original launcher! No remake", Toast.LENGTH_LONG).show();
-        //return;
-        //}
-
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        Config.currentContext = this;
-
-        GLSurfaceView.Renderer mGlRenderer = new GLSurfaceView.Renderer() {
-            @Override
-            public void onSurfaceCreated(GL10 gl10, EGLConfig eglConfig) {
-                eGPUType egputype;
-                String glGetString = gl10.glGetString(GL10.GL_EXTENSIONS);
-                String glGetString2 = gl10.glGetString(GL10.GL_EXTENSIONS);
-                if (glGetString2.contains("GL_IMG_texture_compression_pvrtc")) {
-                    egputype = eGPUType.PVR;
-                    mGpuType = 3;
-                } else if (glGetString2.contains("GL_EXT_texture_compression_dxt1") || glGetString2.contains("GL_EXT_texture_compression_s3tc") || glGetString2.contains("GL_AMD_compressed_ATC_texture")) {
-                    egputype = eGPUType.DXT;
-                    mGpuType = 1;
-                } else {
-                    egputype = eGPUType.ETC;
-                    mGpuType = 2;
-                }
-                Log.e("x1y2z", "GPU name: " + glGetString);
-                Log.e("x1y2z", "GPU type: " + egputype.name());
-
-                mUpdateMode = UpdateMode.valueOf(getIntent().getStringExtra("mode"));
-
-                if (mService == null) {
-                    Intent intent = new Intent(UpdateActivity.this, UpdateService.class);
-                    mIsBind = bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
-                } else if (mUpdateMode == UpdateMode.GameDataUpdate) {
-                    Message obtain = Message.obtain((Handler) null, 7);
-                    obtain.getData().putInt("gputype", mGpuType);
-                    obtain.replyTo = mMessenger;
-                    try {
-                        mService.send(obtain);
-                    } catch (RemoteException e) {
-                        e.printStackTrace();
-                    }
-
-                }
-            }
-
-            @Override
-            public void onSurfaceChanged(GL10 gl10, int i, int i1) {
-
-            }
-
-            @Override
-            public void onDrawFrame(GL10 gl10) {
-
-            }
-        };
-
-        ConstraintLayout gpuLayout = findViewById(R.id.gpu);
-        GLSurfaceView mGlSurfaceView = new GLSurfaceView(this);
-        mGlSurfaceView.setRenderer(mGlRenderer);
-        gpuLayout.addView(mGlSurfaceView);
-    }
-
-    private ServiceConnection serviceConnection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName componentName, IBinder iBinder) {
-            mService = new Messenger(iBinder);
-
-            if (mUpdateMode == UpdateMode.GameDataUpdate) {
-                Message obtain = Message.obtain((Handler) null, 7);
-                obtain.getData().putInt("gputype", mGpuType);
-                obtain.replyTo = mMessenger;
-                try {
-                    mService.send(obtain);
-                } catch (RemoteException e) {
-                    e.printStackTrace();
-                }
-            }
-            else if (mUpdateMode == UpdateMode.GameUpdate) {
-                Message obtain = Message.obtain((Handler) null, 2);
-                obtain.getData().putInt("gputype", mGpuType);
-                obtain.replyTo = mMessenger;
-                try {
-                    mService.send(obtain);
-                } catch (RemoteException e) {
-                    e.printStackTrace();
-                }
-            }
-
-            isBind = true;
-        }
-
-        @Override
-        public void onServiceDisconnected(ComponentName componentName) {
-            mService = null;
-            isBind = false;
-        }
-    };
 
     @Override
     public void onDestroy() {
-        super.onDestroy();
-        if(mIsBind) {
-            unbindService(serviceConnection);
-            mIsBind = false;
+        mUiHandler.removeCallbacks(mGpuFallbackRunnable);
+        if (mIsBound) {
+            try {
+                unbindService(mServiceConnection);
+            } catch (IllegalArgumentException ignored) {}
+            mIsBound = false;
         }
+        super.onDestroy();
     }
 }

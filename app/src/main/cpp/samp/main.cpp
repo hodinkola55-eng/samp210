@@ -232,8 +232,14 @@ void DoInitStuff()
 	if (!bNetworkInited && !bDebug)
 	{
 		//ReadSettingFile();
-
-		pNetGame = new CNetGame("188.127.241.74", 3428, pSettings->Get().szNickName, pSettings->Get().szPassword);
+		const char* szHost = (pSettings && pSettings->Get().szHost[0] != '\0')
+			? pSettings->Get().szHost
+			: "188.127.241.74";
+		int iPort = (pSettings && pSettings->Get().iPort > 0)
+			? pSettings->Get().iPort
+			: 3428;
+		FLog("Connecting to %s:%d as %s", szHost, iPort, pSettings ? pSettings->Get().szNickName : "unknown");
+		pNetGame = new CNetGame(szHost, iPort, pSettings->Get().szNickName, pSettings->Get().szPassword);
 		bNetworkInited = true;
 
         FLog("DoInitStuff end");
