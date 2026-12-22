@@ -1,8 +1,8 @@
 {
-  "version_code": 109,
-  "version_name": "0.8.5.1",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.5.1/app-debug.apk",
-  "changelog": "Обновление GREEN CITY RP v0.8.5.1:\n• Хотфикс: устранён мгновенный вылет на старте (FullscreenHelper до setContentView)\n• Добавлен launcher_crash.log для диагностики вылетов лаунчера\n• Проверка обновлений переведена на мгновенный GitHub API (без задержки CDN)\n• Включает все правки v0.8.5.0: Deagle, экран загрузки без повторов и CRMP Mobile, новый закатный лобби-лаунчер без чёлки",
+  "version_code": 111,
+  "version_name": "0.8.6.0",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.6.0/app-debug.apk",
+  "changelog": "Обновление GREEN CITY RP v0.8.6.0:\n• Прицел больше не сбрасывается после одиночных нажатий огня (хуки PlayerPassiveControlGun / ControlGun)\n• Убрано зависание персонажа и пропажа кнопок бега/прыжка после выключения прицела и смены на кулаки\n• Адаптированы диалоги обновления и новостей под горизонтальный экран (кнопка «Обновить» всегда видна)",
   "force_update": true,
   "cache_version": 1,
   "cache_size_mb": 916,
