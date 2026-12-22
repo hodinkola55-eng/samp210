@@ -5,8 +5,8 @@
   "changelog": "Запущен новый лаунчер GREEN CITY RP:\n• автообновление клиента\n• автоустановка кэша из ZIP или манифеста\n• новости (stories.json) и список серверов (servers.json)\n• главное меню с вводом никнейма и быстрым входом",
   "force_update": false,
   "cache_version": 1,
-  "cache_size_mb": 0,
-  "cache_zip_url": "",
+  "cache_size_mb": 916,
+  "cache_zip_url": "https://github.com/hodinkola55-eng/samp210/releases/download/cache-v1/cache.zip",
   "cache_files_url": "",
   "cache_base_url": "",
   "links": {
