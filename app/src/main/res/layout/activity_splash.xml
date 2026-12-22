@@ -64,9 +64,9 @@
             android:layout_marginTop="6dp"
             android:fontFamily="@font/montserrat_regular"
             android:letterSpacing="0.14"
-            android:text="CRMP MOBILE"
+            android:text="МОСКВА · ЗАКРЫТЫЙ КЛИЕНТ"
             android:textColor="#6B7686"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
     </LinearLayout>
 
     <LinearLayout

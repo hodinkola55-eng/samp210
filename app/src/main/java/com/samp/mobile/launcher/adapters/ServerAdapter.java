@@ -2,6 +2,7 @@ package com.samp.mobile.launcher.adapters;
 
 import android.app.Activity;
 import android.content.Context;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -47,11 +48,25 @@ public class ServerAdapter extends RecyclerView.Adapter<ServerAdapter.ViewHolder
         if (pos >= ma.getServerList().size()) return;
         SAMPServerInfo info = ma.getServerList().get(pos);
 
-        holder.mPassword.setImageResource(info.getHasPassword() ? R.drawable.ic_password_on : R.drawable.ic_password_off);
+        if (info.getHasPassword()) {
+            holder.mPassword.setVisibility(View.VISIBLE);
+            holder.mPassword.setImageResource(R.drawable.ic_password_on);
+        } else {
+            holder.mPassword.setVisibility(View.GONE);
+        }
+
         holder.mServerNameText.setText(info.getServerName());
-        holder.mOnlineText.setText(info.getCurrentPlayerCount() + "/" + info.getMaxPlayerCount());
+        holder.mOnlineText.setText(info.getCurrentPlayerCount() + " / " + info.getMaxPlayerCount());
         holder.mServerIP.setText(info.getAddress() + ":" + info.getPort());
-        holder.mMode.setText(info.getServerMode());
+        holder.mMode.setText(Config.PROJECT_NAME + " · " + info.getServerMode());
+
+        String badge = ma.getServerBadge(info);
+        if (!TextUtils.isEmpty(badge)) {
+            holder.mBadge.setText(badge);
+            holder.mBadge.setVisibility(View.VISIBLE);
+        } else {
+            holder.mBadge.setVisibility(View.GONE);
+        }
 
         holder.mLayout.setOnTouchListener(new ButtonAnimator(mContext, holder.mLayout));
         holder.mLayout.setOnClickListener(view -> {
@@ -80,6 +95,7 @@ public class ServerAdapter extends RecyclerView.Adapter<ServerAdapter.ViewHolder
         public final TextView mServerNameText;
         public final TextView mOnlineText;
         public final TextView mMode;
+        public final TextView mBadge;
         public final ConstraintLayout mLayout;
 
         public ViewHolder(View view) {
@@ -90,6 +106,7 @@ public class ServerAdapter extends RecyclerView.Adapter<ServerAdapter.ViewHolder
             mServerNameText = view.findViewById(R.id.textView6);
             mOnlineText = view.findViewById(R.id.online_text);
             mMode = view.findViewById(R.id.textView18);
+            mBadge = view.findViewById(R.id.server_item_badge);
         }
     }
 }

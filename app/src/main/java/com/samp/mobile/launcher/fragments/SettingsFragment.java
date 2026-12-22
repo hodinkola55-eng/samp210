@@ -7,12 +7,9 @@ import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.SeekBar;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -35,20 +32,15 @@ public class SettingsFragment extends Fragment {
 
     private EditText mNickName;
     private SwitchCompat mKeyboardSwitch;
-    private SwitchCompat mVoiceSwitch;
-    private SwitchCompat mModifySwitch;
+    private SwitchCompat mAimSwitch;
     private SwitchCompat mFPSSwitch;
-    private SwitchCompat mMonetSwitch;
     private SeekBar mMessagesSeekBar;
     private TextView mMessagesText;
     private SeekBar mFPSSeekBar;
     private TextView mFPSText;
     private TextView mVersionText;
     private TextView mCacheStatusText;
-    private Spinner mVersionSpinner;
     private boolean mSuppressNickWatcher = false;
-
-    private final String[] titles = { "0.3.7", "0.3.7-R1", "0.3.7-R3", "0.3.7-R4", "0.3.7-R5" };
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
@@ -56,12 +48,9 @@ public class SettingsFragment extends Fragment {
         MainActivity.hideKeyboard(getActivity());
 
         mNickName = view.findViewById(R.id.settings_nickname);
-        mVersionSpinner = view.findViewById(R.id.spinner);
         mKeyboardSwitch = view.findViewById(R.id.keyboard_switch);
         mFPSSwitch = view.findViewById(R.id.fps_switch);
-        mMonetSwitch = view.findViewById(R.id.monet_switch);
-        mVoiceSwitch = view.findViewById(R.id.voice_switch);
-        mModifySwitch = view.findViewById(R.id.modify_switch);
+        mAimSwitch = view.findViewById(R.id.voice_switch);
         mMessagesSeekBar = view.findViewById(R.id.messages_seekbar);
         mMessagesText = view.findViewById(R.id.messages_count);
         mFPSSeekBar = view.findViewById(R.id.fps_seekbar);
@@ -69,26 +58,7 @@ public class SettingsFragment extends Fragment {
         mVersionText = view.findViewById(R.id.settings_version_text);
         mCacheStatusText = view.findViewById(R.id.settings_cache_status);
 
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(), androidx.appcompat.R.layout.support_simple_spinner_dropdown_item, titles);
-        adapter.setDropDownViewResource(androidx.appcompat.R.layout.support_simple_spinner_dropdown_item);
-        mVersionSpinner.setAdapter(adapter);
-
         ConfigValidator.validateConfigFiles(requireContext());
-        int savedVerIdx = new SharedPreferenceCore().getInt(requireContext().getApplicationContext(), "VERSION", 0);
-        if (savedVerIdx >= 0 && savedVerIdx < titles.length) {
-            mVersionSpinner.setSelection(savedVerIdx, false);
-        }
-
-        mVersionSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
-                new SharedPreferenceCore().setInt(requireContext().getApplicationContext(), "VERSION", position);
-                writeIni("client", "version", titles[position]);
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {}
-        });
 
         mNickName.addTextChangedListener(new TextWatcher() {
             @Override
@@ -104,15 +74,12 @@ public class SettingsFragment extends Fragment {
             public void afterTextChanged(Editable s) {}
         });
 
-        mModifySwitch.setOnCheckedChangeListener((b, checked) ->
-                new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "MODIFIED_DATA", checked));
-
         mKeyboardSwitch.setOnCheckedChangeListener((b, checked) -> {
             new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "ANDROID_KEYBOARD", checked);
             writeIni("gui", "androidkeyboard", checked ? "1" : "0");
         });
 
-        mVoiceSwitch.setOnCheckedChangeListener((b, checked) -> {
+        mAimSwitch.setOnCheckedChangeListener((b, checked) -> {
             new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "AIM", checked);
             writeIni("client", "autoaim", checked ? "1" : "0");
         });
@@ -121,9 +88,6 @@ public class SettingsFragment extends Fragment {
             new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "FPS_DISPLAY", checked);
             writeIni("gui", "fps", checked ? "1" : "0");
         });
-
-        mMonetSwitch.setOnCheckedChangeListener((b, checked) ->
-                new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "MLOADER", checked));
 
         mMessagesSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -200,15 +164,8 @@ public class SettingsFragment extends Fragment {
         }
 
         mKeyboardSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "ANDROID_KEYBOARD"));
-        mVoiceSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "AIM"));
+        mAimSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "AIM"));
         mFPSSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "FPS_DISPLAY"));
-        mModifySwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "MODIFIED_DATA"));
-        mMonetSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "MLOADER"));
-
-        int verIdx = sp.getInt(requireContext().getApplicationContext(), "VERSION", 0);
-        if (verIdx >= 0 && verIdx < titles.length) {
-            mVersionSpinner.setSelection(verIdx);
-        }
 
         int fps = sp.getInt(requireContext(), "FPS_LIMIT", 60);
         mFPSSeekBar.setProgress(fps == 30 ? 0 : fps == 90 ? 2 : fps == 120 ? 3 : 1);

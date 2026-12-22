@@ -61,7 +61,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/montserrat_regular"
-                    android:text="CRMP Mobile Launcher"
+                    android:text="Закрытый клиент · Москва"
                     android:textColor="#6B7686"
                     android:textSize="10sp" />
             </LinearLayout>
@@ -151,9 +151,9 @@
                         android:ellipsize="end"
                         android:fontFamily="@font/montserrat_bold"
                         android:maxLines="1"
-                        android:text="GREEN CITY RP"
+                        android:text="Москва"
                         android:textColor="#F3F6FA"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/home_server_badge"
@@ -199,11 +199,12 @@
                     android:textSize="13sp" />
 
                 <TextView
+                    android:id="@+id/home_server_action"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="1dp"
                     android:fontFamily="@font/montserrat_regular"
-                    android:text="Сменить ›"
+                    android:text="Онлайн"
                     android:textColor="#10B981"
                     android:textSize="10sp" />
             </LinearLayout>

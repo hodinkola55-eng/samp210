@@ -2,7 +2,7 @@
   "servers": [
     {
       "id": 1,
-      "name": "GREEN CITY RP",
+      "name": "Москва",
       "ip": "188.127.241.74",
       "port": 3428,
       "online": 0,

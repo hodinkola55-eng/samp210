@@ -6,40 +6,75 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     android:background="@drawable/launcher_card"
-    android:padding="14dp">
+    android:padding="16dp">
+
+    <View
+        android:id="@+id/server_live_dot"
+        android:layout_width="9dp"
+        android:layout_height="9dp"
+        android:background="@drawable/hud_ind_green"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <ImageView
         android:id="@+id/password"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:alpha="0.85"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="8dp"
+        android:alpha="0.7"
+        android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintStart_toEndOf="@+id/server_live_dot"
         app:layout_constraintTop_toTopOf="parent"
         app:srcCompat="@drawable/ic_password_off" />
 
-    <TextView
-        android:id="@+id/textView6"
+    <LinearLayout
+        android:id="@+id/server_title_row"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="10dp"
-        android:ellipsize="end"
-        android:fontFamily="@font/montserrat_bold"
-        android:maxLines="1"
-        android:text="GREEN CITY RP"
-        android:textColor="#F3F6FA"
-        android:textSize="14sp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         app:layout_constraintEnd_toStartOf="@+id/online_text"
         app:layout_constraintStart_toEndOf="@+id/password"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/textView6"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/montserrat_bold"
+            android:maxLines="1"
+            android:text="Москва"
+            android:textColor="#F3F6FA"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/server_item_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/launcher_badge"
+            android:fontFamily="@font/montserrat_bold"
+            android:paddingStart="6dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="1dp"
+            android:text="X2"
+            android:textColor="#34D399"
+            android:textSize="9sp"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/textView16"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="4dp"
         android:layout_marginEnd="10dp"
         android:fontFamily="@font/montserrat_regular"
         android:text="188.127.241.74:3428"
@@ -47,7 +82,7 @@
         android:textSize="11sp"
         app:layout_constraintEnd_toStartOf="@+id/online_text"
         app:layout_constraintStart_toEndOf="@+id/password"
-        app:layout_constraintTop_toBottomOf="@+id/textView6" />
+        app:layout_constraintTop_toBottomOf="@+id/server_title_row" />
 
     <TextView
         android:id="@+id/textView18"
@@ -57,7 +92,7 @@
         android:layout_marginTop="2dp"
         android:layout_marginEnd="10dp"
         android:fontFamily="@font/montserrat_regular"
-        android:text="CRMP Mobile"
+        android:text="GREEN CITY RP · CRMP Mobile"
         android:textColor="#8A94A6"
         android:textSize="10sp"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -72,12 +107,12 @@
         android:background="@drawable/launcher_badge"
         android:fontFamily="@font/montserrat_bold"
         android:paddingStart="10dp"
-        android:paddingTop="4dp"
+        android:paddingTop="5dp"
         android:paddingEnd="10dp"
-        android:paddingBottom="4dp"
+        android:paddingBottom="5dp"
         android:text="0/1000"
         android:textColor="#34D399"
-        android:textSize="11sp"
+        android:textSize="12sp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />

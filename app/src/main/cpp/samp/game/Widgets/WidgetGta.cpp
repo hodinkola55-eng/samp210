@@ -25,6 +25,25 @@ static bool IsFireWidget(CWidgetGta* pWidget)
         || pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_SHOOT_LOOK];
 }
 
+static void ForceHideFireWidget(CWidgetGta* pWidget)
+{
+    if (!pWidget) return;
+    pWidget->m_bEnabled = false;
+    pWidget->m_bCachedEnabled = false;
+    pWidget->m_Color.a = 0;
+    pWidget->m_nTouchIndex = -1;
+}
+
+static bool IsPlayerOnFoot()
+{
+    if (!pGame) return false;
+    CPlayerPed* ped = pGame->FindPlayerPed();
+    return ped && !ped->IsInVehicle() && !ped->IsInJetpackMode();
+}
+
+static bool g_bFireWidgetsWereHidden = false;
+static int g_iFireRestoreFrames = 0;
+
 CWidgetGta* m_pWidgets[WidgetIDs::NUM_WIDGETS];
 
 enum eWidgetState {
@@ -146,7 +165,11 @@ void CWidget__SetEnabled_hook(CWidgetGta* pWidget, bool bEnabled)
     {
         if (IsFireWidget(pWidget) && ShouldHideFireButtons())
         {
-            bEnabled = false;
+            g_bFireWidgetsWereHidden = true;
+            g_iFireRestoreFrames = 4;
+            CWidget__SetEnabled(pWidget, false);
+            ForceHideFireWidget(pWidget);
+            return;
         }
         else switch(ProcessFixedWidget(pWidget))
         {
@@ -164,10 +187,20 @@ void (*CWidgetButton__Update)(CWidgetButton* thiz);
 void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     if(pNetGame)
     {
-        if (IsFireWidget(thiz) && ShouldHideFireButtons())
+        if (IsFireWidget(thiz))
         {
-            thiz->m_bEnabled = false;
-            return;
+            if (ShouldHideFireButtons())
+            {
+                g_bFireWidgetsWereHidden = true;
+                g_iFireRestoreFrames = 4;
+                ForceHideFireWidget(thiz);
+                return;
+            }
+            else if (g_iFireRestoreFrames > 0 && IsPlayerOnFoot())
+            {
+                thiz->m_bEnabled = true;
+                thiz->m_Color.a = 255;
+            }
         }
         switch(ProcessFixedWidget(thiz))
         {
@@ -179,18 +212,39 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     CWidgetButton__Update(thiz);
 }
 
+void (*CWidgetButton__Draw)(CWidgetButton* thiz);
+void CWidgetButton__Draw_hook(CWidgetButton* thiz)
+{
+    if (pNetGame && IsFireWidget(thiz) && ShouldHideFireButtons())
+    {
+        ForceHideFireWidget(thiz);
+        return;
+    }
+    CWidgetButton__Draw(thiz);
+}
+
 void (*CWidgetButtonAttack__Update)(CWidgetButton* thiz);
 void CWidgetButtonAttack__Update_hook(CWidgetButton* thiz)
 {
     if (pNetGame && ShouldHideFireButtons())
     {
-        thiz->m_bEnabled = false;
+        g_bFireWidgetsWereHidden = true;
+        g_iFireRestoreFrames = 4;
+        ForceHideFireWidget(thiz);
         return;
     }
-    CWidgetButtonAttack__Update(thiz);
-    if (pNetGame && IsAimToggleActive())
+    bool restore = (pNetGame && IsPlayerOnFoot() && (g_bFireWidgetsWereHidden || g_iFireRestoreFrames > 0 || IsAimToggleActive()));
+    if (restore)
     {
         thiz->m_bEnabled = true;
+    }
+    CWidgetButtonAttack__Update(thiz);
+    if (restore)
+    {
+        thiz->m_bEnabled = true;
+        thiz->m_Color.a = 255;
+        g_bFireWidgetsWereHidden = false;
+        if (g_iFireRestoreFrames > 0) g_iFireRestoreFrames--;
     }
 }
 
@@ -199,13 +253,21 @@ void CWidgetButtonVCShoot__Update_hook(CWidgetButton* thiz)
 {
     if (pNetGame && ShouldHideFireButtons())
     {
-        thiz->m_bEnabled = false;
+        g_bFireWidgetsWereHidden = true;
+        g_iFireRestoreFrames = 4;
+        ForceHideFireWidget(thiz);
         return;
     }
-    CWidgetButtonVCShoot__Update(thiz);
-    if (pNetGame && IsAimToggleActive())
+    bool restore = (pNetGame && IsPlayerOnFoot() && (g_bFireWidgetsWereHidden || g_iFireRestoreFrames > 0 || IsAimToggleActive()));
+    if (restore)
     {
         thiz->m_bEnabled = true;
+    }
+    CWidgetButtonVCShoot__Update(thiz);
+    if (restore)
+    {
+        thiz->m_bEnabled = true;
+        thiz->m_Color.a = 255;
     }
 }
 
@@ -213,6 +275,7 @@ void CWidgetGta::InjectHooks() {
     CHook::InstallPLT(g_libGTASA + (VER_x32 ? 0x00671424 : 0x842408), &CWidgetButton__Update_hook, &CWidgetButton__Update);
     CHook::InlineHook("_ZN13CWidgetButtonC2EPKcRK14WidgetPositionjj10HIDMapping", &CWidget_hook, &CWidget);
     CHook::InlineHook("_ZN7CWidget10SetEnabledEb", &CWidget__SetEnabled_hook, &CWidget__SetEnabled);
+    CHook::InlineHook("_ZN13CWidgetButton4DrawEv", &CWidgetButton__Draw_hook, &CWidgetButton__Draw);
     CHook::InlineHook("_ZN19CWidgetButtonAttack6UpdateEv", &CWidgetButtonAttack__Update_hook, &CWidgetButtonAttack__Update);
     CHook::InlineHook("_ZN20CWidgetButtonVCShoot6UpdateEv", &CWidgetButtonVCShoot__Update_hook, &CWidgetButtonVCShoot__Update);
 }

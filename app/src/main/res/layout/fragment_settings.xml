@@ -25,6 +25,15 @@
             android:textColor="#F3F6FA"
             android:textSize="22sp" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:fontFamily="@font/montserrat_regular"
+            android:text="Параметры клиента GREEN CITY RP"
+            android:textColor="#6B7686"
+            android:textSize="12sp" />
+
         <!-- Account / Nickname Card -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -39,7 +48,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/montserrat_bold"
                 android:letterSpacing="0.08"
-                android:text="ПРОФИЛЬ"
+                android:text="НИКНЕЙМ ИГРОКА"
                 android:textColor="#6B7686"
                 android:textSize="10sp" />
 
@@ -78,13 +87,13 @@
                 android:layout_marginBottom="8dp"
                 android:fontFamily="@font/montserrat_bold"
                 android:letterSpacing="0.08"
-                android:text="ИГРА И ГРАФИКА"
+                android:text="УПРАВЛЕНИЕ И ГРАФИКА"
                 android:textColor="#6B7686"
                 android:textSize="10sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -112,7 +121,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -140,7 +149,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -164,64 +173,8 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#12FFFFFF" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="@font/montserrat_medium"
-                    android:text="Свои модификации (не обновлять кэш)"
-                    android:textColor="#E5EBF2"
-                    android:textSize="12sp" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/modify_switch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textOff=""
-                    android:textOn="" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#12FFFFFF" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="@font/montserrat_medium"
-                    android:text="MonetLoader"
-                    android:textColor="#E5EBF2"
-                    android:textSize="13sp" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/monet_switch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textOff=""
-                    android:textOn="" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="12dp"
                 android:background="#12FFFFFF" />
 
             <LinearLayout
@@ -263,7 +216,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -296,31 +249,9 @@
                 android:progressDrawable="@drawable/seekbar_drawable"
                 android:splitTrack="false"
                 android:thumb="@drawable/seekbar_thumb" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="@font/montserrat_medium"
-                    android:text="Версия протокола"
-                    android:textColor="#E5EBF2"
-                    android:textSize="13sp" />
-
-                <Spinner
-                    android:id="@+id/spinner"
-                    android:layout_width="136dp"
-                    android:layout_height="36dp" />
-            </LinearLayout>
         </LinearLayout>
 
-        <!-- Launcher & Cache Card -->
+        <!-- Client & Cache Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -334,7 +265,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/montserrat_bold"
                 android:letterSpacing="0.08"
-                android:text="ЛАУНЧЕР И КЭШ"
+                android:text="КЛИЕНТ И КЭШ"
                 android:textColor="#6B7686"
                 android:textSize="10sp" />
 
@@ -374,7 +305,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:fontFamily="@font/montserrat_regular"
-                    android:text="Статус кэша"
+                    android:text="Игровой кэш"
                     android:textColor="#8A94A6"
                     android:textSize="12sp" />
 
@@ -409,7 +340,7 @@
                 android:background="@drawable/launcher_btn_secondary"
                 android:fontFamily="@font/montserrat_medium"
                 android:stateListAnimator="@null"
-                android:text="Скачать / переустановить кэш"
+                android:text="Переустановить кэш игры"
                 android:textAllCaps="false"
                 android:textColor="#C5CFD9"
                 android:textSize="13sp" />
@@ -422,7 +353,7 @@
             android:layout_marginTop="18dp"
             android:fontFamily="@font/montserrat_regular"
             android:gravity="center"
-            android:text="GREEN CITY RP"
+            android:text="GREEN CITY RP · Москва"
             android:textColor="#4B5563"
             android:textSize="11sp" />
 

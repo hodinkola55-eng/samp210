@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:fontFamily="@font/montserrat_bold"
-            android:text="GREEN CITY RP"
+            android:text="Москва"
             android:textColor="#F3F6FA"
             android:textSize="17sp" />
 

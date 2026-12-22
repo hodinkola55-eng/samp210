@@ -27,8 +27,11 @@ import androidx.fragment.app.FragmentPagerAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.volley.DefaultRetryPolicy;
+import com.android.volley.NetworkResponse;
 import com.android.volley.Request;
 import com.android.volley.RequestQueue;
+import com.android.volley.Response;
+import com.android.volley.toolbox.HttpHeaderParser;
 import com.android.volley.toolbox.StringRequest;
 import com.android.volley.toolbox.Volley;
 import com.google.android.material.tabs.TabLayout;
@@ -118,10 +121,8 @@ public class MainActivity extends AppCompatActivity {
         mTabLayout.setupWithViewPager(mViewPager);
         setupTabs();
 
-        FavoritesInfo.Load(this);
         getServersInfo();
         getStoriesInfo();
-        getFavoriteServersInfo();
         pingPrimaryServer();
 
         // In case Splash skipped network check (offline->online), quietly fetch remote config
@@ -234,8 +235,7 @@ public class MainActivity extends AppCompatActivity {
                 Config.cacheBust(Config.SERVERS_URL),
                 response -> {
                     try {
-                        String utf8 = new String(response.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
-                        JSONObject root = new JSONObject(utf8);
+                        JSONObject root = new JSONObject(response);
                         JSONArray arr = root.has("servers")
                                 ? root.getJSONArray("servers")
                                 : root.optJSONArray("query");
@@ -247,7 +247,7 @@ public class MainActivity extends AppCompatActivity {
                                 JSONObject obj = arr.getJSONObject(i);
                                 SAMPServerInfo info = new SAMPServerInfo();
                                 info.setId(obj.optInt("id", obj.optInt("number", i + 1)));
-                                info.setServerName(obj.optString("name", Config.PROJECT_NAME));
+                                info.setServerName(obj.optString("name", Config.DEFAULT_SERVER_NAME));
                                 info.setAddress(obj.optString("ip", Config.DEFAULT_HOST));
                                 info.setPort(obj.optInt("port", Config.DEFAULT_PORT));
                                 info.setCurrentPlayerCount(obj.optInt("online", 0));
@@ -291,7 +291,13 @@ public class MainActivity extends AppCompatActivity {
                     }
                 },
                 error -> Log.w(Config.TAG, "servers.json fetch failed: " + error)
-        );
+        ) {
+            @Override
+            protected Response<String> parseNetworkResponse(NetworkResponse response) {
+                String utf8 = new String(response.data, StandardCharsets.UTF_8);
+                return Response.success(utf8, HttpHeaderParser.parseCacheHeaders(response));
+            }
+        };
         req.setShouldCache(false);
         req.setRetryPolicy(new DefaultRetryPolicy(8000, 1, 1.0f));
         mRequestQueue.add(req);
@@ -303,8 +309,7 @@ public class MainActivity extends AppCompatActivity {
                 Config.cacheBust(Config.STORIES_URL),
                 response -> {
                     try {
-                        String utf8 = new String(response.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
-                        JSONObject root = new JSONObject(utf8);
+                        JSONObject root = new JSONObject(response);
                         JSONArray arr = root.optJSONArray("stories");
                         if (arr != null && arr.length() > 0) {
                             mStoriesList.clear();
@@ -327,7 +332,13 @@ public class MainActivity extends AppCompatActivity {
                     }
                 },
                 error -> Log.w(Config.TAG, "stories.json fetch failed: " + error)
-        );
+        ) {
+            @Override
+            protected Response<String> parseNetworkResponse(NetworkResponse response) {
+                String utf8 = new String(response.data, StandardCharsets.UTF_8);
+                return Response.success(utf8, HttpHeaderParser.parseCacheHeaders(response));
+            }
+        };
         req.setShouldCache(false);
         req.setRetryPolicy(new DefaultRetryPolicy(8000, 1, 1.0f));
         mRequestQueue.add(req);
@@ -417,7 +428,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void refreshOfficialServersUi() {
-        refreshServerPageAdapter(0);
+        if (isFinishing() || isDestroyed()) return;
+        for (Fragment fragment : getSupportFragmentManager().getFragments()) {
+            if (fragment instanceof ServersFragment && fragment.isAdded()) {
+                ((ServersFragment) fragment).refreshList();
+            }
+        }
     }
 
     public void refreshFavoriteServers() {
@@ -486,42 +502,6 @@ public class MainActivity extends AppCompatActivity {
                     true
             );
             return;
-        }
-
-        // Keep MonetLoader profile creation safe if enabled
-        if (new SharedPreferenceCore().getBoolean(activity, "MLOADER")) {
-            try {
-                File[] mediaDirs = activity.getExternalMediaDirs();
-                if (mediaDirs != null && mediaDirs.length > 0 && mediaDirs[0] != null) {
-                    File profile = new File(mediaDirs[0], "monetloader/compat/profile.json");
-                    if (profile.isDirectory()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        profile.delete();
-                    }
-                    if (!profile.exists()) {
-                        File parent = profile.getParentFile();
-                        if (parent != null) {
-                            //noinspection ResultOfMethodCallIgnored
-                            parent.mkdirs();
-                        }
-                        try (java.io.FileWriter writer = new java.io.FileWriter(profile)) {
-                            writer.write("{\n" +
-                                    "  \"gtasa_name\": \"libGTASA.so\",\n" +
-                                    "  \"profile_name\": \"SA-MP 0.3.7\",\n" +
-                                    "  \"compat_scripts\": [],\n" +
-                                    "  \"samp_name\": \"libsamp.so\",\n" +
-                                    "  \"receiveignorerpc_pattern\": \"F0B503AF2DE900????B004460068C16A20468847\",\n" +
-                                    "  \"cnetgame_ctor_pattern\": \"F0B503AF2DE9000788B00D46????9146????0446002079447A44\",\n" +
-                                    "  \"rakclientinterface_netgame_offset\": 528,\n" +
-                                    "  \"use_samp_touch_workaround\": true,\n" +
-                                    "  \"nveventinsertnewest_offset\": 2606320\n" +
-                                    "}");
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                Log.w(Config.TAG, "MonetLoader profile init failed", e);
-            }
         }
 
         activity.startActivity(new Intent(activity, SAMP.class));

@@ -15,8 +15,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.volley.DefaultRetryPolicy;
+import com.android.volley.NetworkResponse;
 import com.android.volley.Request;
 import com.android.volley.RequestQueue;
+import com.android.volley.Response;
+import com.android.volley.toolbox.HttpHeaderParser;
 import com.android.volley.toolbox.StringRequest;
 import com.android.volley.toolbox.Volley;
 import com.samp.mobile.R;
@@ -59,7 +62,13 @@ public class UpdateChecker {
                         callback.onResult(false);
                     }
                 }
-        );
+        ) {
+            @Override
+            protected Response<String> parseNetworkResponse(NetworkResponse response) {
+                String utf8 = new String(response.data, StandardCharsets.UTF_8);
+                return Response.success(utf8, HttpHeaderParser.parseCacheHeaders(response));
+            }
+        };
         req.setShouldCache(false);
         req.setRetryPolicy(new DefaultRetryPolicy(8000, 1, 1.0f));
         getQueue(context).add(req);
@@ -67,8 +76,7 @@ public class UpdateChecker {
 
     public static boolean parseVersionJson(String raw) {
         try {
-            String utf8 = new String(raw.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
-            JSONObject root = new JSONObject(utf8);
+            JSONObject root = new JSONObject(raw);
             // Support both flat schema and legacy client_config wrapper
             JSONObject obj = root.has("client_config") ? root.getJSONObject("client_config") : root;
 

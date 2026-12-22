@@ -109,8 +109,7 @@ public class SplashActivity extends AppCompatActivity {
         if (isFinishing() || isDestroyed() || mNavigated) {
             return;
         }
-        boolean modified = new SharedPreferenceCore().getBoolean(this, "MODIFIED_DATA");
-        if (!modified && Config.isCacheUpdateNeeded(this)) {
+        if (Config.isCacheUpdateNeeded(this)) {
             boolean hasCache = Config.hasGameCache(this);
             String title = hasCache ? "Обновление кэша" : "Установка кэша";
             String sizeNote = Config.sCacheSizeMb > 0

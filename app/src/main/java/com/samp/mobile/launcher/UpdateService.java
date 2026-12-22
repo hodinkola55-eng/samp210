@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
+import android.os.StatFs;
 import android.text.TextUtils;
 import android.util.Log;
 
@@ -201,6 +202,22 @@ public class UpdateService extends Service {
     }
 
     private void installCacheFromZip(File root, String zipUrl) {
+        // Check available free space before downloading (~3.3 GB needed for zip + unpacked cache)
+        long requiredBytes = 3500L * 1048576L;
+        if (Config.sCacheSizeMb > 0) {
+            requiredBytes = Math.max(requiredBytes, (long) (Config.sCacheSizeMb * 3.8) * 1048576L);
+        }
+        try {
+            StatFs stat = new StatFs(root.getAbsolutePath());
+            long avail = stat.getAvailableBytes();
+            if (avail < requiredBytes) {
+                long needMb = requiredBytes / 1048576L;
+                long availMb = avail / 1048576L;
+                sendError("Недостаточно свободного места: нужно ~" + needMb + " МБ, свободно " + availMb + " МБ.");
+                return;
+            }
+        } catch (Throwable ignored) {}
+
         File dir = new File(root, "download");
         if (!dir.exists() && !dir.mkdirs()) {
             sendError("Не удалось создать временную папку.");
@@ -260,6 +277,7 @@ public class UpdateService extends Service {
 
         try (ZipFile zf = new ZipFile(zipFile)) {
             int totalEntries = 0;
+            long totalUncompressed = 0;
             String stripPrefix = detectStripPrefix(zf);
 
             Enumeration<? extends ZipEntry> countEnum = zf.entries();
@@ -267,13 +285,18 @@ public class UpdateService extends Service {
                 ZipEntry e = countEnum.nextElement();
                 if (!e.isDirectory()) {
                     totalEntries++;
+                    if (e.getSize() > 0) {
+                        totalUncompressed += e.getSize();
+                    }
                 }
             }
             if (totalEntries == 0) {
                 throw new IOException("Архив пуст");
             }
+            final long finalTotalBytes = totalUncompressed;
 
             int extracted = 0;
+            long extractedBytes = 0;
             long lastNotify = 0;
             Enumeration<? extends ZipEntry> entries = zf.entries();
             while (entries.hasMoreElements()) {
@@ -301,11 +324,13 @@ public class UpdateService extends Service {
 
                 if ((lower.endsWith("samp/settings.ini") || lower.endsWith("gta_sa.set")) && outFile.exists()) {
                     extracted++;
+                    if (entry.getSize() > 0) extractedBytes += entry.getSize();
                     continue;
                 }
                 if (lower.endsWith("samp_log.txt") || lower.endsWith("svlog.txt")
                         || lower.endsWith("native_crash.txt") || lower.endsWith("java_crash.txt")) {
                     extracted++;
+                    if (entry.getSize() > 0) extractedBytes += entry.getSize();
                     continue;
                 }
 
@@ -322,19 +347,32 @@ public class UpdateService extends Service {
                     while ((read = is.read(buffer)) != -1) {
                         if (mCancelled) return;
                         bos.write(buffer, 0, read);
+                        extractedBytes += read;
+                        long now = System.currentTimeMillis();
+                        if (finalTotalBytes > 0 && now - lastNotify > 120) {
+                            lastNotify = now;
+                            sendProgress(
+                                    UpdateActivity.UpdateStatus.ExtractGameData,
+                                    outFile.getName(),
+                                    extractedBytes,
+                                    finalTotalBytes,
+                                    extracted + 1,
+                                    totalEntries
+                            );
+                        }
                     }
                     bos.flush();
                 }
 
                 extracted++;
                 long now = System.currentTimeMillis();
-                if (now - lastNotify > 100 || extracted == totalEntries) {
+                if (now - lastNotify > 120 || extracted == totalEntries) {
                     lastNotify = now;
                     sendProgress(
                             UpdateActivity.UpdateStatus.ExtractGameData,
                             outFile.getName(),
-                            extracted,
-                            totalEntries,
+                            finalTotalBytes > 0 ? extractedBytes : extracted,
+                            finalTotalBytes > 0 ? finalTotalBytes : totalEntries,
                             extracted,
                             totalEntries
                     );
@@ -627,7 +665,7 @@ public class UpdateService extends Service {
             if (conn.getResponseCode() >= 400) {
                 return null;
             }
-            reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder();
             String line;
             while ((line = reader.readLine()) != null) {

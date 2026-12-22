@@ -91,10 +91,22 @@ public class UpdateActivity extends AppCompatActivity {
     private TextView mCountText;
     private TextView mFileNameText;
     private TextView mErrorText;
+    private TextView mSpeedText;
+    private TextView mEtaText;
+    private TextView mStepDownloadChip;
+    private TextView mStepExtractChip;
+    private View mStepsRow;
+    private View mStatsRow;
     private ProgressBar mProgressBar;
     private LinearLayout mActionsLayout;
     private Button mRetryBtn;
     private Button mBackBtn;
+
+    private long mSpeedStartMs = 0;
+    private long mSpeedLastMs = 0;
+    private long mSpeedLastBytes = 0;
+    private double mSmoothedBps = 0;
+    private UpdateStatus mLastStatus = UpdateStatus.Undefined;
 
     private final Handler mUiHandler = new Handler(Looper.getMainLooper());
     private final Runnable mGpuFallbackRunnable = () -> {
@@ -134,6 +146,12 @@ public class UpdateActivity extends AppCompatActivity {
         mCountText = findViewById(R.id.fileCount);
         mFileNameText = findViewById(R.id.fileName);
         mErrorText = findViewById(R.id.update_error_text);
+        mSpeedText = findViewById(R.id.update_speed_text);
+        mEtaText = findViewById(R.id.update_eta_text);
+        mStepDownloadChip = findViewById(R.id.step_download_chip);
+        mStepExtractChip = findViewById(R.id.step_extract_chip);
+        mStepsRow = findViewById(R.id.update_steps_row);
+        mStatsRow = findViewById(R.id.update_stats_row);
         mProgressBar = findViewById(R.id.download_progress);
         mActionsLayout = findViewById(R.id.update_actions);
         mRetryBtn = findViewById(R.id.btn_update_retry);
@@ -151,9 +169,12 @@ public class UpdateActivity extends AppCompatActivity {
         }
 
         if (mUpdateMode == UpdateMode.GameUpdate) {
+            mStepsRow.setVisibility(View.GONE);
             mTitleText.setText("Обновление лаунчера");
             mSubtitleText.setText("Скачивание новой версии " + Config.sRemoteVersionName);
         } else {
+            mStepsRow.setVisibility(View.VISIBLE);
+            setStepState(false);
             mTitleText.setText("Установка кэша игры");
             mSubtitleText.setText("Файлы скачаются и распакуются автоматически");
         }
@@ -257,9 +278,68 @@ public class UpdateActivity extends AppCompatActivity {
         mActionsLayout.setVisibility(View.GONE);
         mProgressBar.setIndeterminate(true);
         mPercentText.setText("0%");
+        mSpeedText.setText("—");
+        mEtaText.setText("Расчёт...");
+        mLastStatus = UpdateStatus.Undefined;
+        mSmoothedBps = 0;
+        mSpeedLastMs = 0;
         mFileNameText.setText("Повторная попытка...");
         mWorkStarted = false;
         bindUpdateService();
+    }
+
+    private void setStepState(boolean extracting) {
+        if (mStepDownloadChip == null || mStepExtractChip == null) return;
+        if (!extracting) {
+            mStepDownloadChip.setBackgroundResource(R.drawable.launcher_badge);
+            mStepDownloadChip.setTextColor(android.graphics.Color.parseColor("#34D399"));
+            mStepDownloadChip.setText("1 · ЗАГРУЗКА");
+            mStepExtractChip.setBackgroundResource(R.drawable.launcher_btn_secondary);
+            mStepExtractChip.setTextColor(android.graphics.Color.parseColor("#6B7686"));
+        } else {
+            mStepDownloadChip.setBackgroundResource(R.drawable.launcher_btn_secondary);
+            mStepDownloadChip.setTextColor(android.graphics.Color.parseColor("#10B981"));
+            mStepDownloadChip.setText("1 · ГОТОВО");
+            mStepExtractChip.setBackgroundResource(R.drawable.launcher_badge);
+            mStepExtractChip.setTextColor(android.graphics.Color.parseColor("#34D399"));
+        }
+    }
+
+    private void updateSpeedAndEta(UpdateStatus status, long current, long total) {
+        if (status != mLastStatus) {
+            mLastStatus = status;
+            mSpeedStartMs = System.currentTimeMillis();
+            mSpeedLastMs = mSpeedStartMs;
+            mSpeedLastBytes = current;
+            mSmoothedBps = 0;
+        }
+        long now = System.currentTimeMillis();
+        long dt = now - mSpeedLastMs;
+        if (dt >= 400 && current >= mSpeedLastBytes) {
+            double instantBps = ((current - mSpeedLastBytes) * 1000.0) / dt;
+            mSmoothedBps = mSmoothedBps <= 0 ? instantBps : (mSmoothedBps * 0.65 + instantBps * 0.35);
+            mSpeedLastMs = now;
+            mSpeedLastBytes = current;
+        }
+        if (mSmoothedBps > 0) {
+            double mbps = mSmoothedBps / 1048576.0;
+            mSpeedText.setText(String.format(Locale.US, "%.1f МБ/с", mbps));
+            if (total > current) {
+                long remSec = (long) ((total - current) / mSmoothedBps);
+                if (remSec < 60) {
+                    mEtaText.setText("~" + remSec + " сек");
+                } else {
+                    long m = remSec / 60;
+                    long s = remSec % 60;
+                    mEtaText.setText(String.format(Locale.US, "~%d мин %02d с", m, s));
+                }
+            } else {
+                mEtaText.setText("Почти готово");
+            }
+        } else {
+            mSpeedText.setText("—");
+            mEtaText.setText("Расчёт...");
+        }
     }
 
     private void showError(String message) {
@@ -299,22 +379,36 @@ public class UpdateActivity extends AppCompatActivity {
                     mProgressBar.setIndeterminate(true);
                     mPercentText.setText("...");
                     mCountText.setText("");
+                    mSpeedText.setText("—");
+                    mEtaText.setText("Проверка...");
                     mFileNameText.setText(fileName);
                 } else if (status == UpdateStatus.ExtractGameData) {
+                    setStepState(true);
                     mTitleText.setText("Распаковка кэша");
-                    mSubtitleText.setText("Почти готово, не сворачивайте приложение");
+                    mSubtitleText.setText("Шаг 2 из 2 — не сворачивайте лаунчер");
                     int pct = total > 0 ? (int) Math.min(100, (current * 100L) / total) : 0;
                     int bar = total > 0 ? (int) Math.min(1000, (current * 1000L) / total) : 0;
                     mProgressBar.setIndeterminate(false);
                     mProgressBar.setMax(1000);
                     mProgressBar.setProgress(bar);
                     mPercentText.setText(pct + "%");
-                    mCountText.setText(curFile + " / " + totalFiles + " файлов");
-                    mFileNameText.setText(fileName);
+                    if (total > 1048576L) {
+                        mCountText.setText(formatMb(current) + " / " + formatMb(total));
+                        updateSpeedAndEta(status, current, total);
+                    } else {
+                        mCountText.setText(curFile + " / " + totalFiles + " файлов");
+                        mSpeedText.setText("Распаковка");
+                        mEtaText.setText(curFile + "/" + totalFiles);
+                    }
+                    mFileNameText.setText("Файл " + curFile + "/" + totalFiles + " · " + fileName);
                 } else {
-                    mTitleText.setText(status == UpdateStatus.DownloadGame
-                            ? "Загрузка обновления"
-                            : "Загрузка кэша игры");
+                    if (status == UpdateStatus.DownloadGameData) {
+                        setStepState(false);
+                        mTitleText.setText("Загрузка кэша игры");
+                        mSubtitleText.setText("Шаг 1 из 2 — можно свернуть позже, лучше не закрывать");
+                    } else {
+                        mTitleText.setText("Загрузка обновления");
+                    }
                     if (total > 0) {
                         int pct = (int) Math.min(100, (current * 100L) / total);
                         int bar = (int) Math.min(1000, (current * 1000L) / total);
@@ -323,10 +417,13 @@ public class UpdateActivity extends AppCompatActivity {
                         mProgressBar.setProgress(bar);
                         mPercentText.setText(pct + "%");
                         mCountText.setText(formatMb(current) + " / " + formatMb(total));
+                        updateSpeedAndEta(status, current, total);
                     } else {
                         mProgressBar.setIndeterminate(true);
                         mPercentText.setText("...");
                         mCountText.setText(formatMb(current));
+                        mSpeedText.setText("—");
+                        mEtaText.setText("Подключение...");
                     }
                     if (totalFiles > 1) {
                         mFileNameText.setText("[" + curFile + "/" + totalFiles + "] " + fileName);

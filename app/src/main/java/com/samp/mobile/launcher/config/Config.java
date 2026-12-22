@@ -22,6 +22,7 @@ public class Config {
     public static final String TAG = "GreenCityLauncher";
 
     public static final String PROJECT_NAME = "GREEN CITY RP";
+    public static final String DEFAULT_SERVER_NAME = "Москва";
     public static final String DEFAULT_HOST = "188.127.241.74";
     public static final int DEFAULT_PORT = 3428;
     public static final String DEFAULT_MODE = "CRMP Mobile";
@@ -107,7 +108,13 @@ public class Config {
         if (!hasGameCache(context)) {
             return true;
         }
-        int installed = new SharedPreferenceCore().getInt(context, PREF_CACHE_VERSION, 0);
+        SharedPreferenceCore prefs = new SharedPreferenceCore();
+        int installed = prefs.getInt(context, PREF_CACHE_VERSION, 0);
+        // Existing pre-installed cache (before version tracking): adopt current version silently
+        if (installed == 0) {
+            prefs.setInt(context, PREF_CACHE_VERSION, Math.max(1, sCacheVersion));
+            return false;
+        }
         return sCacheVersion > installed;
     }
 
@@ -198,7 +205,7 @@ public class Config {
         SAMPServerInfo info = new SAMPServerInfo(
                 0,
                 1,
-                PROJECT_NAME,
+                DEFAULT_SERVER_NAME,
                 DEFAULT_HOST,
                 DEFAULT_PORT,
                 0,

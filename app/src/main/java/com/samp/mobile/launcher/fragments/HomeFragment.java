@@ -42,6 +42,7 @@ public class HomeFragment extends Fragment {
     private TextView mServerAddr;
     private TextView mServerOnline;
     private TextView mServerBadge;
+    private TextView mServerAction;
     private TextView mCacheHint;
     private LinearLayout mLinksRow;
     private TextView mLinkTg;
@@ -67,6 +68,7 @@ public class HomeFragment extends Fragment {
         mServerAddr = view.findViewById(R.id.home_server_addr);
         mServerOnline = view.findViewById(R.id.home_server_online);
         mServerBadge = view.findViewById(R.id.home_server_badge);
+        mServerAction = view.findViewById(R.id.home_server_action);
         View serverCard = view.findViewById(R.id.home_server_card);
         serverCard.setOnClickListener(v -> {
             if (getActivity() instanceof MainActivity) {
@@ -157,7 +159,7 @@ public class HomeFragment extends Fragment {
         // Selected server
         SAMPServerInfo server = Config.getSelectedServer(requireContext());
         if (mServerName != null) {
-            mServerName.setText(TextUtils.isEmpty(server.getServerName()) ? Config.PROJECT_NAME : server.getServerName());
+            mServerName.setText(TextUtils.isEmpty(server.getServerName()) ? Config.DEFAULT_SERVER_NAME : server.getServerName());
             mServerAddr.setText(server.getAddress() + ":" + server.getPort());
             mServerOnline.setText(server.getCurrentPlayerCount() + " / " + server.getMaxPlayerCount());
             mServerBadge.setVisibility(View.GONE);
@@ -172,6 +174,9 @@ public class HomeFragment extends Fragment {
             if (!TextUtils.isEmpty(badge)) {
                 mServerBadge.setText(badge);
                 mServerBadge.setVisibility(View.VISIBLE);
+            }
+            if (mServerAction != null) {
+                mServerAction.setText(ma.getServerList().size() > 1 ? "Сменить ›" : "Онлайн");
             }
         }
 
