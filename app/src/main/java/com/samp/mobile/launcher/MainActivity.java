@@ -1,30 +1,32 @@
 package com.samp.mobile.launcher;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
-import android.view.LayoutInflater;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.ImageView;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentManager;
-import androidx.fragment.app.FragmentPagerAdapter;
-import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.volley.DefaultRetryPolicy;
 import com.android.volley.NetworkResponse;
@@ -34,7 +36,6 @@ import com.android.volley.Response;
 import com.android.volley.toolbox.HttpHeaderParser;
 import com.android.volley.toolbox.StringRequest;
 import com.android.volley.toolbox.Volley;
-import com.google.android.material.tabs.TabLayout;
 import com.samp.mobile.R;
 import com.samp.mobile.game.SAMP;
 import com.samp.mobile.launcher.config.Config;
@@ -42,23 +43,24 @@ import com.samp.mobile.launcher.data.FavoriteServerData;
 import com.samp.mobile.launcher.data.FavoritesInfo;
 import com.samp.mobile.launcher.data.StoryItem;
 import com.samp.mobile.launcher.fragments.HomeFragment;
-import com.samp.mobile.launcher.fragments.ServerPagesItemFragment;
-import com.samp.mobile.launcher.fragments.ServersFragment;
-import com.samp.mobile.launcher.fragments.SettingsFragment;
 import com.samp.mobile.launcher.util.ConfigValidator;
 import com.samp.mobile.launcher.util.FullscreenHelper;
+import com.samp.mobile.launcher.util.PlayerStatsProvider;
 import com.samp.mobile.launcher.util.SAMPServerInfo;
 import com.samp.mobile.launcher.util.SampQueryAPI;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.UpdateChecker;
 import com.samp.mobile.launcher.util.Util;
-import com.samp.mobile.launcher.util.ViewPagerWithoutSwipe;
 
+import org.ini4j.Wini;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.lang.ref.WeakReference;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.DatagramSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -69,10 +71,6 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
-    public final String[] tabTitles = { "Главная", "Серверы", "Настройки" };
-    public final int[] tabImages = { R.drawable.ic_mainmenu, R.drawable.ic_server, R.drawable.ic_settingsmenu };
-    public final int[] tabSelectedImages = { R.drawable.ic_mainmenu_on, R.drawable.ic_serveron, R.drawable.ic_settingsmenu_on };
-
     public static ArrayList<SAMPServerInfo> mServersList = new ArrayList<>();
     public static ArrayList<SAMPServerInfo> mFavoriteServersList = new ArrayList<>();
 
@@ -82,15 +80,17 @@ public class MainActivity extends AppCompatActivity {
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private RequestQueue mRequestQueue;
 
-    private ViewPagerWithoutSwipe mViewPager;
-    private TabLayout mTabLayout;
-    private WeakReference<HomeFragment> mHomeRef;
+    private WebView mWebView;
+    private boolean mPageLoaded = false;
+    private JSONObject mLatestStats = null;
 
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
+    protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+        setContentView(R.layout.activity_main_lobby);
         FullscreenHelper.apply(this);
+
         Config.currentContext = this;
         ConfigValidator.validateConfigFiles(this);
 
@@ -109,96 +109,514 @@ public class MainActivity extends AppCompatActivity {
         mServersList.add(def);
         mServerBadges.put(def.getAddress() + ":" + def.getPort(), "X2");
         if (Config.sSelectedServer == null) {
-            Config.sSelectedServer = def;
+            Config.sSelectedServer = Config.getSelectedServer(this);
         }
 
         mFavoriteServersList = new ArrayList<>();
         seedFallbackStories();
+        loadFavoritesSync();
 
-        mViewPager = findViewById(R.id.fragment_place);
-        mViewPager.setOffscreenPageLimit(2);
-        mViewPager.setAdapter(new ViewPagerAdapter(getSupportFragmentManager()));
-
-        mTabLayout = findViewById(R.id.constraintLayout);
-        mTabLayout.setupWithViewPager(mViewPager);
-        setupTabs();
+        initLobbyWebView();
 
         getServersInfo();
         getStoriesInfo();
-        pingPrimaryServer();
+        pingAllOfficialServers();
+        pingAllFavoriteServers();
 
-        // In case Splash skipped network check (offline->online), quietly fetch remote config
+        // Quietly fetch remote config if Splash skipped it (e.g., offline -> online)
         if (!Config.sConfigLoaded && Util.isNetworkConnected(this)) {
-            UpdateChecker.fetchRemoteConfig(this, ok -> mMainHandler.post(this::notifyHomeChanged));
+            UpdateChecker.fetchRemoteConfig(this, ok -> mMainHandler.post(() -> {
+                pushFullStateToWeb();
+                fetchPlayerStats(Config.loadNickname(this));
+            }));
         }
     }
 
-    private void setupTabs() {
-        for (int i = 0; i < mTabLayout.getTabCount(); i++) {
-            View custom = LayoutInflater.from(this).inflate(R.layout.tablayout_item, mTabLayout, false);
-            ImageView icon = custom.findViewById(R.id.imageView2);
-            TextView label = custom.findViewById(R.id.tab_label);
-            icon.setImageResource(tabImages[i]);
-            label.setText(tabTitles[i]);
-            TabLayout.Tab tab = mTabLayout.getTabAt(i);
-            if (tab != null) {
-                tab.setCustomView(custom);
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void initLobbyWebView() {
+        FrameLayout root = findViewById(R.id.lobby_root);
+        try {
+            mWebView = findViewById(R.id.lobby_webview);
+            mWebView.setBackgroundColor(Color.parseColor("#0B1017"));
+            mWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            mWebView.setVerticalScrollBarEnabled(false);
+            mWebView.setHorizontalScrollBarEnabled(false);
+            mWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+            WebSettings settings = mWebView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(false);
+            settings.setAllowFileAccess(true);
+            settings.setAllowContentAccess(false);
+            settings.setUseWideViewPort(true);
+            settings.setLoadWithOverviewMode(true);
+            settings.setDisplayZoomControls(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setSupportZoom(false);
+            settings.setMediaPlaybackRequiresUserGesture(true);
+            settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+            mWebView.addJavascriptInterface(new LobbyJsBridge(), "AndroidBridge");
+            mWebView.setWebChromeClient(new WebChromeClient());
+            mWebView.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    mPageLoaded = true;
+                    pushFullStateToWeb();
+                    fetchPlayerStats(Config.loadNickname(MainActivity.this));
+                }
+
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+                        openExternalUrl(url);
+                        return true;
+                    }
+                    return false;
+                }
+            });
+
+            mWebView.loadUrl("file:///android_asset/lobby/index.html");
+        } catch (Throwable t) {
+            logThrowable("initLobbyWebView", t);
+            mWebView = null;
+            if (root != null) {
+                TextView fallback = new TextView(this);
+                fallback.setText("GREEN CITY RP\nНе удалось загрузить WebView.\nОбновите Android System WebView.");
+                fallback.setTextColor(Color.WHITE);
+                fallback.setTextSize(16f);
+                fallback.setGravity(Gravity.CENTER);
+                root.addView(fallback, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
             }
         }
-        mTabLayout.clearOnTabSelectedListeners();
-        mTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
-            @Override
-            public void onTabSelected(TabLayout.Tab tab) {
-                getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-                hideKeyboard(MainActivity.this);
-                int pos = tab.getPosition();
-                mViewPager.setCurrentItem(pos, true);
-                applyTabState(tab, pos, true);
-            }
+    }
 
-            @Override
-            public void onTabUnselected(TabLayout.Tab tab) {
-                applyTabState(tab, tab.getPosition(), false);
+    private void logThrowable(String tag, Throwable t) {
+        try {
+            File f = new File(getExternalFilesDir(null), "launcher_crash.log");
+            StringWriter sw = new StringWriter();
+            t.printStackTrace(new PrintWriter(sw));
+            try (FileWriter fw = new FileWriter(f, true)) {
+                fw.write("=== " + tag + " ===\n" + sw + "\n");
             }
+        } catch (Throwable ignored) {}
+    }
 
-            @Override
-            public void onTabReselected(TabLayout.Tab tab) {}
+    private void evalJs(String js) {
+        if (!mPageLoaded || mWebView == null || isFinishing() || isDestroyed()) return;
+        mMainHandler.post(() -> {
+            if (!mPageLoaded || mWebView == null || isFinishing() || isDestroyed()) return;
+            try {
+                mWebView.evaluateJavascript(js, null);
+            } catch (Throwable ignored) {}
         });
-
-        TabLayout.Tab first = mTabLayout.getTabAt(0);
-        if (first != null) {
-            applyTabState(first, 0, true);
-        }
     }
 
-    private void applyTabState(TabLayout.Tab tab, int pos, boolean selected) {
-        View custom = tab.getCustomView();
-        if (custom == null || pos < 0 || pos >= tabImages.length) return;
-        ImageView icon = custom.findViewById(R.id.imageView2);
-        TextView label = custom.findViewById(R.id.tab_label);
-        icon.setImageResource(selected ? tabSelectedImages[pos] : tabImages[pos]);
-        icon.setAlpha(selected ? 1.0f : 0.55f);
-        label.setTextColor(Color.parseColor(selected ? "#10B981" : "#6B7686"));
+    private void showWebToast(String msg, String type) {
+        evalJs("if (window.GCLobby) window.GCLobby.showToast("
+                + JSONObject.quote(msg == null ? "" : msg) + ", "
+                + JSONObject.quote(type == null ? "ok" : type) + ");");
     }
 
-    public void switchToTab(int position) {
-        if (mTabLayout != null) {
-            TabLayout.Tab tab = mTabLayout.getTabAt(position);
-            if (tab != null) {
-                tab.select();
+    private void pushFullStateToWeb() {
+        try {
+            JSONObject payload = new JSONObject();
+            String nick = Config.loadNickname(this);
+            payload.put("nickname", nick);
+            payload.put("uid", Config.getOrCreateUid(this));
+            payload.put("version", "v" + Config.getCurrentVersionName(this));
+            payload.put("hasCache", Config.hasGameCache(this));
+            payload.put("cacheSizeMb", Config.sCacheSizeMb);
+            payload.put("telegramUrl", Config.getTelegramUrl());
+
+            SAMPServerInfo sel = Config.getSelectedServer(this);
+            payload.put("selectedKey", sel.getAddress() + ":" + sel.getPort());
+            payload.put("servers", buildServersJson(mServersList, false));
+            payload.put("favorites", buildServersJson(mFavoriteServersList, true));
+            payload.put("stories", buildStoriesJson());
+            payload.put("settings", readSettingsJson());
+            if (mLatestStats != null) {
+                payload.put("stats", mLatestStats);
+            } else {
+                JSONObject local = PlayerStatsProvider.loadLocal(this, nick);
+                payload.put("stats", local != null ? local : PlayerStatsProvider.disconnected("Не подключена"));
             }
+
+            evalJs("if (window.GCLobby) window.GCLobby.applyState(" + payload.toString() + ");");
+        } catch (Exception e) {
+            Log.w(Config.TAG, "Failed building lobby state JSON", e);
         }
     }
 
-    public void registerHomeFragment(HomeFragment fragment) {
-        mHomeRef = new WeakReference<>(fragment);
+    private void pushServersToWeb() {
+        try {
+            JSONArray off = buildServersJson(mServersList, false);
+            JSONArray fav = buildServersJson(mFavoriteServersList, true);
+            evalJs("if (window.GCLobby) window.GCLobby.setServers(" + off + ", " + fav + ");");
+        } catch (Exception ignored) {}
     }
 
-    public void unregisterHomeFragment(HomeFragment fragment) {
-        if (mHomeRef != null && mHomeRef.get() == fragment) {
-            mHomeRef = null;
+    private void pushStoriesToWeb() {
+        try {
+            evalJs("if (window.GCLobby) window.GCLobby.setStories(" + buildStoriesJson() + ");");
+        } catch (Exception ignored) {}
+    }
+
+    private JSONArray buildServersJson(ArrayList<SAMPServerInfo> list, boolean favorite) {
+        JSONArray arr = new JSONArray();
+        for (int i = 0; i < list.size(); i++) {
+            SAMPServerInfo s = list.get(i);
+            if (s == null) continue;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", s.getId() > 0 ? s.getId() : (i + 1));
+                o.put("name", TextUtils.isEmpty(s.getServerName()) ? (s.getAddress() + ":" + s.getPort()) : s.getServerName());
+                o.put("ip", s.getAddress());
+                o.put("port", s.getPort());
+                o.put("online", Math.max(0, s.getCurrentPlayerCount()));
+                o.put("maxOnline", Math.max(1, s.getMaxPlayerCount() > 0 ? s.getMaxPlayerCount() : 1000));
+                o.put("ping", Math.max(0, s.getPing()));
+                o.put("badge", favorite ? "" : getServerBadge(s));
+                o.put("queried", s.getQueried());
+                o.put("favorite", favorite);
+                arr.put(o);
+            } catch (Exception ignored) {}
+        }
+        return arr;
+    }
+
+    private JSONArray buildStoriesJson() {
+        JSONArray arr = new JSONArray();
+        for (StoryItem st : mStoriesList) {
+            if (st == null) continue;
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", st.id);
+                o.put("badge", st.badge);
+                o.put("title", st.title);
+                o.put("subtitle", st.subtitle);
+                o.put("image", st.image);
+                o.put("actionUrl", st.actionUrl);
+                o.put("actionLabel", st.actionLabel);
+                arr.put(o);
+            } catch (Exception ignored) {}
+        }
+        return arr;
+    }
+
+    private JSONObject readSettingsJson() {
+        JSONObject o = new JSONObject();
+        int preset = 2;
+        int atmo = 2;
+        int drawDist = 85;
+        int fpsLimit = 60;
+        int chatLines = 9;
+        boolean androidKb = true;
+        boolean autoAim = false;
+        boolean fpsCounter = false;
+
+        try {
+            File file = new File(getExternalFilesDir(null), "SAMP/settings.ini");
+            if (file.exists()) {
+                Wini wini = new Wini(file);
+                preset = parseIniInt(wini.get("graphics", "preset"), 2);
+                atmo = parseIniInt(wini.get("graphics", "atmosphere"), 2);
+                drawDist = parseIniInt(wini.get("graphics", "draw_distance"), 85);
+                fpsLimit = parseIniInt(wini.get("gui", "FPSLimit"), 60);
+                chatLines = parseIniInt(wini.get("gui", "ChatMaxMessages"), 9);
+                androidKb = parseIniBool(wini.get("gui", "androidkeyboard"), true);
+                autoAim = parseIniBool(wini.get("client", "autoaim"), false);
+                fpsCounter = parseIniBool(wini.get("gui", "fps"), false);
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            o.put("preset", preset);
+            o.put("atmosphere", atmo);
+            o.put("drawDistance", Math.max(30, Math.min(100, drawDist)));
+            o.put("fpsLimit", fpsLimit);
+            o.put("chatLines", chatLines);
+            o.put("androidKeyboard", androidKb);
+            o.put("autoAim", autoAim);
+            o.put("fpsCounter", fpsCounter);
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    private void writeIni(String section, String key, String value) {
+        try {
+            ConfigValidator.validateConfigFiles(this);
+            File file = new File(getExternalFilesDir(null), "SAMP/settings.ini");
+            if (file.exists()) {
+                Wini wini = new Wini(file);
+                wini.put(section, key, value);
+                wini.store();
+            }
+        } catch (IOException ignored) {}
+    }
+
+    private void applyGfxPreset(int preset) {
+        int res = 90, dd = 85, sh = 2, cr = 2, fx = 2, bri = 62, atmo = 2, boost = 55;
+        if (preset == 0) { res = 60; dd = 45; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 35; }
+        else if (preset == 1) { res = 80; dd = 65; sh = 1; cr = 1; fx = 1; bri = 60; atmo = 2; boost = 45; }
+        else if (preset == 3) { res = 100; dd = 100; sh = 2; cr = 3; fx = 3; bri = 64; atmo = 1; boost = 75; }
+        try {
+            ConfigValidator.validateConfigFiles(this);
+            File file = new File(getExternalFilesDir(null), "SAMP/settings.ini");
+            if (file.exists()) {
+                Wini wini = new Wini(file);
+                wini.put("graphics", "preset", preset);
+                wini.put("graphics", "resolution", res);
+                wini.put("graphics", "draw_distance", dd);
+                wini.put("graphics", "shadows", sh);
+                wini.put("graphics", "car_reflections", cr);
+                wini.put("graphics", "fx_quality", fx);
+                wini.put("graphics", "brightness", bri);
+                wini.put("graphics", "atmosphere", atmo);
+                wini.put("graphics", "color_boost", boost);
+                wini.store();
+            }
+        } catch (IOException ignored) {}
+    }
+
+    private void fetchPlayerStats(String nick) {
+        SAMPServerInfo srv = Config.getSelectedServer(this);
+        PlayerStatsProvider.loadAndFetch(
+                getApplicationContext(),
+                mRequestQueue,
+                nick,
+                Config.getOrCreateUid(this),
+                srv != null ? srv.getAddress() : Config.DEFAULT_HOST,
+                srv != null ? srv.getPort() : Config.DEFAULT_PORT,
+                statsPayload -> mMainHandler.post(() -> {
+                    mLatestStats = statsPayload;
+                    evalJs("if (window.GCLobby) window.GCLobby.setPlayerStats(" + statsPayload.toString() + ");");
+                })
+        );
+    }
+
+    private void openExternalUrl(String url) {
+        if (TextUtils.isEmpty(url)) return;
+        String trimmed = url.trim();
+        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)));
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show();
         }
     }
+
+    private void copyToClipboard(String text) {
+        if (TextUtils.isEmpty(text)) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("GREEN CITY RP", text));
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private class LobbyJsBridge {
+        @JavascriptInterface
+        public void onLobbyReady() {
+            mMainHandler.post(() -> {
+                pushFullStateToWeb();
+                fetchPlayerStats(Config.loadNickname(MainActivity.this));
+            });
+        }
+
+        @JavascriptInterface
+        public void saveNickname(String nick) {
+            mMainHandler.post(() -> Config.saveNickname(MainActivity.this, nick));
+        }
+
+        @JavascriptInterface
+        public void selectServer(String ip, int port, String name) {
+            mMainHandler.post(() -> {
+                SAMPServerInfo target = findServerByAddress(ip, port);
+                if (target == null) {
+                    target = new SAMPServerInfo(0, 0, TextUtils.isEmpty(name) ? (ip + ":" + port) : name,
+                            ip, port, 0, 1000, 0, 1, 0, Config.DEFAULT_LANGUAGE);
+                }
+                Config.sSelectedServer = target;
+                Config.saveServer(MainActivity.this, target.getAddress(), target.getPort());
+                pingServerAsync(target, !target.getFavorite());
+                fetchPlayerStats(Config.loadNickname(MainActivity.this));
+            });
+        }
+
+        @JavascriptInterface
+        public void addFavoriteServer(String ip, int port) {
+            mMainHandler.post(() -> {
+                if (TextUtils.isEmpty(ip) || port < 1 || port > 65535) {
+                    showWebToast("Некорректный IP:PORT", "error");
+                    return;
+                }
+                int nextId = mFavoriteServersList.size() + 1;
+                boolean added = FavoritesInfo.AddServer(MainActivity.this, nextId, nextId, ip.trim(), port);
+                if (added) {
+                    FavoritesInfo.Save(MainActivity.this);
+                    getFavoriteServersInfo();
+                    showWebToast("Сервер добавлен в избранное", "ok");
+                } else {
+                    showWebToast("Этот сервер уже в избранном", "warn");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void removeFavoriteServer(String ip, int port) {
+            mMainHandler.post(() -> {
+                if (FavoritesInfo.RemoveServer(MainActivity.this, ip, port)) {
+                    FavoritesInfo.Save(MainActivity.this);
+                    getFavoriteServersInfo();
+                    showWebToast("Удалено из избранного", "ok");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void refreshServers() {
+            mMainHandler.post(() -> {
+                getServersInfo();
+                getFavoriteServersInfo();
+            });
+        }
+
+        @JavascriptInterface
+        public void play(String nick, String ip, int port) {
+            mMainHandler.post(() -> {
+                Config.saveNickname(MainActivity.this, nick);
+                SAMPServerInfo target = findServerByAddress(ip, port);
+                if (target == null && !TextUtils.isEmpty(ip) && port > 0) {
+                    target = new SAMPServerInfo(0, 0, ip + ":" + port, ip, port, 0, 1000, 0, 1, 0, Config.DEFAULT_LANGUAGE);
+                }
+                hideKeyboard(MainActivity.this);
+                launchGame(MainActivity.this, target);
+            });
+        }
+
+        @JavascriptInterface
+        public void applyGraphicsPreset(int preset) {
+            mMainHandler.post(() -> applyGfxPreset(preset));
+        }
+
+        @JavascriptInterface
+        public void setSettingInt(String key, int value) {
+            mMainHandler.post(() -> {
+                SharedPreferenceCore sp = new SharedPreferenceCore();
+                if ("atmosphere".equals(key)) {
+                    writeIni("graphics", "atmosphere", String.valueOf(value));
+                } else if ("draw_distance".equals(key)) {
+                    writeIni("graphics", "draw_distance", String.valueOf(Math.max(30, Math.min(100, value))));
+                } else if ("fps_limit".equals(key)) {
+                    sp.setInt(getApplicationContext(), "FPS_LIMIT", value);
+                    writeIni("gui", "FPSLimit", String.valueOf(value));
+                } else if ("chat_lines".equals(key)) {
+                    sp.setInt(getApplicationContext(), "MESSAGE_COUNT", value);
+                    writeIni("gui", "ChatMaxMessages", String.valueOf(value));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setSettingBool(String key, boolean value) {
+            mMainHandler.post(() -> {
+                SharedPreferenceCore sp = new SharedPreferenceCore();
+                if ("android_keyboard".equals(key)) {
+                    sp.setBoolean(getApplicationContext(), "ANDROID_KEYBOARD", value);
+                    writeIni("gui", "androidkeyboard", value ? "1" : "0");
+                } else if ("auto_aim".equals(key)) {
+                    sp.setBoolean(getApplicationContext(), "AIM", value);
+                    writeIni("client", "autoaim", value ? "1" : "0");
+                } else if ("fps_counter".equals(key)) {
+                    sp.setBoolean(getApplicationContext(), "FPS_DISPLAY", value);
+                    writeIni("gui", "fps", value ? "1" : "0");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            mMainHandler.post(() -> UpdateChecker.checkAndPromptFromSettings(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public void openCacheInstaller() {
+            mMainHandler.post(() -> UpdateChecker.openCacheInstaller(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public void requestPlayerStats(String nick) {
+            mMainHandler.post(() -> fetchPlayerStats(nick));
+        }
+
+        @JavascriptInterface
+        public void copyText(String text) {
+            mMainHandler.post(() -> copyToClipboard(text));
+        }
+
+        @JavascriptInterface
+        public void openUrl(String url) {
+            mMainHandler.post(() -> openExternalUrl(url));
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            mMainHandler.post(() -> finishAffinity());
+        }
+    }
+
+    private SAMPServerInfo findServerByAddress(String ip, int port) {
+        if (TextUtils.isEmpty(ip)) return null;
+        for (SAMPServerInfo s : mServersList) {
+            if (ip.equals(s.getAddress()) && port == s.getPort()) return s;
+        }
+        for (SAMPServerInfo s : mFavoriteServersList) {
+            if (ip.equals(s.getAddress()) && port == s.getPort()) return s;
+        }
+        return null;
+    }
+
+    private void loadFavoritesSync() {
+        mFavoriteServersList.clear();
+        ArrayList<FavoriteServerData> saved = FavoritesInfo.getServerList(this);
+        for (int i = 0; i < saved.size(); i++) {
+            FavoriteServerData data = saved.get(i);
+            SAMPServerInfo info = new SAMPServerInfo(
+                    i, i, data.ip + ":" + data.port, data.ip, data.port,
+                    0, 1000, 0, 0, 1, Config.DEFAULT_LANGUAGE
+            );
+            info.setFavorite(true);
+            info.setQueried(false);
+            mFavoriteServersList.add(info);
+        }
+    }
+
+    private void seedFallbackStories() {
+        mStoriesList.clear();
+        mStoriesList.add(new StoryItem(
+                1,
+                "СЕРВЕР",
+                "Открытие «Москва»",
+                "Добро пожаловать на сервер Москва проекта GREEN CITY RP.",
+                "",
+                Config.DEFAULT_TELEGRAM_URL,
+                "Telegram"
+        ));
+    }
+
+    /* ---------- COMPATIBILITY API (используется вспомогательными классами) ---------- */
+    public void switchToTab(int position) {
+        // В новом лобби всё на одном экране.
+    }
+
+    public void registerHomeFragment(HomeFragment fragment) {}
+
+    public void unregisterHomeFragment(HomeFragment fragment) {}
 
     public ArrayList<SAMPServerInfo> getServerList() {
         return mServersList;
@@ -216,19 +634,6 @@ public class MainActivity extends AppCompatActivity {
         if (info == null) return "";
         String b = mServerBadges.get(info.getAddress() + ":" + info.getPort());
         return b != null ? b : "";
-    }
-
-    private void seedFallbackStories() {
-        mStoriesList.clear();
-        mStoriesList.add(new StoryItem(
-                1,
-                "GREEN CITY RP",
-                "Добро пожаловать",
-                "Введите RP никнейм в формате Имя_Фамилия ниже и нажмите «Играть».",
-                "",
-                "",
-                ""
-        ));
     }
 
     public void getServersInfo() {
@@ -271,7 +676,6 @@ public class MainActivity extends AppCompatActivity {
                             mServersList.clear();
                             mServersList.addAll(loaded);
 
-                            // Keep selected server synced or pick primary
                             SAMPServerInfo sel = Config.sSelectedServer;
                             if (sel == null) {
                                 Config.sSelectedServer = primary != null ? primary : loaded.get(0);
@@ -284,8 +688,7 @@ public class MainActivity extends AppCompatActivity {
                                 }
                             }
 
-                            refreshOfficialServersUi();
-                            notifyHomeChanged();
+                            pushServersToWeb();
                             pingAllOfficialServers();
                         }
                     } catch (Exception e) {
@@ -327,7 +730,7 @@ public class MainActivity extends AppCompatActivity {
                                         o.optString("action_label", "")
                                 ));
                             }
-                            notifyHomeChanged();
+                            pushStoriesToWeb();
                         }
                     } catch (Exception e) {
                         Log.w(Config.TAG, "Failed parsing stories.json", e);
@@ -346,15 +749,35 @@ public class MainActivity extends AppCompatActivity {
         mRequestQueue.add(req);
     }
 
-    private void pingPrimaryServer() {
-        SAMPServerInfo target = Config.getSelectedServer(this);
-        pingServerAsync(target, true);
+    public void getFavoriteServersInfo() {
+        loadFavoritesSync();
+        pushServersToWeb();
+        pingAllFavoriteServers();
+    }
+
+    public void refreshOfficialServersUi() {
+        pushServersToWeb();
+    }
+
+    public void refreshFavoriteServers() {
+        pushServersToWeb();
+    }
+
+    public void notifyHomeChanged() {
+        pushFullStateToWeb();
     }
 
     private void pingAllOfficialServers() {
         ArrayList<SAMPServerInfo> copy = new ArrayList<>(mServersList);
         for (SAMPServerInfo info : copy) {
             pingServerAsync(info, true);
+        }
+    }
+
+    private void pingAllFavoriteServers() {
+        ArrayList<SAMPServerInfo> copy = new ArrayList<>(mFavoriteServersList);
+        for (SAMPServerInfo info : copy) {
+            pingServerAsync(info, false);
         }
     }
 
@@ -365,10 +788,12 @@ public class MainActivity extends AppCompatActivity {
             try {
                 SampQueryAPI query = new SampQueryAPI(target.getAddress(), target.getPort());
                 socket = query.f7277a;
+                long t0 = System.currentTimeMillis();
                 if (!query.mo7166d()) {
                     return;
                 }
                 String[] info = query.mo7164b();
+                int rtt = (int) Math.max(1L, System.currentTimeMillis() - t0);
                 if (info == null || info.length < 6) {
                     return;
                 }
@@ -381,6 +806,7 @@ public class MainActivity extends AppCompatActivity {
                     target.setCurrentPlayerCount(online);
                     if (max > 0) target.setMaxPlayerCount(max);
                     target.setHasPassword(hasPass != 0);
+                    target.setPing(rtt);
                     if (!official && !TextUtils.isEmpty(name)) {
                         target.setServerName(name);
                     }
@@ -388,12 +814,7 @@ public class MainActivity extends AppCompatActivity {
                         target.setLanguage(lang);
                     }
                     target.setQueried(true);
-                    if (official) {
-                        refreshOfficialServersUi();
-                    } else {
-                        refreshFavoriteServers();
-                    }
-                    notifyHomeChanged();
+                    pushServersToWeb();
                 });
             } catch (Throwable ignored) {
             } finally {
@@ -412,63 +833,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    public void getFavoriteServersInfo() {
-        mFavoriteServersList.clear();
-        ArrayList<FavoriteServerData> saved = FavoritesInfo.getServerList(this);
-        for (int i = 0; i < saved.size(); i++) {
-            FavoriteServerData data = saved.get(i);
-            SAMPServerInfo info = new SAMPServerInfo(
-                    i, i, data.ip + ":" + data.port, data.ip, data.port,
-                    0, 0, 0, 0, 1, Config.DEFAULT_LANGUAGE
-            );
-            info.setFavorite(true);
-            info.setQueried(false);
-            mFavoriteServersList.add(info);
-            pingServerAsync(info, false);
-        }
-        refreshFavoriteServers();
-    }
-
-    public void refreshOfficialServersUi() {
-        if (isFinishing() || isDestroyed()) return;
-        for (Fragment fragment : getSupportFragmentManager().getFragments()) {
-            if (fragment instanceof ServersFragment && fragment.isAdded()) {
-                ((ServersFragment) fragment).refreshList();
-            }
-        }
-    }
-
-    public void refreshFavoriteServers() {
-        refreshServerPageAdapter(1);
-    }
-
-    private void refreshServerPageAdapter(int page) {
-        if (isFinishing() || isDestroyed()) return;
-        for (Fragment fragment : getSupportFragmentManager().getFragments()) {
-            if (fragment instanceof ServersFragment && fragment.isAdded()) {
-                for (Fragment child : fragment.getChildFragmentManager().getFragments()) {
-                    if (child instanceof ServerPagesItemFragment
-                            && ((ServerPagesItemFragment) child).getPage() == page
-                            && child.getView() != null) {
-                        RecyclerView rv = child.getView().findViewById(R.id.server_recycler);
-                        if (rv != null && rv.getAdapter() != null) {
-                            rv.getAdapter().notifyDataSetChanged();
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    public void notifyHomeChanged() {
-        if (mHomeRef != null) {
-            HomeFragment f = mHomeRef.get();
-            if (f != null && f.isAdded()) {
-                f.refreshUi();
-            }
-        }
-    }
-
     public static void launchGame(Activity activity, SAMPServerInfo server) {
         if (activity == null || activity.isFinishing()) return;
         if (server == null) {
@@ -480,13 +844,9 @@ public class MainActivity extends AppCompatActivity {
         String nick = Config.loadNickname(activity);
         if (!Config.isValidNickname(nick)) {
             Toast.makeText(activity, "Сначала введите никнейм (3–20 симв., латиница и _)", Toast.LENGTH_LONG).show();
-            if (activity instanceof MainActivity) {
-                ((MainActivity) activity).switchToTab(0);
-            }
             return;
         }
 
-        // Auto-install cache if missing and remote URL is configured
         if (!Config.hasGameCache(activity) && Config.hasRemoteCacheSource()) {
             UpdateChecker.showObsidianDialog(
                     activity,
@@ -519,29 +879,50 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    public class ViewPagerAdapter extends FragmentPagerAdapter {
-        public ViewPagerAdapter(FragmentManager fm) {
-            super(fm, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT);
-        }
+    private static boolean parseIniBool(String v, boolean def) {
+        if (v == null || v.trim().isEmpty()) return def;
+        v = v.trim();
+        if ("1".equals(v) || "true".equalsIgnoreCase(v)) return true;
+        if ("0".equals(v) || "false".equalsIgnoreCase(v)) return false;
+        return def;
+    }
 
-        @NonNull
-        @Override
-        public Fragment getItem(int position) {
-            if (position == 1) return new ServersFragment();
-            if (position == 2) return new SettingsFragment();
-            return new HomeFragment();
-        }
+    private static int parseIniInt(String v, int def) {
+        if (v == null || v.trim().isEmpty()) return def;
+        try { return Integer.parseInt(v.trim()); } catch (Exception e) { return def; }
+    }
 
-        @Override
-        public int getCount() {
-            return 3;
+    @Override
+    public void onBackPressed() {
+        if (mPageLoaded && mWebView != null) {
+            mWebView.evaluateJavascript("window.GCLobby ? window.GCLobby.handleBack() : ''", result -> {
+                if (!isFinishing() && !isDestroyed() && (result == null || !result.contains("handled"))) {
+                    MainActivity.super.onBackPressed();
+                }
+            });
+            return;
         }
+        super.onBackPressed();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         FullscreenHelper.apply(this);
+        if (mWebView != null) {
+            try { mWebView.onResume(); } catch (Throwable ignored) {}
+        }
+        if (mPageLoaded) {
+            pushFullStateToWeb();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (mWebView != null) {
+            try { mWebView.onPause(); } catch (Throwable ignored) {}
+        }
+        super.onPause();
     }
 
     @Override
@@ -556,6 +937,16 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         mMainHandler.removeCallbacksAndMessages(null);
         mExecutor.shutdownNow();
+        if (mWebView != null) {
+            try {
+                ViewGroup p = (ViewGroup) mWebView.getParent();
+                if (p != null) p.removeView(mWebView);
+                mWebView.stopLoading();
+                mWebView.loadUrl("about:blank");
+                mWebView.destroy();
+            } catch (Throwable ignored) {}
+            mWebView = null;
+        }
         super.onDestroy();
     }
 }

@@ -81,7 +81,7 @@
         android:screenOrientation="sensorLandscape"
         android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
         android:theme="@style/Theme.GreenCity.Fullscreen"
-        android:windowSoftInputMode="adjustResize">
+        android:windowSoftInputMode="adjustPan|stateHidden">
     </activity>
 
     <activity

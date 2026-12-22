@@ -27,6 +27,7 @@ public class Config {
     public static final int DEFAULT_PORT = 3428;
     public static final String DEFAULT_MODE = "CRMP Mobile";
     public static final String DEFAULT_LANGUAGE = "Русский";
+    public static final String DEFAULT_TELEGRAM_URL = "https://t.me/GreenCityrolerp";
 
     // Public GitHub raw configs (repo: hodinkola55-eng/samp210)
     public static final String BASE_RAW_URL = "https://raw.githubusercontent.com/hodinkola55-eng/samp210/main/";
@@ -38,6 +39,7 @@ public class Config {
     public static final String PREF_LAST_HOST = "LAST_HOST";
     public static final String PREF_LAST_PORT = "LAST_PORT";
     public static final String PREF_CACHE_VERSION = "INSTALLED_CACHE_VERSION";
+    public static final String PREF_CLIENT_UID = "CLIENT_UID";
 
     private static final Pattern NICK_PATTERN = Pattern.compile("^[A-Za-z0-9_.\\[\\]()\\-]{3,20}$");
 
@@ -58,6 +60,21 @@ public class Config {
     public static volatile String sLinkTelegram = "";
     public static volatile String sLinkDiscord = "";
     public static volatile String sLinkWebsite = "";
+    public static volatile String sStatsApiUrl = "";
+
+    public static String getTelegramUrl() {
+        return !TextUtils.isEmpty(sLinkTelegram) ? sLinkTelegram : DEFAULT_TELEGRAM_URL;
+    }
+
+    public static String getOrCreateUid(Context context) {
+        SharedPreferenceCore prefs = new SharedPreferenceCore();
+        String uid = prefs.getString(context, PREF_CLIENT_UID);
+        if (TextUtils.isEmpty(uid)) {
+            uid = java.util.UUID.randomUUID().toString();
+            prefs.setString(context, PREF_CLIENT_UID, uid);
+        }
+        return uid;
+    }
 
     // Selected server shared between Home and Servers tabs
     public static volatile SAMPServerInfo sSelectedServer = null;

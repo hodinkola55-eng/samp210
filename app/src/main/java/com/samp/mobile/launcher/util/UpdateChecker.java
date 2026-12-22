@@ -114,6 +114,7 @@ public class UpdateChecker {
             Config.sCacheZipUrl = obj.optString("cache_zip_url", "").trim();
             Config.sCacheFilesUrl = obj.optString("cache_files_url", obj.optString("url_cache_files", "")).trim();
             Config.sCacheBaseUrl = obj.optString("cache_base_url", "").trim();
+            Config.sStatsApiUrl = obj.optString("stats_api_url", "").trim();
 
             JSONObject links = root.optJSONObject("links");
             if (links != null) {

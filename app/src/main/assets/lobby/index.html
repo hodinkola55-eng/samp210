@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>GREEN CITY RP</title>
+  <link rel="stylesheet" href="css/lobby.css" />
+</head>
+<body>
+  <!-- Спокойный реалистичный вечерний фон -->
+  <div class="bg-stage" aria-hidden="true">
+    <div class="bg-photo"></div>
+    <div class="bg-vignette"></div>
+  </div>
+
+  <!-- Основной каркас лобби -->
+  <main class="lobby-shell">
+    <!-- ========== ВЕРХНЯЯ ПАНЕЛЬ ========== -->
+    <header class="topbar">
+      <div class="brand-cluster">
+        <img class="brand-logo" src="assets/logo_gc.png" alt="GC" draggable="false" />
+        <div class="brand-text">
+          <div class="brand-name">GREEN CITY RP</div>
+          <div class="brand-sub">CRMP MOBILE · МОСКВА</div>
+        </div>
+        <button class="version-pill" id="btnVersionCheck" type="button" title="Проверить обновления">v0.8.7.0</button>
+        <button class="cache-chip" id="btnCacheChip" type="button" title="Статус игрового кэша">
+          <span class="chip-dot"></span>
+          <span id="cacheChipText">Кэш готов</span>
+        </button>
+      </div>
+
+      <div class="utility-cluster">
+        <button class="uid-pill" id="btnCopyUid" type="button" title="Скопировать UID">
+          <span class="uid-pill__label">UID</span>
+          <span class="uid-pill__val" id="uidValue">—</span>
+        </button>
+
+        <button class="icon-circle-btn" id="btnTg" type="button" title="Telegram GREEN CITY RP" aria-label="Telegram">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M20.66 4.14a1 1 0 0 0-1.03-.16L3.67 10.6a1 1 0 0 0 .06 1.88l3.97 1.32 1.54 4.86a.8.8 0 0 0 1.34.33l2.22-2.19 4.16 3.06a1 1 0 0 0 1.57-.6l2.58-13.86a1 1 0 0 0-.45-1.26zM9.42 13.02l7.88-4.96-6.24 6.2-.24 2.75-1.4-3.99z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ========== РАБОЧАЯ ОБЛАСТЬ ========== -->
+    <section class="content-grid">
+      <!-- Левая колонка: Никнейм, Сервер, ИГРАТЬ -->
+      <div class="left-stack">
+        <div class="glass-card nick-card">
+          <div class="card-eyebrow">
+            <span>ИГРОВОЙ НИКНЕЙМ</span>
+            <span class="format-badge">Nick_Name · 3–20</span>
+          </div>
+
+          <div class="nick-input-wrap" id="nickInputWrap">
+            <span class="nick-user-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="12" cy="8" r="4.2"/>
+                <path d="M4.5 19.5c0-3.7 3.4-6.2 7.5-6.2s7.5 2.5 7.5 6.2a.9.9 0 0 1-.9.9H5.4a.9.9 0 0 1-.9-.9z"/>
+              </svg>
+            </span>
+
+            <div class="nick-field-col">
+              <input
+                type="text"
+                id="nickInput"
+                class="nick-input"
+                placeholder="Ivan_Petrov"
+                maxlength="20"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="words"
+                spellcheck="false"
+                enterkeyhint="done"
+                aria-label="Игровой никнейм"
+              />
+              <div class="nick-status" id="nickStatus">
+                <span class="status-dot"></span>
+                <span id="nickStatusText">Введите ник</span>
+                <button type="button" class="nick-autofix hidden" id="btnAutoFixNick">Исправить</button>
+              </div>
+            </div>
+
+            <button class="nick-clear-btn hidden" id="btnClearNick" type="button" aria-label="Очистить ник">&times;</button>
+          </div>
+        </div>
+
+        <div class="glass-card server-card" id="serverCard" role="button" tabindex="0" aria-label="Выбрать сервер">
+          <div class="server-card__info">
+            <div class="card-eyebrow">СЕРВЕР</div>
+            <div class="server-title-row">
+              <span class="server-name" id="curServerName">МОСКВА</span>
+              <span class="bonus-badge" id="curServerBonus">X2</span>
+            </div>
+            <div class="server-online-row">
+              <span class="online-dot" id="curServerDot"></span>
+              <span id="curServerOnline">0 / 1000 онлайн</span>
+              <span class="ping-pill" id="curServerPing">— ms</span>
+            </div>
+            <div class="server-ip" id="curServerIp">188.127.241.74:3428</div>
+          </div>
+
+          <button class="swap-btn" id="btnOpenServers" type="button" aria-label="Сменить сервер">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 7h12l-3.2-3.2"/>
+              <path d="M17 17H5l3.2 3.2"/>
+            </svg>
+          </button>
+        </div>
+
+        <button class="play-btn" id="btnPlay" type="button">
+          <span class="play-btn__tri" aria-hidden="true"></span>
+          <span id="btnPlayLabel">ИГРАТЬ</span>
+        </button>
+      </div>
+
+      <!-- Правая колонка: Профиль / подключаемая статистика игрока -->
+      <aside class="right-stack">
+        <!-- Состояние 1: Статистика подключена (приходит с API или SAMP/player_stats.json) -->
+        <div class="glass-card stats-card hidden" id="statsConnectedCard">
+          <div class="level-row">
+            <div class="level-box" id="statLevel">1</div>
+            <div class="level-meta">
+              <div class="level-label">УРОВЕНЬ</div>
+              <div class="xp-track">
+                <div class="xp-fill" id="statXpFill" style="width: 0%;"></div>
+              </div>
+              <div class="xp-caption" id="statXpText">EXP 0 / 0</div>
+            </div>
+          </div>
+
+          <div class="stats-divider"></div>
+
+          <div class="stat-item">
+            <span class="stat-item__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+                <path d="M12 2.8 4.8 6v5.8c0 4.6 3 8.4 7.2 9.4 4.2-1 7.2-4.8 7.2-9.4V6L12 2.8Z"/>
+              </svg>
+            </span>
+            <div class="stat-item__meta">
+              <div class="stat-item__label">СЕМЬЯ</div>
+              <div class="stat-item__value" id="statFamily">Нет</div>
+            </div>
+          </div>
+
+          <div class="stat-item">
+            <span class="stat-item__icon stat-item__icon--circle" aria-hidden="true"><span>₽</span></span>
+            <div class="stat-item__meta">
+              <div class="stat-item__label">НАЛИЧНЫЕ</div>
+              <div class="stat-item__value stat-item__value--cash" id="statCash">0 ₽</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Состояние 2: Статистика ещё не подключена (без фейковых цифр) -->
+        <div class="glass-card stats-card stats-card--empty" id="statsEmptyCard">
+          <div class="profile-head">
+            <div class="avatar-monogram" id="profileMonogram">GC</div>
+            <div class="profile-meta">
+              <div class="profile-nick" id="profileNickPreview">Новый игрок</div>
+              <div class="profile-sub">GREEN CITY RP</div>
+            </div>
+          </div>
+
+          <div class="stats-divider"></div>
+
+          <button class="stats-connect-row" id="btnStatsInfo" type="button">
+            <div class="stats-connect-row__left">
+              <span class="stats-connect-row__label">СТАТИСТИКА</span>
+              <span class="stats-connect-row__val" id="statsStateText">Не подключена</span>
+            </div>
+            <span class="info-badge">?</span>
+          </button>
+
+          <div class="stats-bonus-line" id="statsBonusLine">
+            <span class="chip-dot"></span>
+            <span id="statsBonusText">Сервер Москва · X2</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ========== НИЖНЯЯ ПАНЕЛЬ ========== -->
+    <footer class="bottombar">
+      <div class="server-mini-status" id="serverMiniStatus">
+        <span class="chip-dot" id="miniDot"></span>
+        <span id="miniStatusText">Подключение к списку серверов...</span>
+      </div>
+
+      <div class="action-dock">
+        <button class="dock-pill-btn" id="btnStories" type="button" title="Новости">
+          <span class="chip-dot" id="storiesDot"></span>
+          <span>Новости</span>
+        </button>
+
+        <button class="dock-icon-btn" id="btnSupport" type="button" title="Поддержка" aria-label="Поддержка">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 13v-1a8 8 0 0 1 16 0v1"/>
+            <rect x="3" y="12.5" width="4" height="6.5" rx="2"/>
+            <rect x="17" y="12.5" width="4" height="6.5" rx="2"/>
+            <path d="M19 19a3.5 3.5 0 0 1-3.5 2H13"/>
+          </svg>
+        </button>
+
+        <button class="dock-icon-btn" id="btnSettings" type="button" title="Настройки" aria-label="Настройки">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+
+        <button class="dock-icon-btn dock-icon-btn--exit" id="btnExit" type="button" title="Выход" aria-label="Выход">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 17l5-5-5-5"/>
+            <path d="M15 12H3"/>
+            <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/>
+          </svg>
+        </button>
+      </div>
+    </footer>
+  </main>
+
+  <!-- ========== МОДАЛКА: СЕРВЕРЫ ========== -->
+  <div class="modal-backdrop" id="serversModal" aria-hidden="true">
+    <div class="modal-window modal-window--wide" role="dialog" aria-modal="true" aria-labelledby="serversTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="serversTitle">Выбор сервера</h2>
+          <p class="modal-sub">Официальные серверы GREEN CITY RP и избранные IP</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="serversModal" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="modal-body-scroll">
+        <div class="servers-toolbar">
+          <div class="filter-row" id="serverTabs">
+            <button type="button" class="filter-chip is-active" data-srv-tab="official">Официальные</button>
+            <button type="button" class="filter-chip" data-srv-tab="favorites">Избранные</button>
+          </div>
+          <button type="button" class="btn-secondary btn-xs" id="btnRefreshServers">Обновить</button>
+        </div>
+
+        <div class="servers-grid" id="serversGrid"></div>
+
+        <form class="add-fav-row hidden" id="addFavForm">
+          <input type="text" id="favIpInput" class="gc-input" placeholder="188.127.241.74:3428" autocomplete="off" />
+          <button type="submit" class="btn-emerald-sm btn-xs">Добавить IP</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== МОДАЛКА: НОВОСТИ (stories.json) ========== -->
+  <div class="modal-backdrop" id="storiesModal" aria-hidden="true">
+    <div class="modal-window modal-window--wide" role="dialog" aria-modal="true" aria-labelledby="storiesTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="storiesTitle">Новости проекта</h2>
+          <p class="modal-sub">Объявления и обновления GREEN CITY RP</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="storiesModal" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body-scroll">
+        <div class="stories-grid" id="storiesGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== МОДАЛКА: НАСТРОЙКИ (реальный settings.ini) ========== -->
+  <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+    <div class="modal-window modal-window--settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="settingsTitle">Настройки клиента</h2>
+          <p class="modal-sub" id="settingsMetaLine">Сохраняются в SAMP/settings.ini</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="settingsModal" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="modal-body-scroll">
+        <div class="settings-grid-2">
+          <!-- Левая колонка: Графика и FPS -->
+          <div class="settings-col">
+            <div class="setting-box">
+              <div class="setting-name">Качество графики</div>
+              <div class="chip-group" id="gfxPresetGroup">
+                <button type="button" class="opt-chip" data-preset="0">Низк.</button>
+                <button type="button" class="opt-chip" data-preset="1">Сред.</button>
+                <button type="button" class="opt-chip" data-preset="2">Высок.</button>
+                <button type="button" class="opt-chip" data-preset="3">Ультра</button>
+              </div>
+            </div>
+
+            <div class="setting-box">
+              <div class="setting-name">Атмосфера</div>
+              <div class="chip-group" id="atmoGroup">
+                <button type="button" class="opt-chip" data-atmo="0">Обычн.</button>
+                <button type="button" class="opt-chip" data-atmo="1">Кино</button>
+                <button type="button" class="opt-chip" data-atmo="2">Сочная</button>
+                <button type="button" class="opt-chip" data-atmo="3">Неон</button>
+              </div>
+            </div>
+
+            <div class="setting-box">
+              <div class="setting-row__top">
+                <span class="setting-name">Дальность прорисовки</span>
+                <b class="setting-val" id="valDrawDist">85%</b>
+              </div>
+              <input type="range" id="setDrawDist" class="gc-range" min="30" max="100" step="5" value="85" />
+            </div>
+
+            <div class="setting-box">
+              <div class="setting-name">Лимит FPS</div>
+              <div class="chip-group" id="fpsLimitGroup">
+                <button type="button" class="opt-chip" data-fps="30">30</button>
+                <button type="button" class="opt-chip" data-fps="60">60</button>
+                <button type="button" class="opt-chip" data-fps="90">90</button>
+                <button type="button" class="opt-chip" data-fps="120">120</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Правая колонка: Интерфейс и управление -->
+          <div class="settings-col">
+            <div class="setting-box">
+              <div class="setting-name">Строки в чате</div>
+              <div class="chip-group" id="chatLinesGroup">
+                <button type="button" class="opt-chip" data-chat="6">6</button>
+                <button type="button" class="opt-chip" data-chat="9">9</button>
+                <button type="button" class="opt-chip" data-chat="12">12</button>
+                <button type="button" class="opt-chip" data-chat="15">15</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Android-клавиатура</div>
+                <div class="setting-desc">Системная клавиатура в чате</div>
+              </div>
+              <label class="gc-switch">
+                <input type="checkbox" id="setAndroidKb" checked />
+                <span></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Автоприцел</div>
+                <div class="setting-desc">Наведение на ближайшую цель</div>
+              </div>
+              <label class="gc-switch">
+                <input type="checkbox" id="setAutoAim" />
+                <span></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Счётчик FPS</div>
+                <div class="setting-desc">Показывать FPS в игре</div>
+              </div>
+              <label class="gc-switch">
+                <input type="checkbox" id="setFpsCounter" />
+                <span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button type="button" class="btn-secondary btn-xs" id="btnCheckUpdate">Проверить обновления</button>
+        <button type="button" class="btn-secondary btn-xs" id="btnReinstallCache">Переустановить кэш</button>
+        <button type="button" class="btn-emerald-sm btn-xs" data-close-modal="settingsModal">Готово</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== МОДАЛКА: ПОДКЛЮЧЕНИЕ СТАТИСТИКИ ========== -->
+  <div class="modal-backdrop" id="statsInfoModal" aria-hidden="true">
+    <div class="modal-window modal-window--sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h2>Статистика игрока</h2>
+          <p class="modal-sub">Как подключить реальные данные персонажа</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="statsInfoModal" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body-scroll">
+        <p class="info-text">
+          SA-MP сервер сам не отдаёт уровень, семью и деньги в лаунчер до входа. Клиент уже готов принимать статистику двумя способами:
+        </p>
+        <div class="code-hint">
+          <b>1. HTTP API</b> — укажи <code>stats_api_url</code> в <code>version.json</code>:<br />
+          <code>https://домен/api/player?nick={nick}&amp;uid={uid}</code>
+        </div>
+        <div class="code-hint">
+          <b>2. Локальный файл</b> — <code>SAMP/player_stats.json</code>:<br />
+          <code>{"nick":"...","level":7,"exp":12,"exp_max":20,"family":"...","cash":35010000}</code>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-secondary btn-xs" id="btnRefreshStats">Обновить сейчас</button>
+        <button type="button" class="btn-emerald-sm btn-xs" data-close-modal="statsInfoModal">Понятно</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== МОДАЛКА: ПОДДЕРЖКА ========== -->
+  <div class="modal-backdrop" id="supportModal" aria-hidden="true">
+    <div class="modal-window modal-window--sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h2>Поддержка</h2>
+          <p class="modal-sub">GREEN CITY RP · @GreenCityrolerp</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="supportModal" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="support-links">
+        <button type="button" class="btn-secondary" id="btnSupportCopyUid">Скопировать мой UID</button>
+        <button type="button" class="btn-emerald-sm" id="btnSupportTg">Открыть Telegram</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== МОДАЛКА: ВЫХОД ========== -->
+  <div class="modal-backdrop" id="exitModal" aria-hidden="true">
+    <div class="modal-window modal-window--sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h2>Выход из игры</h2>
+          <p class="modal-sub">Закрыть лаунчер GREEN CITY RP?</p>
+        </div>
+        <button class="modal-close" type="button" data-close-modal="exitModal" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-secondary btn-xs" data-close-modal="exitModal">Остаться</button>
+        <button type="button" class="btn-danger btn-xs" id="btnConfirmExit">Выйти</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ТОСТЫ ========== -->
+  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+  <script src="js/lobby.js"></script>
+</body>
+</html>
