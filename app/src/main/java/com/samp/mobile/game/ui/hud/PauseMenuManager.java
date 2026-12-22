@@ -113,10 +113,12 @@ public class PauseMenuManager {
         }
     };
 
-    private final Runnable mResetExitTask = () -> {
+    private final Runnable mResetExitTask = () -> resetExitButton();
+
+    private void resetExitButton() {
         mExitArmed = false;
         if (mExitText != null) mExitText.setText("ВЫЙТИ");
-    };
+    }
 
     public PauseMenuManager(Activity activity, Callbacks callbacks) {
         mActivity = activity;
