@@ -1,4 +1,5 @@
 ﻿#include <jni.h>
+#include <atomic>
 #include <cmath>
 #include <pthread.h>
 #include <syscall.h>
@@ -174,9 +175,13 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 	if (signum == SIGABRT) raise(signum);
 }
 
+static std::atomic<int> g_pendingCarCmds{0};
+static std::atomic<bool> g_pendingCycleWeapon{false};
+
 extern int g_iLocalWantedLevel;
 void SetAimToggleState(bool enabled);
 bool IsAimToggleActive();
+void ProcessAimControlOnGameThread();
 
 void DoInitStuff()
 {
@@ -261,35 +266,19 @@ extern "C" {
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeCycleWeapon(JNIEnv* pEnv, jobject thiz)
 	{
-		if (!pGame) return;
-		CPlayerPed* pPed = pGame->FindPlayerPed();
-		if (!pPed || !pPed->m_pPed || pPed->IsInVehicle()) return;
-		int curSlot = static_cast<int>(pPed->m_pPed->m_nActiveWeaponSlot);
-		if (curSlot < 0 || curSlot >= 13) curSlot = 0;
-		for (int offset = 1; offset <= 12; ++offset)
-		{
-			int idx = (curSlot + offset) % 13;
-			CWeapon& w = pPed->m_pPed->m_aWeapons[idx];
-			bool hasWeapon = (idx == 0) || (w.dwType != 0 && (static_cast<int>(w.dwType) <= 15 || static_cast<int>(w.dwType) == 46 || w.dwAmmo > 0 || w.dwAmmoInClip > 0));
-			if (hasWeapon)
-			{
-				CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0 : 0x59B7B0), pPed->m_pPed, idx);
-				break;
-			}
-		}
+		g_pendingCycleWeapon.store(true);
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleEngine(JNIEnv* pEnv, jobject thiz)
 	{
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_SUBMISSION] = true;
+		g_pendingCarCmds.fetch_or(1);
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleLights(JNIEnv* pEnv, jobject thiz)
 	{
-		if (!pGame) return;
-		CPlayerPed* pPed = pGame->FindPlayerPed();
-		if (!pPed || !pPed->IsInVehicle()) return;
-		CVehicleGTA* pVeh = pPed->GetGtaVehicle();
-		if (!pVeh) return;
-		pVeh->m_nVehicleFlags.bLightsOn = !pVeh->m_nVehicleFlags.bLightsOn;
+		g_pendingCarCmds.fetch_or(2);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleLock(JNIEnv* pEnv, jobject thiz)
+	{
+		g_pendingCarCmds.fetch_or(4);
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_ui_dialog_DialogManager_sendDialogResponse(JNIEnv* pEnv, jobject thiz, jint i3, jint i, jint i2, jbyteArray str)
 	{
@@ -444,6 +433,38 @@ static void UpdateHudTelemetry()
 	}
 }
 
+static void ProcessPendingHudActions()
+{
+	if (g_pendingCycleWeapon.exchange(false) && pGame)
+	{
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		if (pPed && pPed->m_pPed && !pPed->IsInVehicle())
+		{
+			int curSlot = static_cast<int>(pPed->m_pPed->m_nActiveWeaponSlot);
+			if (curSlot < 0 || curSlot >= 13) curSlot = 0;
+			for (int offset = 1; offset <= 12; ++offset)
+			{
+				int idx = (curSlot + offset) % 13;
+				CWeapon& w = pPed->m_pPed->m_aWeapons[idx];
+				bool hasWeapon = (idx == 0) || (w.dwType != 0 && (static_cast<int>(w.dwType) <= 15 || static_cast<int>(w.dwType) == 46 || w.dwAmmo > 0 || w.dwAmmoInClip > 0));
+				if (hasWeapon)
+				{
+					CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0 : 0x59B7B0), pPed->m_pPed, idx);
+					break;
+				}
+			}
+		}
+	}
+
+	int cmds = g_pendingCarCmds.exchange(0);
+	if (cmds && pNetGame)
+	{
+		if (cmds & 1) pNetGame->SendChatCommand("/en");
+		if (cmds & 2) pNetGame->SendChatCommand("/light");
+		if (cmds & 4) pNetGame->SendChatCommand("/lk");
+	}
+}
+
 void MainLoop()
 {
 	if (!pGame || pGame->bIsGameExiting) return;
@@ -462,6 +483,8 @@ void MainLoop()
 		pAudioStream->Process();
 	}
 
+	ProcessPendingHudActions();
+	ProcessAimControlOnGameThread();
 	UpdateHudTelemetry();
 }
 

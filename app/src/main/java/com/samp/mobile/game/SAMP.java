@@ -42,6 +42,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private native void nativeCycleWeapon();
     private native void nativeToggleEngine();
     private native void nativeToggleLights();
+    private native void nativeToggleLock();
 
     public static SAMP getInstance() {
         return instance;
@@ -316,6 +317,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onToggleLights() {
                 try {
                     nativeToggleLights();
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+
+            @Override
+            public void onToggleLock() {
+                try {
+                    nativeToggleLock();
                 } catch (UnsatisfiedLinkError ignored) {
                 }
             }

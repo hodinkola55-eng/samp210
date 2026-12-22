@@ -13,6 +13,17 @@
 
 extern CNetGame *pNetGame;
 extern CGame *pGame;
+extern bool ShouldHideFireButtons();
+extern bool IsAimToggleActive();
+
+static bool IsFireWidget(CWidgetGta* pWidget)
+{
+    if (!pWidget || !CTouchInterface::m_pWidgets) return false;
+    return pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_ATTACK]
+        || pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VC_SHOOT]
+        || pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_VC_SHOOT_ALT]
+        || pWidget == CTouchInterface::m_pWidgets[WidgetIDs::WIDGET_SHOOT_LOOK];
+}
 
 CWidgetGta* m_pWidgets[WidgetIDs::NUM_WIDGETS];
 
@@ -133,7 +144,11 @@ void CWidget__SetEnabled_hook(CWidgetGta* pWidget, bool bEnabled)
 {
     if(pNetGame)
     {
-        switch(ProcessFixedWidget(pWidget))
+        if (IsFireWidget(pWidget) && ShouldHideFireButtons())
+        {
+            bEnabled = false;
+        }
+        else switch(ProcessFixedWidget(pWidget))
         {
             case STATE_NONE: break;
             case STATE_FIXED:
@@ -149,6 +164,11 @@ void (*CWidgetButton__Update)(CWidgetButton* thiz);
 void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     if(pNetGame)
     {
+        if (IsFireWidget(thiz) && ShouldHideFireButtons())
+        {
+            thiz->m_bEnabled = false;
+            return;
+        }
         switch(ProcessFixedWidget(thiz))
         {
             case STATE_NONE: break;
@@ -159,10 +179,42 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     CWidgetButton__Update(thiz);
 }
 
+void (*CWidgetButtonAttack__Update)(CWidgetButton* thiz);
+void CWidgetButtonAttack__Update_hook(CWidgetButton* thiz)
+{
+    if (pNetGame && ShouldHideFireButtons())
+    {
+        thiz->m_bEnabled = false;
+        return;
+    }
+    CWidgetButtonAttack__Update(thiz);
+    if (pNetGame && IsAimToggleActive())
+    {
+        thiz->m_bEnabled = true;
+    }
+}
+
+void (*CWidgetButtonVCShoot__Update)(CWidgetButton* thiz);
+void CWidgetButtonVCShoot__Update_hook(CWidgetButton* thiz)
+{
+    if (pNetGame && ShouldHideFireButtons())
+    {
+        thiz->m_bEnabled = false;
+        return;
+    }
+    CWidgetButtonVCShoot__Update(thiz);
+    if (pNetGame && IsAimToggleActive())
+    {
+        thiz->m_bEnabled = true;
+    }
+}
+
 void CWidgetGta::InjectHooks() {
     CHook::InstallPLT(g_libGTASA + (VER_x32 ? 0x00671424 : 0x842408), &CWidgetButton__Update_hook, &CWidgetButton__Update);
     CHook::InlineHook("_ZN13CWidgetButtonC2EPKcRK14WidgetPositionjj10HIDMapping", &CWidget_hook, &CWidget);
     CHook::InlineHook("_ZN7CWidget10SetEnabledEb", &CWidget__SetEnabled_hook, &CWidget__SetEnabled);
+    CHook::InlineHook("_ZN19CWidgetButtonAttack6UpdateEv", &CWidgetButtonAttack__Update_hook, &CWidgetButtonAttack__Update);
+    CHook::InlineHook("_ZN20CWidgetButtonVCShoot6UpdateEv", &CWidgetButtonVCShoot__Update_hook, &CWidgetButtonVCShoot__Update);
 }
 
 void CWidgetGta::SetTexture(const char *name) {

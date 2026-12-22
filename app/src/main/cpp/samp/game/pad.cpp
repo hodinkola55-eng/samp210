@@ -436,7 +436,8 @@ uint32_t CPad__GetExitVehicle_hook(uintptr_t thiz)
 
 static std::atomic<bool> g_bAimToggled{false};
 static std::atomic<bool> g_bAimEnterPulse{false};
-static std::atomic<bool> g_bAimExitPulse{false};
+static std::atomic<bool> g_bAimPendingClear{false};
+static std::atomic<int> g_iAimExitFrames{0};
 
 static bool IsLocalAimable()
 {
@@ -453,7 +454,8 @@ void SetAimToggleState(bool enabled)
 {
     if (enabled && IsLocalAimable())
     {
-        g_bAimExitPulse.store(false);
+        g_bAimPendingClear.store(false);
+        g_iAimExitFrames.store(0);
         g_bAimToggled.store(true);
         g_bAimEnterPulse.store(true);
     }
@@ -461,7 +463,8 @@ void SetAimToggleState(bool enabled)
     {
         g_bAimEnterPulse.store(false);
         g_bAimToggled.store(false);
-        g_bAimExitPulse.store(true);
+        g_iAimExitFrames.store(6);
+        g_bAimPendingClear.store(true);
     }
 }
 
@@ -471,10 +474,45 @@ bool IsAimToggleActive()
     {
         g_bAimToggled.store(false);
         g_bAimEnterPulse.store(false);
-        g_bAimExitPulse.store(true);
+        g_iAimExitFrames.store(6);
+        g_bAimPendingClear.store(true);
         return false;
     }
     return g_bAimToggled.load();
+}
+
+bool ShouldHideFireButtons()
+{
+    return IsLocalAimable() && !g_bAimToggled.load();
+}
+
+void ProcessAimControlOnGameThread()
+{
+    if (g_bAimToggled.load() && !IsLocalAimable())
+    {
+        g_bAimToggled.store(false);
+        g_bAimEnterPulse.store(false);
+        g_iAimExitFrames.store(6);
+        g_bAimPendingClear.store(true);
+    }
+
+    if (g_bAimPendingClear.exchange(false))
+    {
+        LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
+#if !VER_x32
+        if (pGame)
+        {
+            CPlayerPed* ped = pGame->FindPlayerPed();
+            if (ped && ped->m_pPed)
+            {
+                CHook::CallFunction<void>(g_libGTASA + 0x59F3EC, ped->m_pPed, nullptr); // CPed::SetWeaponLockOnTarget(nullptr)
+            }
+        }
+        static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + 0xBBA8D0);
+        CHook::CallFunction<void>(g_libGTASA + 0x4B81DC, &TheCamera); // CCamera::ClearPlayerWeaponMode
+        CHook::CallFunction<void>(g_libGTASA + 0x708D5C, 0);          // CWeaponEffects::ClearCrossHair(0)
+#endif
+    }
 }
 
 bool (*CPad__GetEnterTargeting)(uintptr_t thiz);
@@ -492,7 +530,8 @@ bool CPad__GetEnterTargeting_hook(uintptr_t thiz)
             {
                 g_bAimToggled.store(false);
                 g_bAimEnterPulse.store(false);
-                g_bAimExitPulse.store(true);
+                g_iAimExitFrames.store(6);
+                g_bAimPendingClear.store(true);
             }
             else
             {
@@ -504,6 +543,11 @@ bool CPad__GetEnterTargeting_hook(uintptr_t thiz)
                     return true;
                 }
             }
+        }
+        if (g_iAimExitFrames.load() > 0)
+        {
+            LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
+            return false;
         }
         uint8_t old = CWorld::PlayerInFocus;
         CWorld::PlayerInFocus = byteCurPlayer;
@@ -519,8 +563,10 @@ bool CPad__GetExitTargeting_hook(uintptr_t thiz)
 {
     if (!CWorld::PlayerInFocus)
     {
-        if (g_bAimExitPulse.exchange(false))
+        if (g_iAimExitFrames.load() > 0)
         {
+            g_iAimExitFrames.fetch_sub(1);
+            LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
             return true;
         }
         if (g_bAimToggled.load())
@@ -530,6 +576,7 @@ bool CPad__GetExitTargeting_hook(uintptr_t thiz)
                 return false;
             }
             g_bAimToggled.store(false);
+            g_bAimPendingClear.store(true);
             return true;
         }
     }
@@ -571,6 +618,11 @@ bool CPad__GetWeapon_hook(uintptr_t thiz, CPedGTA* pPed)
 	}
 	else
 	{
+		if (ShouldHideFireButtons())
+		{
+			LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = false;
+			return false;
+		}
 		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__GetWeapon(thiz, pPed);
 		return LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE];
 	}

@@ -2,18 +2,15 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <solid android:color="#E61E293B" />
-            <corners android:radius="99dp" />
+            <solid android:color="#33FFFFFF" />
+            <corners android:radius="2dp" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
-                <gradient
-                    android:angle="0"
-                    android:startColor="#FF2563EB"
-                    android:endColor="#FF38BDF8" />
-                <corners android:radius="99dp" />
+                <solid android:color="#FF38BDF8" />
+                <corners android:radius="2dp" />
             </shape>
         </clip>
     </item>

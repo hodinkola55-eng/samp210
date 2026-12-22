@@ -92,12 +92,7 @@ bool UI::initialize()
     label4 = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
     pUI->addChild(label4);
 
-	// mem
-	Label* d_label1;
-
-	d_label1 = new Label(cryptor::create("GREEN CITY RP").decrypt(), ImColor(0.20f, 0.83f, 0.60f, 0.9f), true, UISettings::fontSize() / 3);
-	this->addChild(d_label1);
-	d_label1->setPosition(ImVec2(3.0, 3.0));
+	// Top-left watermark removed (brand shown cleanly in top-right HUD)
 
 
     // ==== version ==== //

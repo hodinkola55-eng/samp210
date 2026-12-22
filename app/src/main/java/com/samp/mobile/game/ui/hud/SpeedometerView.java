@@ -2,21 +2,21 @@ package com.samp.mobile.game.ui.hud;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.View;
 
 public class SpeedometerView extends View {
-    private static final float START_ANGLE = 140f;
-    private static final float SWEEP_ANGLE = 260f;
+    private static final float START_ANGLE = 150f;
+    private static final float SWEEP_ANGLE = 240f;
     private static final float MAX_SPEED = 240f;
 
     private final Paint mTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mRedlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mArcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mTickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mTickMajorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mTickMinorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mBounds = new RectF();
 
     private float mSpeed = 0f;
@@ -31,27 +31,32 @@ public class SpeedometerView extends View {
 
     public SpeedometerView(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
-        float density = context.getResources().getDisplayMetrics().density;
+        float d = context.getResources().getDisplayMetrics().density;
 
         mTrackPaint.setStyle(Paint.Style.STROKE);
-        mTrackPaint.setStrokeCap(Paint.Cap.ROUND);
-        mTrackPaint.setStrokeWidth(6.5f * density);
-        mTrackPaint.setColor(Color.parseColor("#3394A3B8"));
+        mTrackPaint.setStrokeCap(Paint.Cap.BUTT);
+        mTrackPaint.setStrokeWidth(3.5f * d);
+        mTrackPaint.setColor(0x2EFFFFFF);
+
+        mRedlinePaint.setStyle(Paint.Style.STROKE);
+        mRedlinePaint.setStrokeCap(Paint.Cap.BUTT);
+        mRedlinePaint.setStrokeWidth(3.5f * d);
+        mRedlinePaint.setColor(0x66EF4444);
 
         mArcPaint.setStyle(Paint.Style.STROKE);
-        mArcPaint.setStrokeCap(Paint.Cap.ROUND);
-        mArcPaint.setStrokeWidth(6.5f * density);
-        mArcPaint.setColor(Color.parseColor("#FF22C55E"));
+        mArcPaint.setStrokeCap(Paint.Cap.BUTT);
+        mArcPaint.setStrokeWidth(3.5f * d);
+        mArcPaint.setColor(0xFF22C55E);
 
-        mGlowPaint.setStyle(Paint.Style.STROKE);
-        mGlowPaint.setStrokeCap(Paint.Cap.ROUND);
-        mGlowPaint.setStrokeWidth(10.5f * density);
-        mGlowPaint.setColor(Color.parseColor("#3322C55E"));
+        mTickMajorPaint.setStyle(Paint.Style.STROKE);
+        mTickMajorPaint.setStrokeCap(Paint.Cap.ROUND);
+        mTickMajorPaint.setStrokeWidth(1.4f * d);
+        mTickMajorPaint.setColor(0x99FFFFFF);
 
-        mTickPaint.setStyle(Paint.Style.STROKE);
-        mTickPaint.setStrokeCap(Paint.Cap.ROUND);
-        mTickPaint.setStrokeWidth(1.2f * density);
-        mTickPaint.setColor(Color.parseColor("#55CBD5E1"));
+        mTickMinorPaint.setStyle(Paint.Style.STROKE);
+        mTickMinorPaint.setStrokeCap(Paint.Cap.ROUND);
+        mTickMinorPaint.setStrokeWidth(0.9f * d);
+        mTickMinorPaint.setColor(0x40FFFFFF);
     }
 
     public void setSpeed(float speed) {
@@ -69,43 +74,43 @@ public class SpeedometerView extends View {
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        float pad = mGlowPaint.getStrokeWidth() * 0.65f + 2f;
+        float stroke = mTrackPaint.getStrokeWidth();
+        float pad = stroke * 0.9f + 1f;
         mBounds.set(pad, pad, w - pad, h - pad);
 
-        // Background track
+        // Clean thin track + redline sector (180..240)
         canvas.drawArc(mBounds, START_ANGLE, SWEEP_ANGLE, false, mTrackPaint);
+        float redStart = START_ANGLE + SWEEP_ANGLE * (180f / MAX_SPEED);
+        float redSweep = SWEEP_ANGLE * (60f / MAX_SPEED);
+        canvas.drawArc(mBounds, redStart, redSweep, false, mRedlinePaint);
 
-        // Subtle dial ticks
+        // Automotive graduated ticks (every 20 km/h major, 10 km/h minor)
         float cx = w * 0.5f;
         float cy = h * 0.5f;
-        float outerR = mBounds.width() * 0.5f - mTrackPaint.getStrokeWidth() * 0.9f;
-        float innerR = outerR - mTrackPaint.getStrokeWidth() * 0.55f;
-        int ticks = 8;
-        for (int i = 0; i <= ticks; i++) {
-            double rad = Math.toRadians(START_ANGLE + (SWEEP_ANGLE * i) / ticks);
+        float outerR = mBounds.width() * 0.5f - stroke * 0.9f;
+        int steps = 24;
+        for (int i = 0; i <= steps; i++) {
+            double rad = Math.toRadians(START_ANGLE + (SWEEP_ANGLE * i) / steps);
             float cos = (float) Math.cos(rad);
             float sin = (float) Math.sin(rad);
-            canvas.drawLine(cx + cos * innerR, cy + sin * innerR, cx + cos * outerR, cy + sin * outerR, mTickPaint);
+            boolean major = (i % 4 == 0);
+            float len = major ? stroke * 1.15f : stroke * 0.6f;
+            Paint p = major ? mTickMajorPaint : mTickMinorPaint;
+            canvas.drawLine(cx + cos * (outerR - len), cy + sin * (outerR - len),
+                    cx + cos * outerR, cy + sin * outerR, p);
         }
 
+        // Active crisp arc
         float ratio = Math.min(1f, mSpeed / MAX_SPEED);
         float sweep = SWEEP_ANGLE * ratio;
         if (sweep > 0.5f) {
-            int color;
-            int glowColor;
             if (mSpeed > 180f) {
-                color = 0xFFF43F5E;
-                glowColor = 0x44F43F5E;
+                mArcPaint.setColor(0xFFEF4444);
             } else if (mSpeed > 110f) {
-                color = 0xFFF59E0B;
-                glowColor = 0x44F59E0B;
+                mArcPaint.setColor(0xFFF59E0B);
             } else {
-                color = 0xFF22C55E;
-                glowColor = 0x4422C55E;
+                mArcPaint.setColor(0xFF22C55E);
             }
-            mGlowPaint.setColor(glowColor);
-            mArcPaint.setColor(color);
-            canvas.drawArc(mBounds, START_ANGLE, sweep, false, mGlowPaint);
             canvas.drawArc(mBounds, START_ANGLE, sweep, false, mArcPaint);
         }
     }

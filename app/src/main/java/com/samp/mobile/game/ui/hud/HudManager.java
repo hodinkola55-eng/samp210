@@ -27,13 +27,12 @@ public class HudManager {
         void onSetAim(boolean enabled);
         void onToggleEngine();
         void onToggleLights();
+        void onToggleLock();
     }
 
-    private final Activity mActivity;
     private final Callbacks mCallbacks;
     private final ConstraintLayout mRoot;
 
-    private final LinearLayout mTopRight;
     private final TextView mOnlineVal;
     private final View mWeaponSlot;
     private final ImageView mWeaponIcon;
@@ -58,11 +57,14 @@ public class HudManager {
     private final TextView mSpeedVal;
     private final TextView mGearBadge;
     private final TextView mMileageVal;
+    private final ImageView mFuelIcon;
     private final ProgressBar mFuelBar;
     private final TextView mFuelText;
+    private final ImageView mCarHpIcon;
     private final ProgressBar mCarHpBar;
     private final TextView mCarHpText;
-    private final TextView mIndEngine;
+    private final FrameLayout mIndEngine;
+    private final ImageView mIndEngineIcon;
     private final FrameLayout mIndLights;
     private final ImageView mIndLightsIcon;
     private final FrameLayout mIndLock;
@@ -100,13 +102,11 @@ public class HudManager {
     };
 
     public HudManager(Activity activity, Callbacks callbacks) {
-        mActivity = activity;
         mCallbacks = callbacks;
 
         mRoot = (ConstraintLayout) activity.getLayoutInflater().inflate(R.layout.hud_overlay, null);
         activity.addContentView(mRoot, new ConstraintLayout.LayoutParams(-1, -1));
 
-        mTopRight = mRoot.findViewById(R.id.hud_top_right);
         mOnlineVal = mRoot.findViewById(R.id.hud_online_val);
         mWeaponSlot = mRoot.findViewById(R.id.hud_weapon_slot);
         mWeaponIcon = mRoot.findViewById(R.id.hud_weapon_icon);
@@ -135,17 +135,23 @@ public class HudManager {
         mSpeedVal = mRoot.findViewById(R.id.hud_speed_val);
         mGearBadge = mRoot.findViewById(R.id.hud_gear_badge);
         mMileageVal = mRoot.findViewById(R.id.hud_mileage_val);
+        mFuelIcon = mRoot.findViewById(R.id.hud_fuel_icon);
         mFuelBar = mRoot.findViewById(R.id.hud_fuel_bar);
         mFuelText = mRoot.findViewById(R.id.hud_fuel_text);
+        mCarHpIcon = mRoot.findViewById(R.id.hud_carhp_icon);
         mCarHpBar = mRoot.findViewById(R.id.hud_carhp_bar);
         mCarHpText = mRoot.findViewById(R.id.hud_carhp_text);
         mIndEngine = mRoot.findViewById(R.id.hud_ind_engine);
+        mIndEngineIcon = mRoot.findViewById(R.id.hud_ind_engine_icon);
         mIndLights = mRoot.findViewById(R.id.hud_ind_lights);
         mIndLightsIcon = mRoot.findViewById(R.id.hud_ind_lights_icon);
         mIndLock = mRoot.findViewById(R.id.hud_ind_lock);
         mIndLockIcon = mRoot.findViewById(R.id.hud_ind_lock_icon);
         mIndBelt = mRoot.findViewById(R.id.hud_ind_belt);
         mIndBeltIcon = mRoot.findViewById(R.id.hud_ind_belt_icon);
+
+        mFuelIcon.setColorFilter(Color.parseColor("#FFF59E0B"));
+        mCarHpIcon.setColorFilter(Color.parseColor("#FF22C55E"));
 
         mWeaponSlot.setOnClickListener(v -> {
             animateTap(v);
@@ -167,6 +173,11 @@ public class HudManager {
         mIndLights.setOnClickListener(v -> {
             animateTap(v);
             if (mCallbacks != null) mCallbacks.onToggleLights();
+        });
+
+        mIndLock.setOnClickListener(v -> {
+            animateTap(v);
+            if (mCallbacks != null) mCallbacks.onToggleLock();
         });
 
         mIndBelt.setOnClickListener(v -> {
@@ -197,6 +208,10 @@ public class HudManager {
             mHpPulse.cancel();
             mHpPulse = null;
         }
+    }
+
+    private static boolean isAimableWeapon(int weaponId) {
+        return (weaponId >= 22 && weaponId <= 38) || weaponId == 43;
     }
 
     public void update(
@@ -275,40 +290,54 @@ public class HudManager {
                 gearStr = String.valueOf(Math.min(6, Math.max(1, gear)));
             }
             mGearBadge.setText(gearStr);
-            mMileageVal.setText(formatMileage(mileage));
+            mMileageVal.setText(formatMileage(mileage) + " km");
 
             int clampedCarHp = Math.max(0, Math.min(100, carHp));
             mCarHpBar.setProgress(clampedCarHp);
             mCarHpText.setText(clampedCarHp + "%");
+            mCarHpIcon.setColorFilter(clampedCarHp < 35 ? Color.parseColor("#FFEF4444")
+                    : clampedCarHp < 65 ? Color.parseColor("#FFF59E0B")
+                    : Color.parseColor("#FF22C55E"));
 
             if (engineOn) {
                 mIndEngine.setBackgroundResource(R.drawable.hud_ind_green);
-                mIndEngine.setTextColor(Color.parseColor("#FF6EE7B7"));
+                mIndEngineIcon.setImageResource(R.drawable.ico_engine_on);
+                mIndEngineIcon.setColorFilter(Color.parseColor("#FF22C55E"));
             } else {
                 mIndEngine.setBackgroundResource(R.drawable.hud_ind_off);
-                mIndEngine.setTextColor(Color.parseColor("#FF64748B"));
+                mIndEngineIcon.setImageResource(R.drawable.ico_engine_off);
+                mIndEngineIcon.setColorFilter(Color.parseColor("#66FFFFFF"));
             }
 
             if (lightsOn) {
                 mIndLights.setBackgroundResource(R.drawable.hud_ind_amber);
-                mIndLightsIcon.setColorFilter(Color.parseColor("#FFFDE68A"));
+                mIndLightsIcon.setImageResource(R.drawable.ico_lights_on);
+                mIndLightsIcon.setColorFilter(Color.parseColor("#FFFBBF24"));
             } else {
                 mIndLights.setBackgroundResource(R.drawable.hud_ind_off);
-                mIndLightsIcon.setColorFilter(Color.parseColor("#FF64748B"));
+                mIndLightsIcon.setImageResource(R.drawable.ico_lights_off);
+                mIndLightsIcon.setColorFilter(Color.parseColor("#66FFFFFF"));
             }
 
             if (locked) {
                 mIndLock.setBackgroundResource(R.drawable.hud_ind_red);
-                mIndLockIcon.setColorFilter(Color.parseColor("#FFFDA4AF"));
+                mIndLockIcon.setImageResource(R.drawable.ico_lock_on);
+                mIndLockIcon.setColorFilter(Color.parseColor("#FFEF4444"));
             } else {
                 mIndLock.setBackgroundResource(R.drawable.hud_ind_off);
-                mIndLockIcon.setColorFilter(Color.parseColor("#FF64748B"));
+                mIndLockIcon.setImageResource(R.drawable.ico_lock_off);
+                mIndLockIcon.setColorFilter(Color.parseColor("#66FFFFFF"));
             }
         } else {
             mSpeedoPanel.setVisibility(View.GONE);
-            mAimButton.setVisibility(View.VISIBLE);
-            if (aimActive != mAimActive) {
-                setAimUi(aimActive);
+            if (isAimableWeapon(weaponId)) {
+                mAimButton.setVisibility(View.VISIBLE);
+                if (aimActive != mAimActive) {
+                    setAimUi(aimActive);
+                }
+            } else {
+                mAimButton.setVisibility(View.GONE);
+                setAimUi(false);
             }
         }
     }
@@ -316,23 +345,25 @@ public class HudManager {
     private void setAimUi(boolean active) {
         mAimActive = active;
         mAimButton.setBackgroundResource(active ? R.drawable.hud_circle_btn_active : R.drawable.hud_circle_btn);
-        mAimIcon.setColorFilter(active ? Color.parseColor("#FF6EE7B7") : Color.WHITE);
+        mAimIcon.setColorFilter(Color.WHITE);
     }
 
     private void updateBeltUi() {
         if (mBeltOn) {
-            mIndBelt.setBackgroundResource(R.drawable.hud_ind_blue);
-            mIndBeltIcon.setColorFilter(Color.parseColor("#FF7DD3FC"));
+            mIndBelt.setBackgroundResource(R.drawable.hud_ind_green);
+            mIndBeltIcon.setImageResource(R.drawable.ico_seatbelt_on);
+            mIndBeltIcon.setColorFilter(Color.parseColor("#FF38BDF8"));
         } else {
             mIndBelt.setBackgroundResource(R.drawable.hud_ind_off);
-            mIndBeltIcon.setColorFilter(Color.parseColor("#FF64748B"));
+            mIndBeltIcon.setImageResource(R.drawable.ico_seatbelt_off);
+            mIndBeltIcon.setColorFilter(Color.parseColor("#66FFFFFF"));
         }
     }
 
     private void updateLowHpPulse(boolean low) {
         if (low) {
             if (mHpPulse == null) {
-                mHpPulse = ObjectAnimator.ofFloat(mHpBar, "alpha", 1f, 0.45f);
+                mHpPulse = ObjectAnimator.ofFloat(mHpBar, "alpha", 1f, 0.4f);
                 mHpPulse.setDuration(550L);
                 mHpPulse.setRepeatMode(ValueAnimator.REVERSE);
                 mHpPulse.setRepeatCount(ValueAnimator.INFINITE);
@@ -349,7 +380,7 @@ public class HudManager {
     private void showMoneyDelta(int delta) {
         String sign = delta >= 0 ? "+" : "-";
         mMoneyDelta.setText(sign + formatSpaced(Math.abs((long) delta)) + " ₽");
-        mMoneyDelta.setTextColor(delta >= 0 ? Color.parseColor("#FF34D399") : Color.parseColor("#FFFB7185"));
+        mMoneyDelta.setTextColor(delta >= 0 ? Color.parseColor("#FF22C55E") : Color.parseColor("#FFEF4444"));
         mMoneyDelta.setAlpha(1f);
         mMoneyDelta.setTranslationY(0f);
         mMoneyDelta.setVisibility(View.VISIBLE);
@@ -372,20 +403,57 @@ public class HudManager {
         v.animate().cancel();
         v.setScaleX(0.92f);
         v.setScaleY(0.92f);
-        v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start();
+        v.animate().scaleX(1f).scaleY(1f).setDuration(110L).start();
     }
 
     private static int resolveWeaponIcon(int weaponId) {
-        if (weaponId >= 22 && weaponId <= 24) {
-            return R.drawable.ic_hud_pistol;
+        switch (weaponId) {
+            case 1: return R.drawable.weapon_1;
+            case 2: return R.drawable.weapon_2;
+            case 3: return R.drawable.weapon_3;
+            case 4: return R.drawable.weapon_4;
+            case 5: return R.drawable.weapon_5;
+            case 6: return R.drawable.weapon_6;
+            case 7: return R.drawable.weapon_7;
+            case 8: return R.drawable.weapon_8;
+            case 9: return R.drawable.weapon_9;
+            case 10: return R.drawable.weapon_10;
+            case 11: return R.drawable.weapon_11;
+            case 12: return R.drawable.weapon_12;
+            case 13: return R.drawable.weapon_13;
+            case 14: return R.drawable.weapon_14;
+            case 15: return R.drawable.weapon_15;
+            case 16: return R.drawable.weapon_16;
+            case 17: return R.drawable.weapon_17;
+            case 18: return R.drawable.weapon_18;
+            case 21: return R.drawable.weapon_21;
+            case 22: return R.drawable.weapon_22;
+            case 23: return R.drawable.weapon_23;
+            case 24: return R.drawable.weapon_24;
+            case 25: return R.drawable.weapon_25;
+            case 26: return R.drawable.weapon_26;
+            case 27: return R.drawable.weapon_27;
+            case 28: return R.drawable.weapon_28;
+            case 29: return R.drawable.weapon_29;
+            case 30: return R.drawable.weapon_30;
+            case 31: return R.drawable.weapon_31;
+            case 32: return R.drawable.weapon_32;
+            case 33: return R.drawable.weapon_33;
+            case 34: return R.drawable.weapon_34;
+            case 35: return R.drawable.weapon_35;
+            case 36: return R.drawable.weapon_36;
+            case 37: return R.drawable.weapon_37;
+            case 38: return R.drawable.weapon_38;
+            case 39: return R.drawable.weapon_39;
+            case 40: return R.drawable.weapon_40;
+            case 41: return R.drawable.weapon_41;
+            case 42: return R.drawable.weapon_42;
+            case 43: return R.drawable.weapon_43;
+            case 44: return R.drawable.weapon_44;
+            case 45: return R.drawable.weapon_45;
+            case 46: return R.drawable.weapon_46;
+            default: return R.drawable.weapon_0;
         }
-        if (weaponId >= 25 && weaponId <= 29) {
-            return R.drawable.ic_hud_rifle;
-        }
-        if (weaponId >= 30 && weaponId <= 38) {
-            return weaponId == 30 ? R.drawable.ic_hud_rifle : R.drawable.ic_hud_m4;
-        }
-        return R.drawable.ic_hud_fist;
     }
 
     private static String formatSpaced(long value) {
