@@ -45,6 +45,7 @@ public class SettingsFragment extends Fragment {
     private int mGfxPreset = 2;
     private int mAtmo = 2;
     private boolean mSuppressNickWatcher = false;
+    private boolean mSuppressUi = false;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
@@ -97,16 +98,19 @@ public class SettingsFragment extends Fragment {
         });
 
         mKeyboardSwitch.setOnCheckedChangeListener((b, checked) -> {
+            if (mSuppressUi || getContext() == null) return;
             new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "ANDROID_KEYBOARD", checked);
             writeIni("gui", "androidkeyboard", checked ? "1" : "0");
         });
 
         mAimSwitch.setOnCheckedChangeListener((b, checked) -> {
+            if (mSuppressUi || getContext() == null) return;
             new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "AIM", checked);
             writeIni("client", "autoaim", checked ? "1" : "0");
         });
 
         mFPSSwitch.setOnCheckedChangeListener((b, checked) -> {
+            if (mSuppressUi || getContext() == null) return;
             new SharedPreferenceCore().setBoolean(requireContext().getApplicationContext(), "FPS_DISPLAY", checked);
             writeIni("gui", "fps", checked ? "1" : "0");
         });
@@ -115,9 +119,10 @@ public class SettingsFragment extends Fragment {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int val = progress == 0 ? 6 : progress == 1 ? 9 : progress == 2 ? 12 : 15;
+                mMessagesText.setText(String.valueOf(val));
+                if (mSuppressUi || !fromUser || getContext() == null) return;
                 new SharedPreferenceCore().setInt(requireContext().getApplicationContext(), "MESSAGE_COUNT", val);
                 writeIni("gui", "ChatMaxMessages", String.valueOf(val));
-                mMessagesText.setText(String.valueOf(val));
             }
 
             @Override
@@ -131,9 +136,10 @@ public class SettingsFragment extends Fragment {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int val = progress == 0 ? 30 : progress == 1 ? 60 : progress == 2 ? 90 : 120;
+                mFPSText.setText(String.valueOf(val));
+                if (mSuppressUi || !fromUser || getContext() == null) return;
                 new SharedPreferenceCore().setInt(requireContext().getApplicationContext(), "FPS_LIMIT", val);
                 writeIni("gui", "FPSLimit", String.valueOf(val));
-                mFPSText.setText(String.valueOf(val));
             }
 
             @Override
@@ -190,10 +196,10 @@ public class SettingsFragment extends Fragment {
     private void syncGfxChips() {
         for (int i = 0; i < 4; i++) {
             boolean pa = (mGfxPreset == i);
-            mPresetBtns[i].setBackgroundResource(pa ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
+            mPresetBtns[i].setBackgroundResource(pa ? R.drawable.gc_chip_active : R.drawable.gc_chip_idle);
             mPresetBtns[i].setTextColor(Color.parseColor(pa ? "#34D399" : "#9AA5B4"));
             boolean aa = (mAtmo == i);
-            mAtmoBtns[i].setBackgroundResource(aa ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
+            mAtmoBtns[i].setBackgroundResource(aa ? R.drawable.gc_chip_active : R.drawable.gc_chip_idle);
             mAtmoBtns[i].setTextColor(Color.parseColor(aa ? "#34D399" : "#9AA5B4"));
         }
     }
@@ -223,15 +229,33 @@ public class SettingsFragment extends Fragment {
             mSuppressNickWatcher = false;
         }
 
-        mKeyboardSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "ANDROID_KEYBOARD"));
-        mAimSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "AIM"));
-        mFPSSwitch.setChecked(sp.getBoolean(requireContext().getApplicationContext(), "FPS_DISPLAY"));
+        mSuppressUi = true;
+        boolean androidKb = true;
+        boolean autoAim = false;
+        boolean fpsDisplay = false;
+        int fps = 60;
+        int msgCount = 9;
+        try {
+            File file = new File(requireContext().getExternalFilesDir(null), "SAMP/settings.ini");
+            if (file.exists()) {
+                Wini wini = new Wini(file);
+                androidKb = parseIniBool(wini.get("gui", "androidkeyboard"), true);
+                autoAim = parseIniBool(wini.get("client", "autoaim"), false);
+                fpsDisplay = parseIniBool(wini.get("gui", "fps"), false);
+                fps = parseIniInt(wini.get("gui", "FPSLimit"), 60);
+                msgCount = parseIniInt(wini.get("gui", "ChatMaxMessages"), 9);
+                mGfxPreset = parseIniInt(wini.get("graphics", "preset"), 2);
+                mAtmo = parseIniInt(wini.get("graphics", "atmosphere"), 2);
+            }
+        } catch (Exception ignored) {}
 
-        int fps = sp.getInt(requireContext(), "FPS_LIMIT", 60);
+        mKeyboardSwitch.setChecked(androidKb);
+        mAimSwitch.setChecked(autoAim);
+        mFPSSwitch.setChecked(fpsDisplay);
+
         mFPSSeekBar.setProgress(fps == 30 ? 0 : fps == 90 ? 2 : fps == 120 ? 3 : 1);
         mFPSText.setText(String.valueOf(fps));
 
-        int msgCount = sp.getInt(requireContext(), "MESSAGE_COUNT", 9);
         mMessagesSeekBar.setProgress(msgCount == 6 ? 0 : msgCount == 12 ? 2 : msgCount == 15 ? 3 : 1);
         mMessagesText.setText(String.valueOf(msgCount));
 
@@ -240,16 +264,20 @@ public class SettingsFragment extends Fragment {
         mCacheStatusText.setText(hasCache ? "Установлен" : "Не найден");
         mCacheStatusText.setTextColor(Color.parseColor(hasCache ? "#10B981" : "#F59E0B"));
 
-        try {
-            File file = new File(requireContext().getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                String pv = wini.get("graphics", "preset");
-                String av = wini.get("graphics", "atmosphere");
-                if (pv != null) mGfxPreset = Integer.parseInt(pv.trim());
-                if (av != null) mAtmo = Integer.parseInt(av.trim());
-            }
-        } catch (Exception ignored) {}
         syncGfxChips();
+        mSuppressUi = false;
+    }
+
+    private static boolean parseIniBool(String v, boolean def) {
+        if (v == null || v.trim().isEmpty()) return def;
+        v = v.trim();
+        if ("1".equals(v) || "true".equalsIgnoreCase(v)) return true;
+        if ("0".equals(v) || "false".equalsIgnoreCase(v)) return false;
+        return def;
+    }
+
+    private static int parseIniInt(String v, int def) {
+        if (v == null || v.trim().isEmpty()) return def;
+        try { return Integer.parseInt(v.trim()); } catch (Exception e) { return def; }
     }
 }

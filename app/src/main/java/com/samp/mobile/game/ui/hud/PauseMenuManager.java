@@ -11,6 +11,7 @@ import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -46,13 +47,18 @@ public class PauseMenuManager {
     private final View mMainPanel;
     private final View mSettingsPanel;
     private final View mMapPanel;
+    private final View mBackdrop;
 
     private final TextView mPlayerInfo;
     private final TextView mAfkTimer;
     private final View mAfkDot;
+    private final View mExitBtn;
     private final TextView mExitText;
 
-    private final TextView[] mTabs = new TextView[3];
+    private final View[] mTabRoots = new View[3];
+    private final TextView[] mTabLabels = new TextView[3];
+    private final ImageView[] mTabIcons = new ImageView[3];
+    private final View[] mTabBars = new View[3];
     private final View[] mPages = new View[3];
 
     private final TextView[] mPresetBtns = new TextView[4];
@@ -114,10 +120,12 @@ public class PauseMenuManager {
     };
 
     private final Runnable mResetExitTask = () -> resetExitButton();
+    private final Runnable mDeferredApplyTask = () -> applyNativeOnly();
 
     private void resetExitButton() {
         mExitArmed = false;
         if (mExitText != null) mExitText.setText("ВЫЙТИ");
+        if (mExitBtn != null) mExitBtn.setBackgroundResource(R.drawable.gc_btn_danger);
     }
 
     public PauseMenuManager(Activity activity, Callbacks callbacks) {
@@ -130,15 +138,26 @@ public class PauseMenuManager {
         mMainPanel = mRoot.findViewById(R.id.pause_main_panel);
         mSettingsPanel = mRoot.findViewById(R.id.pause_settings_panel);
         mMapPanel = mRoot.findViewById(R.id.pause_map_panel);
+        mBackdrop = mRoot.findViewById(R.id.pause_backdrop);
 
         mPlayerInfo = mRoot.findViewById(R.id.pause_player_info);
         mAfkTimer = mRoot.findViewById(R.id.pause_afk_timer);
         mAfkDot = mRoot.findViewById(R.id.pause_afk_dot);
+        mExitBtn = mRoot.findViewById(R.id.pause_btn_exit);
         mExitText = mRoot.findViewById(R.id.pause_btn_exit_text);
 
-        mTabs[0] = mRoot.findViewById(R.id.tab_gfx);
-        mTabs[1] = mRoot.findViewById(R.id.tab_controls);
-        mTabs[2] = mRoot.findViewById(R.id.tab_audio);
+        mTabRoots[0] = mRoot.findViewById(R.id.tab_gfx);
+        mTabRoots[1] = mRoot.findViewById(R.id.tab_controls);
+        mTabRoots[2] = mRoot.findViewById(R.id.tab_audio);
+        mTabLabels[0] = mRoot.findViewById(R.id.tab_gfx_label);
+        mTabLabels[1] = mRoot.findViewById(R.id.tab_controls_label);
+        mTabLabels[2] = mRoot.findViewById(R.id.tab_audio_label);
+        mTabIcons[0] = mRoot.findViewById(R.id.tab_gfx_icon);
+        mTabIcons[1] = mRoot.findViewById(R.id.tab_controls_icon);
+        mTabIcons[2] = mRoot.findViewById(R.id.tab_audio_icon);
+        mTabBars[0] = mRoot.findViewById(R.id.tab_gfx_bar);
+        mTabBars[1] = mRoot.findViewById(R.id.tab_controls_bar);
+        mTabBars[2] = mRoot.findViewById(R.id.tab_audio_bar);
         mPages[0] = mRoot.findViewById(R.id.page_gfx);
         mPages[1] = mRoot.findViewById(R.id.page_controls);
         mPages[2] = mRoot.findViewById(R.id.page_audio);
@@ -189,7 +208,7 @@ public class PauseMenuManager {
     }
 
     private void bindActions() {
-        Button resumeBtn = mRoot.findViewById(R.id.pause_btn_resume);
+        View resumeBtn = mRoot.findViewById(R.id.pause_btn_resume);
         resumeBtn.setOnClickListener(v -> {
             if (mCallbacks != null) mCallbacks.onResumeGame();
         });
@@ -200,10 +219,11 @@ public class PauseMenuManager {
         mRoot.findViewById(R.id.pause_btn_settings).setOnClickListener(v -> openSettings());
         mRoot.findViewById(R.id.settings_btn_done).setOnClickListener(v -> closeSettings());
 
-        mRoot.findViewById(R.id.pause_btn_exit).setOnClickListener(v -> {
+        mExitBtn.setOnClickListener(v -> {
             if (!mExitArmed) {
                 mExitArmed = true;
                 mExitText.setText("ТОЧНО ВЫЙТИ?");
+                mExitBtn.setBackgroundResource(R.drawable.gc_btn_danger_armed);
                 mHandler.removeCallbacks(mResetExitTask);
                 mHandler.postDelayed(mResetExitTask, 3000L);
             } else {
@@ -214,7 +234,7 @@ public class PauseMenuManager {
 
         for (int i = 0; i < 3; i++) {
             final int tabIdx = i;
-            mTabs[i].setOnClickListener(v -> selectTab(tabIdx));
+            mTabRoots[i].setOnClickListener(v -> selectTab(tabIdx));
         }
 
         for (int i = 0; i < 4; i++) {
@@ -296,11 +316,16 @@ public class PauseMenuManager {
                 onChange.accept(progress);
                 if (fromUser) {
                     syncChips();
-                    applyAndSave();
+                    mHandler.removeCallbacks(mDeferredApplyTask);
+                    mHandler.postDelayed(mDeferredApplyTask, 65L);
                 }
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                if (mSuppressUi) return;
+                mHandler.removeCallbacks(mDeferredApplyTask);
+                applyAndSave();
+            }
         });
     }
 
@@ -325,11 +350,15 @@ public class PauseMenuManager {
     }
 
     private void selectTab(int idx) {
+        int activeColor = Color.parseColor("#34D399");
+        int idleColor = Color.parseColor("#8D99AE");
         for (int i = 0; i < 3; i++) {
             boolean active = (i == idx);
             mPages[i].setVisibility(active ? View.VISIBLE : View.GONE);
-            mTabs[i].setBackgroundResource(active ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
-            mTabs[i].setTextColor(Color.parseColor(active ? "#34D399" : "#9AA5B4"));
+            mTabRoots[i].setBackgroundResource(active ? R.drawable.gc_nav_item_active : R.drawable.gc_nav_item_idle);
+            mTabLabels[i].setTextColor(active ? Color.parseColor("#F3F6FA") : idleColor);
+            mTabIcons[i].setColorFilter(active ? activeColor : idleColor);
+            mTabBars[i].setVisibility(active ? View.VISIBLE : View.INVISIBLE);
         }
     }
 
@@ -363,17 +392,17 @@ public class PauseMenuManager {
     private void syncChips() {
         for (int i = 0; i < 4; i++) {
             boolean active = (mPreset == i);
-            mPresetBtns[i].setBackgroundResource(active ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
+            mPresetBtns[i].setBackgroundResource(active ? R.drawable.gc_chip_active : R.drawable.gc_chip_idle);
             mPresetBtns[i].setTextColor(Color.parseColor(active ? "#34D399" : "#9AA5B4"));
         }
         for (int i = 0; i < 4; i++) {
             boolean active = (mAtmo == i);
-            mAtmoBtns[i].setBackgroundResource(active ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
+            mAtmoBtns[i].setBackgroundResource(active ? R.drawable.gc_chip_active : R.drawable.gc_chip_idle);
             mAtmoBtns[i].setTextColor(Color.parseColor(active ? "#34D399" : "#9AA5B4"));
         }
         for (int i = 0; i < 3; i++) {
             boolean active = (mSteer == i);
-            mSteerBtns[i].setBackgroundResource(active ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
+            mSteerBtns[i].setBackgroundResource(active ? R.drawable.gc_chip_active : R.drawable.gc_chip_idle);
             mSteerBtns[i].setTextColor(Color.parseColor(active ? "#34D399" : "#9AA5B4"));
         }
         mBtnShadows.setText(mShadowLabels[Math.max(0, Math.min(2, mShadows))]);
@@ -425,7 +454,7 @@ public class PauseMenuManager {
         }
     }
 
-    private void applyAndSave() {
+    private void applyNativeOnly() {
         if (mCallbacks != null) {
             mCallbacks.onApplySettings(
                     mPreset, mRes, mDd, mShadows, mCarRef, mFx, mBri, mAtmo, mBoost,
@@ -434,6 +463,10 @@ public class PauseMenuManager {
                     mFps, mAutoAim
             );
         }
+    }
+
+    private void applyAndSave() {
+        applyNativeOnly();
         try {
             ConfigValidator.validateConfigFiles(mActivity);
             File file = new File(mActivity.getExternalFilesDir(null), "SAMP/settings.ini");
@@ -473,16 +506,17 @@ public class PauseMenuManager {
         mVisible = true;
         mSettingsOpen = false;
         mMapOpen = false;
-        mExitArmed = false;
-        mExitText.setText("ВЫЙТИ");
+        resetExitButton();
 
         String safeNick = TextUtils.isEmpty(nick) ? "Игрок" : nick;
         mPlayerInfo.setText(safeNick + " [" + playerId + "]");
 
         loadFromIni();
         syncUiFromState();
+        selectTab(0);
 
         mRoot.setVisibility(View.VISIBLE);
+        mBackdrop.setVisibility(View.VISIBLE);
         mMainPanel.setVisibility(View.VISIBLE);
         mSettingsPanel.setVisibility(View.GONE);
         mMapPanel.setVisibility(View.GONE);
@@ -496,15 +530,17 @@ public class PauseMenuManager {
         mVisible = false;
         mSettingsOpen = false;
         mMapOpen = false;
-        mExitArmed = false;
+        resetExitButton();
         mHandler.removeCallbacks(mTimerTick);
         mHandler.removeCallbacks(mResetExitTask);
+        mHandler.removeCallbacks(mDeferredApplyTask);
         stopPulse();
         mRoot.setVisibility(View.GONE);
     }
 
     private void openSettings() {
         mSettingsOpen = true;
+        mBackdrop.setVisibility(View.VISIBLE);
         mMainPanel.setVisibility(View.GONE);
         mMapPanel.setVisibility(View.GONE);
         mSettingsPanel.setVisibility(View.VISIBLE);
@@ -513,11 +549,13 @@ public class PauseMenuManager {
     private void closeSettings() {
         mSettingsOpen = false;
         mSettingsPanel.setVisibility(View.GONE);
+        mBackdrop.setVisibility(View.VISIBLE);
         mMainPanel.setVisibility(View.VISIBLE);
     }
 
     private void openMap() {
         mMapOpen = true;
+        mBackdrop.setVisibility(View.GONE);
         mMainPanel.setVisibility(View.GONE);
         mSettingsPanel.setVisibility(View.GONE);
         mMapPanel.setVisibility(View.VISIBLE);
@@ -527,6 +565,7 @@ public class PauseMenuManager {
     private void closeMap() {
         mMapOpen = false;
         mMapPanel.setVisibility(View.GONE);
+        mBackdrop.setVisibility(View.VISIBLE);
         mMainPanel.setVisibility(View.VISIBLE);
         if (mCallbacks != null) mCallbacks.onSetMapOpen(false);
     }

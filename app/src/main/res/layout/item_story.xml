@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/story_root"
-    android:layout_width="148dp"
-    android:layout_height="170dp"
-    android:layout_marginEnd="10dp"
-    android:background="@drawable/launcher_story_bg"
+    android:layout_width="162dp"
+    android:layout_height="182dp"
+    android:layout_marginEnd="12dp"
+    android:background="@drawable/gc_story_card"
     android:clipChildren="true"
     android:clipToOutline="true"
     android:foreground="?attr/selectableItemBackground">
@@ -20,26 +20,26 @@
         android:id="@+id/story_scrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#88090C10"
+        android:background="@drawable/gc_scrim_story"
         android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="13dp">
 
         <TextView
             android:id="@+id/story_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/launcher_badge"
+            android:background="@drawable/gc_chip_active"
             android:fontFamily="@font/montserrat_bold"
-            android:letterSpacing="0.06"
-            android:paddingStart="6dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="2dp"
+            android:letterSpacing="0.08"
+            android:paddingStart="7dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="3dp"
             android:text="НОВОСТЬ"
             android:textColor="#34D399"
             android:textSize="9sp" />
@@ -57,7 +57,7 @@
             android:fontFamily="@font/montserrat_bold"
             android:maxLines="2"
             android:text="Заголовок новости"
-            android:textColor="#F3F6FA"
+            android:textColor="#FFFFFF"
             android:textSize="13sp" />
 
         <TextView
@@ -69,7 +69,7 @@
             android:fontFamily="@font/montserrat_regular"
             android:maxLines="2"
             android:text="Описание"
-            android:textColor="#9AA5B4"
+            android:textColor="#AAB6C6"
             android:textSize="10sp" />
     </LinearLayout>
 

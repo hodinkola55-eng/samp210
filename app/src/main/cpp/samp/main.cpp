@@ -1,6 +1,8 @@
 ﻿#include <jni.h>
 #include <atomic>
 #include <cmath>
+#include <cstring>
+#include <ctime>
 #include <pthread.h>
 #include <syscall.h>
 
@@ -374,11 +376,367 @@ void ApplyVisualEnhancer() {
 	}
 }
 
+static bool g_bHasSavedPadControls = false;
+static uint16_t g_savedDisablePlayerControls = 0;
+static bool g_bHasSavedMapRect = false;
+static float g_savedMapRect[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
+static bool g_bMapWaypointActive = false;
+static float g_fMapWaypointX = 0.0f;
+static float g_fMapWaypointY = 0.0f;
+static int32_t g_iMapWaypointBlip = 0;
+
+static std::atomic<bool> g_pendingMapTap{false};
+static std::atomic<float> g_pendingMapTapX{0.0f};
+static std::atomic<float> g_pendingMapTapY{0.0f};
+
+static bool g_bMapTouchActive = false;
+static bool g_bMapTouchMulti = false;
+static bool g_bMapTouchMoved = false;
+static float g_fMapTouchDownX = 0.0f;
+static float g_fMapTouchDownY = 0.0f;
+static int64_t g_iMapTouchDownMs = 0;
+
+static int64_t NowMonotonicMs() {
+	struct timespec ts{};
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return static_cast<int64_t>(ts.tv_sec) * 1000LL + static_cast<int64_t>(ts.tv_nsec / 1000000LL);
+}
+
+static void ResetMobileMenuMapFlags() {
+#if !VER_x32
+	if (!g_libGTASA) return;
+	uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+	*reinterpret_cast<uint8_t*>(gMobileMenu + 0x8C) = 0; // m_bDrawMenuMap
+	*reinterpret_cast<uint8_t*>(gMobileMenu + 0x8D) = 0; // m_bDrawingMap
+#endif
+}
+
+static void UnloadMapAssetsOnly() {
+#if !VER_x32
+	if (!g_libGTASA || !g_bMapAssetsLoaded) return;
+	uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+	void* menuDb = CHook::CallFunction<void*>("_ZN22TextureDatabaseRuntime11GetDatabaseEPKc", "menu");
+	if (menuDb) {
+		CHook::CallFunction<void>("_ZN22TextureDatabaseRuntime10UnregisterEPS_", menuDb);
+	}
+	for (int off = 0x38; off <= 0x60; off += 8) {
+		uintptr_t tex = *reinterpret_cast<uintptr_t*>(gMobileMenu + off);
+		if (tex) {
+			CHook::CallFunction<void>("_Z16RwTextureDestroyP9RwTexture", tex);
+			*reinterpret_cast<uintptr_t*>(gMobileMenu + off) = 0;
+		}
+	}
+	CHook::CallFunction<void>("_ZN22TextureDatabaseRuntime15UpdateStreamingEfb", 1.0f, true);
+	g_bMapAssetsLoaded = false;
+#endif
+}
+
+static void SaveAndLockPadControls() {
+#if !VER_x32
+	if (!g_libGTASA) return;
+	uintptr_t pad0 = CHook::CallFunction<uintptr_t>("_ZN4CPad6GetPadEi", 0);
+	if (!pad0) return;
+	if (!g_bHasSavedPadControls) {
+		g_savedDisablePlayerControls = *reinterpret_cast<uint16_t*>(pad0 + 0x110);
+		g_bHasSavedPadControls = true;
+	}
+	*reinterpret_cast<uint16_t*>(pad0 + 0x110) = 1;
+	CHook::CallFunction<void>("_ZN4CPad5ClearEbb", pad0, false, true);
+	CHook::CallFunction<void>("_ZN4CPad20ClearKeyBoardHistoryEv", pad0);
+	CHook::CallFunction<void>("_ZN4CPad17ClearMouseHistoryEv", pad0);
+#endif
+}
+
+static void RestorePadControls() {
+#if !VER_x32
+	if (!g_libGTASA) return;
+	uintptr_t pad0 = CHook::CallFunction<uintptr_t>("_ZN4CPad6GetPadEi", 0);
+	uintptr_t pad1 = CHook::CallFunction<uintptr_t>("_ZN4CPad6GetPadEi", 1);
+	if (pad0) {
+		CHook::CallFunction<void>("_ZN4CPad5ClearEbb", pad0, false, true);
+		CHook::CallFunction<void>("_ZN4CPad20ClearKeyBoardHistoryEv", pad0);
+		CHook::CallFunction<void>("_ZN4CPad17ClearMouseHistoryEv", pad0);
+		*reinterpret_cast<uint8_t*>(pad0 + 0x113) = 1;
+		*reinterpret_cast<uint32_t*>(pad0 + 0x134) = 0;
+		if (g_bHasSavedPadControls) {
+			*reinterpret_cast<uint16_t*>(pad0 + 0x110) = g_savedDisablePlayerControls;
+			g_bHasSavedPadControls = false;
+		}
+	}
+	if (pad1) {
+		*reinterpret_cast<uint32_t*>(pad1 + 0x134) = 0;
+	}
+	*reinterpret_cast<int32_t*>(g_libGTASA + 0x8BE710) = 1; // CHID::m_nDeadFrames
+#endif
+}
+
+static bool GetMapScreenTransform(float& outScreenW, float& outScreenH, float& outMapLeft, float& outMapTop, float& outMapSize) {
+#if !VER_x32
+	if (!g_libGTASA || !RsGlobal || RsGlobal->maximumWidth <= 0 || RsGlobal->maximumHeight <= 0) return false;
+	uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+	float zoom = *reinterpret_cast<float*>(gMobileMenu + 0x78);
+	float centerX = *reinterpret_cast<float*>(gMobileMenu + 0x7C);
+	float centerY = *reinterpret_cast<float*>(gMobileMenu + 0x80);
+	if (zoom < 1.0f || zoom > 5000.0f) return false;
+
+	outScreenW = static_cast<float>(RsGlobal->maximumWidth);
+	outScreenH = static_cast<float>(RsGlobal->maximumHeight);
+	float scale = outScreenH / 448.0f;
+	outMapLeft = (centerX - zoom) * scale;
+	outMapTop = (centerY - zoom) * scale;
+	outMapSize = (2.0f * zoom) * scale;
+	return outMapSize > 1.0f;
+#else
+	(void)outScreenW; (void)outScreenH; (void)outMapLeft; (void)outMapTop; (void)outMapSize;
+	return false;
+#endif
+}
+
+static void SetIm2DVert(RwIm2DVertex& v, float x, float y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+	RwIm2DVertexSetScreenX(&v, x);
+	RwIm2DVertexSetScreenY(&v, y);
+	RwIm2DVertexSetScreenZ(&v, 0.0f);
+	RwIm2DVertexSetRecipCameraZ(&v, 1.0f);
+	RwIm2DVertexSetIntRGBA(&v, r, g, b, a);
+	RwIm2DVertexSetU(&v, 0.0f, 1.0f);
+	RwIm2DVertexSetV(&v, 0.0f, 1.0f);
+}
+
+static void DrawSolidDisc2D(float cx, float cy, float radius, uint8_t r, uint8_t g, uint8_t b, uint8_t a, int segs = 16) {
+	RwIm2DVertex verts[64];
+	if (segs > 16) segs = 16;
+	int idx = 0;
+	const float twoPi = 6.2831853f;
+	for (int i = 0; i < segs; i++) {
+		float a0 = (twoPi * i) / segs;
+		float a1 = (twoPi * (i + 1)) / segs;
+		SetIm2DVert(verts[idx++], cx, cy, r, g, b, a);
+		SetIm2DVert(verts[idx++], cx + cosf(a0) * radius, cy + sinf(a0) * radius, r, g, b, a);
+		SetIm2DVert(verts[idx++], cx + cosf(a1) * radius, cy + sinf(a1) * radius, r, g, b, a);
+	}
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, verts, idx);
+}
+
+static void DrawCustomMapWaypointPin(float sx, float sy, float sz) {
+	// Outer soft pulse ring
+	float pulse = 0.5f + 0.5f * sinf(static_cast<float>(NowMonotonicMs()) * 0.0055f);
+	DrawSolidDisc2D(sx, sy, sz * (0.45f + 0.42f * pulse), 255, 77, 94, static_cast<uint8_t>(95.0f * (1.0f - pulse * 0.55f)), 16);
+
+	// Exact ground contact dot
+	DrawSolidDisc2D(sx, sy, sz * 0.24f, 10, 14, 20, 210, 12);
+	DrawSolidDisc2D(sx, sy, sz * 0.14f, 255, 77, 94, 255, 12);
+
+	// Pin body (diamond-teardrop anchored at exact tip (sx, sy))
+	float headY = sy - sz * 1.15f;
+	float headR = sz * 0.58f;
+	// Dark outline stem triangle
+	RwIm2DVertex stemOut[3];
+	SetIm2DVert(stemOut[0], sx, sy + sz * 0.08f, 10, 14, 20, 235);
+	SetIm2DVert(stemOut[1], sx - headR * 0.85f, headY + headR * 0.15f, 10, 14, 20, 235);
+	SetIm2DVert(stemOut[2], sx + headR * 0.85f, headY + headR * 0.15f, 10, 14, 20, 235);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, stemOut, 3);
+	DrawSolidDisc2D(sx, headY, headR * 1.18f, 10, 14, 20, 235, 16);
+
+	// Vibrant coral-red pin fill
+	RwIm2DVertex stemIn[3];
+	SetIm2DVert(stemIn[0], sx, sy - sz * 0.08f, 255, 77, 94, 255);
+	SetIm2DVert(stemIn[1], sx - headR * 0.68f, headY + headR * 0.10f, 255, 77, 94, 255);
+	SetIm2DVert(stemIn[2], sx + headR * 0.68f, headY + headR * 0.10f, 255, 77, 94, 255);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, stemIn, 3);
+	DrawSolidDisc2D(sx, headY, headR, 255, 77, 94, 255, 16);
+
+	// Crisp white center hole
+	DrawSolidDisc2D(sx, headY, headR * 0.42f, 255, 255, 255, 255, 12);
+}
+
+static void DrawCustomMapPlayerChevron(float sx, float sy, float headingRad, float sz) {
+	// GTA heading: 0 = North (+Y -> -screenY), +pi/2 = West (-X -> -screenX)
+	float dirX = -sinf(headingRad);
+	float dirY = -cosf(headingRad);
+	float perpX = cosf(headingRad);
+	float perpY = -sinf(headingRad);
+
+	auto makeTriPair = [&](float scaleMul, float offY, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+		float s = sz * scaleMul;
+		float cx = sx, cy = sy + offY;
+		float tipX = cx + dirX * s * 1.18f, tipY = cy + dirY * s * 1.18f;
+		float lftX = cx - dirX * s * 0.72f - perpX * s * 0.78f, lftY = cy - dirY * s * 0.72f - perpY * s * 0.78f;
+		float rgtX = cx - dirX * s * 0.72f + perpX * s * 0.78f, rgtY = cy - dirY * s * 0.72f + perpY * s * 0.78f;
+		float nchX = cx - dirX * s * 0.30f, nchY = cy - dirY * s * 0.30f;
+
+		RwIm2DVertex v[6];
+		SetIm2DVert(v[0], tipX, tipY, r, g, b, a);
+		SetIm2DVert(v[1], lftX, lftY, r, g, b, a);
+		SetIm2DVert(v[2], nchX, nchY, r, g, b, a);
+		SetIm2DVert(v[3], tipX, tipY, r, g, b, a);
+		SetIm2DVert(v[4], nchX, nchY, r, g, b, a);
+		SetIm2DVert(v[5], rgtX, rgtY, r, g, b, a);
+		RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, v, 6);
+	};
+
+	// Subtle halo for visibility over dark roads and water
+	DrawSolidDisc2D(sx, sy, sz * 1.05f, 16, 185, 129, 48, 16);
+	// Soft drop shadow + dark crisp border
+	makeTriPair(1.26f, sz * 0.09f, 6, 10, 16, 185);
+	makeTriPair(1.20f, 0.0f, 10, 14, 20, 245);
+	// Bright emerald directional arrow with crisp white inner highlight
+	makeTriPair(0.95f, 0.0f, 16, 185, 129, 255);
+	makeTriPair(0.54f, 0.0f, 243, 246, 250, 255);
+}
+
+void TrackCustomMapTouch(int type, int num, int posX, int posY) {
+	if (!g_bCustomMapOpen.load()) {
+		g_bMapTouchActive = false;
+		g_bMapTouchMulti = false;
+		g_bMapTouchMoved = false;
+		return;
+	}
+	float fx = static_cast<float>(posX);
+	float fy = static_cast<float>(posY);
+	if (num != 0) {
+		if (type == 2) g_bMapTouchMulti = true;
+		return;
+	}
+	if (type == 2) { // push
+		g_bMapTouchActive = true;
+		g_bMapTouchMulti = false;
+		g_bMapTouchMoved = false;
+		g_fMapTouchDownX = fx;
+		g_fMapTouchDownY = fy;
+		g_iMapTouchDownMs = NowMonotonicMs();
+	} else if (type == 3 && g_bMapTouchActive) { // move
+		float h = (RsGlobal && RsGlobal->maximumHeight > 0) ? static_cast<float>(RsGlobal->maximumHeight) : 720.0f;
+		float slop = ClampFloat(h * 0.036f, 22.0f, 44.0f);
+		float dx = fx - g_fMapTouchDownX;
+		float dy = fy - g_fMapTouchDownY;
+		if ((dx * dx + dy * dy) > (slop * slop)) {
+			g_bMapTouchMoved = true;
+		}
+	} else if (type == 1 && g_bMapTouchActive) { // pop
+		int64_t elapsed = NowMonotonicMs() - g_iMapTouchDownMs;
+		if (!g_bMapTouchMulti && !g_bMapTouchMoved && elapsed >= 0 && elapsed <= 450) {
+			g_pendingMapTapX.store(fx);
+			g_pendingMapTapY.store(fy);
+			g_pendingMapTap.store(true);
+		}
+		g_bMapTouchActive = false;
+		g_bMapTouchMulti = false;
+		g_bMapTouchMoved = false;
+	}
+}
+
+static void ClearCustomMapWaypoint() {
+#if !VER_x32
+	if (g_iMapWaypointBlip > 0) {
+		CHook::CallFunction<void>("_ZN6CRadar9ClearBlipEi", g_iMapWaypointBlip);
+		if (g_libGTASA) {
+			*reinterpret_cast<int32_t*>(g_libGTASA + 0x8BE780 + 0x68) = 0;
+		}
+		g_iMapWaypointBlip = 0;
+	}
+#endif
+	g_bMapWaypointActive = false;
+}
+
+static void ProcessPendingMapTap() {
+	if (!g_pendingMapTap.exchange(false)) return;
+	if (!g_bCustomMapOpen.load()) return;
+
+	float sw = 0, sh = 0, mapL = 0, mapT = 0, mapSz = 0;
+	if (!GetMapScreenTransform(sw, sh, mapL, mapT, mapSz)) return;
+
+	float px = g_pendingMapTapX.load();
+	float py = g_pendingMapTapY.load();
+
+	// Toggle off if tapped close to current waypoint
+	if (g_bMapWaypointActive) {
+		float wpx = mapL + ((g_fMapWaypointX + 3000.0f) / 6000.0f) * mapSz;
+		float wpy = mapT + ((3000.0f - g_fMapWaypointY) / 6000.0f) * mapSz;
+		float hitR = ClampFloat(sh * 0.048f, 30.0f, 56.0f);
+		float dx = px - wpx, dy = py - wpy;
+		if ((dx * dx + dy * dy) <= (hitR * hitR)) {
+			ClearCustomMapWaypoint();
+			return;
+		}
+	}
+
+	float wx = ClampFloat(((px - mapL) / mapSz) * 6000.0f - 3000.0f, -2999.0f, 2999.0f);
+	float wy = ClampFloat(3000.0f - ((py - mapT) / mapSz) * 6000.0f, -2999.0f, 2999.0f);
+
+	ClearCustomMapWaypoint();
+	g_fMapWaypointX = wx;
+	g_fMapWaypointY = wy;
+	g_bMapWaypointActive = true;
+
+#if !VER_x32
+	if (g_libGTASA) {
+		typedef int (*SetCoordBlipFn)(int, float, float, float, int, int, char*);
+		auto fn = reinterpret_cast<SetCoordBlipFn>(g_libGTASA + 0x527A04);
+		// Trigger hooked version via symbol so RPC_MapMarker fires when connected
+		int blip = CHook::CallFunction<int>("_ZN6CRadar12SetCoordBlipE9eBlipType7CVectorj12eBlipDisplayPc",
+			4, wx, wy, 0.0f, 0, 2, const_cast<char*>("CODEWAY"));
+		(void)fn;
+		if (blip > 0) {
+			g_iMapWaypointBlip = blip;
+			*reinterpret_cast<int32_t*>(g_libGTASA + 0x8BE780 + 0x68) = blip;
+			CHook::CallFunction<void>("_ZN6CRadar13SetBlipSpriteEii", blip, 41);
+		}
+	}
+#endif
+}
+
+void DrawCustomMapOverlay() {
+	ProcessPendingMapTap();
+	if (!g_bCustomMapOpen.load()) return;
+
+	float sw = 0, sh = 0, mapL = 0, mapT = 0, mapSz = 0;
+	if (!GetMapScreenTransform(sw, sh, mapL, mapT, mapSz)) return;
+
+	float markerSz = ClampFloat(sh * 0.022f, 14.0f, 32.0f);
+
+	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
+	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(TRUE));
+	RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(rwBLENDSRCALPHA));
+	RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(rwBLENDINVSRCALPHA));
+	RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
+	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(NULL));
+
+	// Draw waypoint pin first (constant screen size, exact tapped coordinates)
+	if (g_bMapWaypointActive) {
+		float wpx = mapL + ((g_fMapWaypointX + 3000.0f) / 6000.0f) * mapSz;
+		float wpy = mapT + ((3000.0f - g_fMapWaypointY) / 6000.0f) * mapSz;
+		if (wpx >= -markerSz * 2 && wpx <= sw + markerSz * 2 && wpy >= -markerSz * 2 && wpy <= sh + markerSz * 2) {
+			DrawCustomMapWaypointPin(wpx, wpy, markerSz);
+		}
+	}
+
+	// Draw local player arrow (constant screen size regardless of zoom)
+	if (pGame) {
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		if (pPed && pPed->m_pPed) {
+			CVector pos = pPed->m_pPed->GetPosition();
+			float sx = mapL + ((pos.x + 3000.0f) / 6000.0f) * mapSz;
+			float sy = mapT + ((3000.0f - pos.y) / 6000.0f) * mapSz;
+			float heading = 0.0f;
+#if !VER_x32
+			heading = CHook::CallFunction<float>("_Z17FindPlayerHeadingi", 0);
+#endif
+			sx = ClampFloat(sx, markerSz, sw - markerSz);
+			sy = ClampFloat(sy, markerSz, sh - markerSz);
+			DrawCustomMapPlayerChevron(sx, sy, heading, markerSz);
+		}
+	}
+}
+
 void OpenCustomPauseMenu() {
 	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
 	if (g_bCustomPauseOpen.load()) return;
 	g_bCustomPauseOpen.store(true);
 	g_bCustomMapOpen.store(false);
+	ResetMobileMenuMapFlags();
+	SaveAndLockPadControls();
 	CTimer::StartUserPause();
 
 	int playerId = 0;
@@ -391,54 +749,69 @@ void OpenCustomPauseMenu() {
 	}
 }
 
-void ResumeFromCustomPause() {
-	if (g_bCustomMapOpen.load()) {
-#if !VER_x32
-		uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
-		if (g_bMapAssetsLoaded) {
-			CHook::CallFunction<void>(g_libGTASA + 0x3574EC, gMobileMenu); // MobileMenu::Unload
-			g_bMapAssetsLoaded = false;
-		}
-		CHook::CallFunction<void>(g_libGTASA + 0x3682F0); // Menu_SwitchOffToGame
-#endif
-		g_bCustomMapOpen.store(false);
-	}
-	if (g_bCustomPauseOpen.load()) {
-		g_bCustomPauseOpen.store(false);
-		CTimer::EndUserPause();
-	}
-	if (pJavaWrapper) {
-		pJavaWrapper->ShowPauseMenu(false, "", 0);
-	}
-}
-
 void SetCustomMapOpen(bool open) {
 	if (!bGameInited || !pGame) return;
 #if !VER_x32
 	uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+	uintptr_t widgetsPtr = *reinterpret_cast<uintptr_t*>(g_libGTASA + 0x850910);
+	uintptr_t widgetMap = widgetsPtr ? *reinterpret_cast<uintptr_t*>(widgetsPtr + 0x4B0) : 0;
+
 	if (open && !g_bCustomMapOpen.load()) {
 		if (!g_bCustomPauseOpen.load()) {
 			g_bCustomPauseOpen.store(true);
+			SaveAndLockPadControls();
 			CTimer::StartUserPause();
 		}
-		CHook::CallFunction<void>(g_libGTASA + 0x367F3C); // Menu_SwitchOnFromGame
+		if (widgetMap && !g_bHasSavedMapRect) {
+			memcpy(g_savedMapRect, reinterpret_cast<const void*>(widgetMap + 0x2C), sizeof(g_savedMapRect));
+			g_bHasSavedMapRect = true;
+		}
+		// Keep default zoom sane before centering
+		float curZoom = *reinterpret_cast<float*>(gMobileMenu + 0x78);
+		if (curZoom < 120.0f || curZoom > 1400.0f) {
+			*reinterpret_cast<float*>(gMobileMenu + 0x78) = 280.0f;
+		}
 		CHook::CallFunction<void>(g_libGTASA + 0x368994); // Menu_MapInitPause
 		if (!g_bMapAssetsLoaded) {
 			CHook::CallFunction<void>(g_libGTASA + 0x35729C, gMobileMenu); // MobileMenu::Load
 			g_bMapAssetsLoaded = true;
 		}
+		g_bMapTouchActive = false;
+		g_bMapTouchMulti = false;
+		g_bMapTouchMoved = false;
+		g_pendingMapTap.store(false);
 		g_bCustomMapOpen.store(true);
 	} else if (!open && g_bCustomMapOpen.load()) {
 		g_bCustomMapOpen.store(false);
-		if (g_bMapAssetsLoaded) {
-			CHook::CallFunction<void>(g_libGTASA + 0x3574EC, gMobileMenu); // MobileMenu::Unload
-			g_bMapAssetsLoaded = false;
+		g_pendingMapTap.store(false);
+		g_bMapTouchActive = false;
+		// CRITICAL: NEVER call MobileMenu::Unload or Menu_SwitchOffToGame here —
+		// both invoke CTimer::EndUserPause(), hiding PauseMenu while leaving g_bCustomPauseOpen=true!
+		UnloadMapAssetsOnly();
+		ResetMobileMenuMapFlags();
+		if (widgetMap && g_bHasSavedMapRect) {
+			memcpy(reinterpret_cast<void*>(widgetMap + 0x2C), g_savedMapRect, sizeof(g_savedMapRect));
+			g_bHasSavedMapRect = false;
 		}
-		CHook::CallFunction<void>(g_libGTASA + 0x3682F0); // Menu_SwitchOffToGame
 	}
 #else
 	g_bCustomMapOpen.store(open);
 #endif
+}
+
+void ResumeFromCustomPause() {
+	if (g_bCustomMapOpen.load()) {
+		SetCustomMapOpen(false);
+	}
+	ResetMobileMenuMapFlags();
+	if (g_bCustomPauseOpen.load()) {
+		g_bCustomPauseOpen.store(false);
+		RestorePadControls();
+		CTimer::EndUserPause();
+	}
+	if (pJavaWrapper) {
+		pJavaWrapper->ShowPauseMenu(false, "", 0);
+	}
 }
 
 extern int g_iLocalWantedLevel;

@@ -148,6 +148,22 @@ void Render2dStuff_hook()
 extern std::atomic<bool> g_bCustomPauseOpen;
 extern std::atomic<bool> g_bCustomMapOpen;
 void OpenCustomPauseMenu();
+void TrackCustomMapTouch(int type, int num, int posX, int posY);
+void DrawCustomMapOverlay();
+
+void (*PlaceRedMarker_orig)(bool bForce);
+void PlaceRedMarker_hook(bool bForce)
+{
+    if (g_bCustomMapOpen.load()) return;
+    PlaceRedMarker_orig(bForce);
+}
+
+void (*CRadar__DrawYouAreHereSprite_orig)(float x, float y);
+void CRadar__DrawYouAreHereSprite_hook(float x, float y)
+{
+    if (g_bCustomMapOpen.load()) return;
+    CRadar__DrawYouAreHereSprite_orig(x, y);
+}
 
 void (*MobileMenu__InitForPause)(uintptr_t thiz);
 void MobileMenu__InitForPause_hook(uintptr_t thiz)
@@ -198,6 +214,7 @@ void Render2dStuff()
 #if !VER_x32
         CHook::CallFunction<void>(g_libGTASA + 0x368A58, 0.016f); // Menu_MapUpdate(dt)
         CHook::CallFunction<void>(g_libGTASA + 0x3699C0);         // Menu_MapRender()
+        DrawCustomMapOverlay();
 #endif
         return;
     }
@@ -509,6 +526,12 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 {
 	// imgui
 	//bool bRet = pUI->OnTouchEvent(type, num, posX, posY);
+
+	if (g_bCustomMapOpen.load())
+	{
+		TrackCustomMapTouch(type, num, posX, posY);
+		return AND_TouchEvent(type, num, posX, posY);
+	}
 
 	if (pGame->IsGamePaused())
 		return AND_TouchEvent(type, num, posX, posY);
@@ -1948,6 +1971,8 @@ void InstallHooks()
     CHook::InlineHook("_ZN10MobileMenu12InitForPauseEv", &MobileMenu__InitForPause_hook, &MobileMenu__InitForPause);
     CHook::InlineHook("_ZN10MobileMenu6RenderEv", &MobileMenu__Render_hook, &MobileMenu__Render);
     CHook::InlineHook("_ZN10MobileMenu6UpdateEv", &MobileMenu__Update_hook, &MobileMenu__Update);
+    CHook::InlineHook("_Z14PlaceRedMarkerb", &PlaceRedMarker_hook, &PlaceRedMarker_orig);
+    CHook::InlineHook("_ZN6CRadar20DrawYouAreHereSpriteEff", &CRadar__DrawYouAreHereSprite_hook, &CRadar__DrawYouAreHereSprite_orig);
 
     CHook::InlineHook("_ZN17CTaskSimpleUseGun17RemoveStanceAnimsEP4CPedf", &CTaskSimpleUseGun__RemoveStanceAnims_hook, &CTaskSimpleUseGun__RemoveStanceAnims);
 

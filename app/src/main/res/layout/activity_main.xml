@@ -4,8 +4,19 @@
     android:id="@+id/main_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#090C10"
+    android:background="#070A0F"
     android:keepScreenOn="true">
+
+    <!-- Persistent atmospheric obsidian backdrop across all launcher tabs -->
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:scaleType="centerCrop"
+        android:src="@drawable/bg"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <com.samp.mobile.launcher.util.ViewPagerWithoutSwipe
         android:id="@+id/fragment_place"
@@ -20,7 +31,7 @@
         android:id="@+id/nav_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#1AFFFFFF"
+        android:background="#22FFFFFF"
         app:layout_constraintBottom_toTopOf="@+id/constraintLayout"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
@@ -28,16 +39,17 @@
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/constraintLayout"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:background="#0C1016"
+        android:layout_height="68dp"
+        android:background="@drawable/gc_dock_bg"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:tabBackground="@android:color/transparent"
         app:tabGravity="fill"
-        app:tabIndicatorColor="#10B981"
+        app:tabIndicatorColor="#34D399"
+        app:tabIndicatorFullWidth="false"
         app:tabIndicatorGravity="top"
-        app:tabIndicatorHeight="2dp"
+        app:tabIndicatorHeight="3dp"
         app:tabMode="fixed"
         app:tabRippleColor="@null" />
 
