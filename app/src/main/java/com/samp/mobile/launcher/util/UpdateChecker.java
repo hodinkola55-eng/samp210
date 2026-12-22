@@ -195,6 +195,21 @@ public class UpdateChecker {
         });
 
         dialog.show();
+        if (dialog.getWindow() != null) {
+            android.util.DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+            int targetW = Math.min((int) (480 * dm.density), (int) (dm.widthPixels * 0.78f));
+            int maxH = (int) (dm.heightPixels * 0.80f);
+            View root = dialog.findViewById(R.id.obsidian_dialog_root);
+            if (root != null) {
+                root.measure(
+                        View.MeasureSpec.makeMeasureSpec(targetW, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                int targetH = Math.min(root.getMeasuredHeight(), maxH);
+                dialog.getWindow().setLayout(targetW, Math.max(targetH, (int) (160 * dm.density)));
+            } else {
+                dialog.getWindow().setLayout(targetW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        }
     }
 
     public static void checkAndPromptFromSettings(Activity activity) {
