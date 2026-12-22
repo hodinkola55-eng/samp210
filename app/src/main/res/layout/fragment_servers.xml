@@ -3,7 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent">
+    android:background="@android:color/transparent"
+    android:paddingStart="32dp"
+    android:paddingTop="14dp"
+    android:paddingEnd="32dp"
+    android:paddingBottom="60dp">
 
     <LinearLayout
         android:id="@+id/servers_header_block"
@@ -11,18 +15,15 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="22dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="22dp"
         android:paddingBottom="10dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
         <FrameLayout
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="@drawable/gc_chip_active">
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/gc_lobby_server_pill">
 
             <ImageView
                 android:layout_width="18dp"
@@ -43,7 +44,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/montserrat_bold"
-                android:letterSpacing="0.04"
+                android:letterSpacing="0.05"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="2"
+                android:shadowRadius="6"
                 android:text="Серверы"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp" />
@@ -52,49 +57,42 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/montserrat_medium"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:text="Официальные миры GREEN CITY RP"
-                android:textColor="#8D99AE"
-                android:textSize="11sp" />
+                android:textColor="#D5DEE9"
+                android:textSize="10.5sp" />
         </LinearLayout>
 
         <Button
             android:id="@+id/btn_refresh_servers"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:background="@drawable/gc_btn_secondary"
+            android:layout_height="36dp"
+            android:background="@drawable/gc_lobby_glass"
             android:drawableStart="@drawable/ic_gc_refresh"
-            android:drawablePadding="8dp"
+            android:drawablePadding="7dp"
             android:fontFamily="@font/montserrat_bold"
             android:paddingStart="14dp"
             android:paddingEnd="16dp"
             android:stateListAnimator="@null"
             android:text="Обновить онлайн"
             android:textAllCaps="false"
-            android:textColor="#F3F6FA"
-            android:textSize="12sp" />
+            android:textColor="#F8FAFC"
+            android:textSize="11.5sp" />
     </LinearLayout>
-
-    <View
-        android:id="@+id/servers_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginStart="22dp"
-        android:layout_marginEnd="22dp"
-        android:background="#1EFFFFFF"
-        app:layout_constraintTop_toBottomOf="@+id/servers_header_block" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/server_recycler"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clipToPadding="false"
-        android:paddingStart="22dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="22dp"
-        android:paddingBottom="14dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="8dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/servers_divider" />
+        app:layout_constraintTop_toBottomOf="@+id/servers_header_block" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

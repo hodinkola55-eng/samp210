@@ -1406,6 +1406,7 @@ void NvUtilInit_hook()
 
     ReadSettingFile();
 
+    if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(18, "Чтение настроек");
     ApplyFPSPatch(60);
 }
 
@@ -1527,6 +1528,7 @@ void MainMenu_OnStartSAMP()
 {
     if(g_bPlaySAMP) return;
 
+    if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(52, "Загрузка игрового мира");
     //InitInMenu();
     pGame->StartGame();
 
@@ -1795,6 +1797,7 @@ void CStreaming__Init2_hook()
 {
     CStreaming__Init2();
     *(uint32_t*)(g_libGTASA+(VER_x32 ? 0x00685FA0:0x85EBD8)) = 536870912;
+    if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(68, "Подготовка карты и моделей");
 }
 
 int(*mpg123_param)(void* mh, int key, long val, int ZERO, double fval);

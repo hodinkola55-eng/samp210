@@ -4,14 +4,14 @@
     android:id="@+id/main_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#080B0F"
+    android:background="#090B0E"
     android:keepScreenOn="true">
 
     <ImageView
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:scaleType="centerCrop"
-        android:src="@drawable/bg_pause"
+        android:src="@drawable/bg_launcher_sunset"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -30,13 +30,13 @@
         android:id="@+id/update_header"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="24dp"
+        android:layout_marginStart="34dp"
         android:layout_marginEnd="16dp"
         android:gravity="center_horizontal"
         android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@+id/update_card"
-        app:layout_constraintHorizontal_weight="0.38"
+        app:layout_constraintHorizontal_weight="0.36"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
@@ -50,7 +50,7 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -65,9 +65,13 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/montserrat_bold"
                 android:letterSpacing="0.08"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="2"
+                android:shadowRadius="6"
                 android:text="GREEN CITY RP"
-                android:textColor="#F3F6FA"
-                android:textSize="18sp" />
+                android:textColor="#FFFFFF"
+                android:textSize="17sp" />
         </LinearLayout>
 
         <TextView
@@ -76,19 +80,23 @@
             android:layout_marginTop="4dp"
             android:fontFamily="@font/montserrat_regular"
             android:letterSpacing="0.12"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
             android:text="МОСКВА · УСТАНОВЩИК"
-            android:textColor="#8D99AE"
-            android:textSize="10sp" />
+            android:textColor="#CBD5E1"
+            android:textSize="9.5sp" />
 
         <TextView
             android:id="@+id/textView14"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="14dp"
             android:fontFamily="@font/montserrat_regular"
             android:text="Закрытый клиент GREEN CITY RP"
-            android:textColor="#6B7686"
-            android:textSize="10sp" />
+            android:textColor="#94A3B8"
+            android:textSize="9.5sp" />
     </LinearLayout>
 
     <!-- Right Installer Card -->
@@ -96,13 +104,13 @@
         android:id="@+id/update_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="24dp"
-        android:background="@drawable/gc_card_glass"
+        android:layout_marginEnd="34dp"
+        android:background="@drawable/gc_lobby_glass"
         android:orientation="vertical"
         android:padding="18dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_weight="0.62"
+        app:layout_constraintHorizontal_weight="0.64"
         app:layout_constraintStart_toEndOf="@+id/update_header"
         app:layout_constraintTop_toTopOf="parent">
 
@@ -148,7 +156,7 @@
                 android:paddingEnd="8dp"
                 android:paddingBottom="3dp"
                 android:text="2 · РАСПАКОВКА"
-                android:textColor="#6B7686"
+                android:textColor="#94A3B8"
                 android:textSize="9sp" />
         </LinearLayout>
 
@@ -159,7 +167,7 @@
             android:layout_marginTop="10dp"
             android:fontFamily="@font/montserrat_bold"
             android:text="Подготовка..."
-            android:textColor="#F3F6FA"
+            android:textColor="#FFFFFF"
             android:textSize="16sp" />
 
         <TextView
@@ -169,8 +177,8 @@
             android:layout_marginTop="2dp"
             android:fontFamily="@font/montserrat_regular"
             android:text="Не закрывайте лаунчер до завершения установки"
-            android:textColor="#7D8898"
-            android:textSize="11.5sp" />
+            android:textColor="#CBD5E1"
+            android:textSize="11sp" />
 
         <!-- Big percent + size -->
         <LinearLayout
@@ -187,7 +195,7 @@
                 android:layout_weight="1"
                 android:fontFamily="@font/montserrat_bold"
                 android:text="0%"
-                android:textColor="#10B981"
+                android:textColor="#34D399"
                 android:textSize="28sp" />
 
             <TextView
@@ -197,7 +205,7 @@
                 android:layout_marginBottom="4dp"
                 android:fontFamily="@font/montserrat_medium"
                 android:text="0 МБ / 0 МБ"
-                android:textColor="#C5CFD9"
+                android:textColor="#E2E8F0"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -235,7 +243,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/montserrat_regular"
                     android:text="СКОРОСТЬ"
-                    android:textColor="#6B7686"
+                    android:textColor="#94A3B8"
                     android:textSize="9sp" />
 
                 <TextView
@@ -245,7 +253,7 @@
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/montserrat_bold"
                     android:text="—"
-                    android:textColor="#F3F6FA"
+                    android:textColor="#FFFFFF"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -254,7 +262,7 @@
                 android:layout_height="match_parent"
                 android:layout_marginStart="10dp"
                 android:layout_marginEnd="10dp"
-                android:background="#1AFFFFFF" />
+                android:background="#26FFFFFF" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -267,7 +275,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/montserrat_regular"
                     android:text="ОСТАЛОСЬ"
-                    android:textColor="#6B7686"
+                    android:textColor="#94A3B8"
                     android:textSize="9sp" />
 
                 <TextView
@@ -277,7 +285,7 @@
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/montserrat_bold"
                     android:text="Расчёт..."
-                    android:textColor="#F3F6FA"
+                    android:textColor="#FFFFFF"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
@@ -291,7 +299,7 @@
             android:fontFamily="@font/montserrat_regular"
             android:singleLine="true"
             android:text="Подключение к серверу..."
-            android:textColor="#7D8898"
+            android:textColor="#CBD5E1"
             android:textSize="11sp" />
 
         <TextView
@@ -324,7 +332,7 @@
                 android:stateListAnimator="@null"
                 android:text="В меню"
                 android:textAllCaps="false"
-                android:textColor="#C5CFD9"
+                android:textColor="#E2E8F0"
                 android:textSize="12.5sp" />
 
             <Button

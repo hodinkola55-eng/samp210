@@ -4,6 +4,9 @@
 #include "../gui/gui.h"
 #include "../vendor/encoding/encoding.h"
 #include "../settings.h"
+#include "java/jniutil.h"
+
+extern CJavaWrapper* pJavaWrapper;
 
 extern UI* pUI;
 extern CGame *pGame;
@@ -153,6 +156,10 @@ void InitGame(RPCParameters* rpcParams)
 	if (pUI) pUI->chat()->addDebugMessage("Connected to {B9C9BF}%.64s", Encoding::cp2utf(pNetGame->m_szHostName).c_str());
 
 	pNetGame->SetGameState(GAMESTATE_CONNECTED);
+	if (pJavaWrapper) {
+		pJavaWrapper->UpdateLoadingScreen(100, "Готово");
+		pJavaWrapper->HideLoadingScreen();
+	}
 
 	pPlayerPool->GetLocalPlayer()->HandleClassSelection();
 
@@ -175,8 +182,6 @@ void InitGame(RPCParameters* rpcParams)
 	}*/
 }
 // 0.3.7
-#include "java/jniutil.h"
-extern CJavaWrapper* pJavaWrapper;
 int Button2Show;
 void DialogBox(RPCParameters *rpcParams)
 {

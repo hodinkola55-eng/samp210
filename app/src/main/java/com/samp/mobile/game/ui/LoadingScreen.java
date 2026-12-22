@@ -18,6 +18,9 @@ public class LoadingScreen {
     private final FrameLayout rootLayout;
     private WebView webView;
     private boolean destroyed = false;
+    private int pendingProgress = 8;
+    private String pendingText = "Инициализация клиента";
+    private boolean pageLoaded = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     public LoadingScreen(Activity activity) {
@@ -34,7 +37,13 @@ public class LoadingScreen {
             webView.setVerticalScrollBarEnabled(false);
             webView.setHorizontalScrollBarEnabled(false);
             webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            webView.setWebViewClient(new WebViewClient());
+            webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    pageLoaded = true;
+                    pushStateToWeb();
+                }
+            });
 
             WebSettings settings = webView.getSettings();
             settings.setJavaScriptEnabled(true);
@@ -70,8 +79,19 @@ public class LoadingScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    private void pushStateToWeb() {
+        if (destroyed || webView == null || !pageLoaded) return;
+        String escaped = pendingText == null ? "" : pendingText.replace("\\", "\\\\").replace("'", "\\'");
+        try {
+            webView.evaluateJavascript("if (window.setProgress) window.setProgress(" + pendingProgress + ", '" + escaped + "');", null);
+        } catch (Throwable ignored) {
+        }
+    }
+
     public void show() {
         if (destroyed) return;
+        pendingProgress = 8;
+        pendingText = "Инициализация клиента";
         rootLayout.animate().cancel();
         rootLayout.setAlpha(1f);
         rootLayout.setVisibility(View.VISIBLE);
@@ -79,36 +99,42 @@ public class LoadingScreen {
         if (webView != null) {
             try {
                 webView.onResume();
-                webView.evaluateJavascript("if (window.restartLoading) window.restartLoading();", null);
+                if (pageLoaded) {
+                    webView.evaluateJavascript("if (window.restartLoading) window.restartLoading();", null);
+                }
             } catch (Throwable ignored) {
             }
         }
     }
 
-    public void setProgress(int percent) {
-        if (destroyed || webView == null) return;
+    public void update(int percent, String text) {
+        if (destroyed) return;
         int clamped = Math.max(0, Math.min(100, percent));
-        try {
-            webView.evaluateJavascript("if (window.setProgress) window.setProgress(" + clamped + ");", null);
-        } catch (Throwable ignored) {
+        if (clamped > pendingProgress) {
+            pendingProgress = clamped;
         }
+        if (text != null && !text.isEmpty()) {
+            pendingText = text;
+        }
+        pushStateToWeb();
+    }
+
+    public void setProgress(int percent) {
+        update(percent, null);
     }
 
     public void setLoadingText(String text) {
-        if (destroyed || webView == null || text == null) return;
-        String escaped = text.replace("\\", "\\\\").replace("'", "\\'");
-        try {
-            webView.evaluateJavascript("if (window.setLoadingText) window.setLoadingText('" + escaped + "', true);", null);
-        } catch (Throwable ignored) {
-        }
+        update(pendingProgress, text);
     }
 
     public void hide() {
         if (destroyed || rootLayout.getVisibility() == View.GONE) return;
+        update(100, "Готово");
         rootLayout.animate().cancel();
         rootLayout.animate()
                 .alpha(0f)
-                .setDuration(320)
+                .setStartDelay(120)
+                .setDuration(300)
                 .withEndAction(() -> {
                     if (destroyed) return;
                     rootLayout.setVisibility(View.GONE);

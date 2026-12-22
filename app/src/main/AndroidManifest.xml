@@ -69,7 +69,7 @@
         <activity
             android:name="com.samp.mobile.game.SAMP"
             android:screenOrientation="landscape"
-            android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:theme="@style/Theme.GreenCity.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustNothing|stateHidden"
@@ -80,7 +80,7 @@
         android:name=".launcher.MainActivity"
         android:screenOrientation="sensorLandscape"
         android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
-        android:theme="@style/Theme.AppCompat.NoActionBar"
+        android:theme="@style/Theme.GreenCity.Fullscreen"
         android:windowSoftInputMode="adjustResize">
     </activity>
 
@@ -89,7 +89,7 @@
         android:screenOrientation="sensorLandscape"
         android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
         android:exported="true"
-        android:theme="@style/Theme.AppCompat.NoActionBar">
+        android:theme="@style/Theme.GreenCity.Fullscreen">
         <intent-filter>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -100,7 +100,7 @@
         android:name=".launcher.UpdateActivity"
         android:screenOrientation="sensorLandscape"
         android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
-        android:theme="@style/Theme.AppCompat.NoActionBar">
+        android:theme="@style/Theme.GreenCity.Fullscreen">
     </activity>
 
     <service android:name=".launcher.UpdateService" android:enabled="true" android:exported="false"/>

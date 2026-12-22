@@ -71,6 +71,7 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 
     s_showLoadingScreen = env->GetMethodID(clas, "showLoadingScreen", "()V");
     s_hideLoadingScreen = env->GetMethodID(clas, "hideLoadingScreen", "()V");
+    s_updateLoadingScreen = env->GetMethodID(clas, "updateLoadingScreen", "(ILjava/lang/String;)V");
 
     s_setPauseState = env->GetMethodID(clas, "setPauseState", "(Z)V");
 
@@ -117,6 +118,16 @@ void CJavaWrapper::HideLoadingScreen()
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_hideLoadingScreen) return;
     jni.get()->CallVoidMethod(activity, s_hideLoadingScreen);
+}
+
+void CJavaWrapper::UpdateLoadingScreen(int percent, const char* text)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_updateLoadingScreen) return;
+    JNIEnv* env = jni.get();
+    jstring jText = env->NewStringUTF(text ? text : "");
+    env->CallVoidMethod(activity, s_updateLoadingScreen, percent, jText);
+    if (jText) env->DeleteLocalRef(jText);
 }
 
 void CJavaWrapper::SetPauseState(bool pause)

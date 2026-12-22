@@ -12,6 +12,7 @@ import com.samp.mobile.game.ui.AttachEdit;
 import com.samp.mobile.game.ui.CustomKeyboard;
 import com.samp.mobile.game.ui.LoadingScreen;
 import com.samp.mobile.game.ui.dialog.DialogManager;
+import com.samp.mobile.launcher.util.FullscreenHelper;
 import com.samp.mobile.game.ui.hud.HudManager;
 import com.samp.mobile.game.ui.hud.PauseMenuManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
@@ -100,6 +101,18 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void run() {
                 if (mLoadingScreen != null) {
                     mLoadingScreen.hide();
+                }
+            }
+        });
+    }
+
+    private void updateLoadingScreen(final int percent, final String text)
+    {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (mLoadingScreen != null) {
+                    mLoadingScreen.update(percent, text);
                 }
             }
         });
@@ -315,6 +328,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         Log.i(TAG, "**** onCreate");
         installJavaCrashHandler();
         super.onCreate(savedInstanceState);
+        FullscreenHelper.apply(this);
 
         //if(!SignatureChecker.isSignatureValid(this, getPackageName()))
         //{
@@ -440,8 +454,17 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     public void onResume() {
         Log.i(TAG, "**** onResume");
         super.onResume();
+        FullscreenHelper.apply(this);
         if (mHeightProvider != null && getWindow() != null) {
             mHeightProvider.init(getWindow().getDecorView());
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            FullscreenHelper.apply(this);
         }
     }
 

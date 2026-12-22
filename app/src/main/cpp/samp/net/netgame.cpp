@@ -96,7 +96,7 @@ CNetGame::CNetGame(const char* szHostOrIp, int iPort, const char *szPlayerName, 
 	SetGameState(GAMESTATE_WAIT_CONNECT);
 	m_bLanMode = false;
 
-    pJavaWrapper->HideLoadingScreen();
+    if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(88, "Подключение к серверу");
 
     const char* sampVer = SAMP_VERSION;
     if(pSettings)
@@ -223,6 +223,11 @@ void CNetGame::Process()
 	}
 	else {
 		ProcessLoadingScreen();
+		static uint32_t s_dwConnectStartTick = GetTickCount();
+		if (pJavaWrapper && (GetTickCount() - s_dwConnectStartTick) > 6500) {
+			pJavaWrapper->UpdateLoadingScreen(100, "Готово");
+			pJavaWrapper->HideLoadingScreen();
+		}
 	}
 
 	if (GetGameState() == GAMESTATE_WAIT_CONNECT) {
@@ -589,6 +594,7 @@ void CNetGame::Packet_ConnectionSucceeded(Packet *pkt)
 	if (pUI) pUI->chat()->addDebugMessage("Connected. Joining the game...");
 
 	SetGameState(GAMESTATE_AWAIT_JOIN);
+	if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(94, "Вход в игру");
 
 	uint8_t byteNameLen = strlen(GetPlayerPool()->GetLocalPlayerName());
 	uint8_t byteAuthBSLen = strlen(AUTH_BS);

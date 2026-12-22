@@ -437,6 +437,7 @@ uint32_t CPad__GetExitVehicle_hook(uintptr_t thiz)
 static std::atomic<bool> g_bAimToggled{false};
 static std::atomic<bool> g_bAimEnterPulse{false};
 static std::atomic<bool> g_bAimPendingClear{false};
+static std::atomic<bool> g_bAllowClearAim{false};
 static std::atomic<int> g_iAimExitFrames{0};
 static std::atomic<int> g_iAimReenterCooldown{0};
 
@@ -489,6 +490,34 @@ bool ShouldHideFireButtons()
     return IsLocalAimable() && !g_bAimToggled.load();
 }
 
+static void (*CCamera__ClearPlayerWeaponMode_orig)(uintptr_t thiz);
+static void CCamera__ClearPlayerWeaponMode_hook(uintptr_t thiz)
+{
+    if (!g_bAllowClearAim.load() && g_bAimToggled.load() && IsLocalAimable())
+    {
+        return; // Keep aim locked while aim toggle button is active
+    }
+    CCamera__ClearPlayerWeaponMode_orig(thiz);
+}
+
+static void AbortLocalUseGunTask(CPedGTA* pPed)
+{
+#if !VER_x32
+    if (!pPed) return;
+    uintptr_t pIntell = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(pPed) + 0x538);
+    if (!pIntell) return;
+    uintptr_t pGunTask = CHook::CallFunction<uintptr_t>(g_libGTASA + 0x5BCB80, pIntell); // CPedIntelligence::GetTaskUseGun
+    if (pGunTask)
+    {
+        CHook::CallFunction<bool>(g_libGTASA + 0x5DDB04, pGunTask, pPed, 2, nullptr); // MakeAbortable(ABORT_PRIORITY_IMMEDIATE)
+        CHook::CallFunction<void>(g_libGTASA + 0x5DFF74, pGunTask, pPed);             // ClearAnim
+        CHook::CallFunction<void>(g_libGTASA + 0x64E5C8, pIntell + 0x8, nullptr, 0);  // SetTaskSecondary(nullptr, TASK_SECONDARY_ATTACK)
+    }
+#else
+    (void)pPed;
+#endif
+}
+
 void ProcessAimControlOnGameThread()
 {
     bool bAimable = IsLocalAimable();
@@ -502,29 +531,54 @@ void ProcessAimControlOnGameThread()
     }
 
     bool bNeedClear = g_bAimPendingClear.exchange(false);
+    bool bForceAbortTask = bNeedClear;
 #if !VER_x32
     static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + 0xBBA8D0);
     bool bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + 0x4B8154, &TheCamera);
-    if (!g_bAimToggled.load() && bAimable && bIsTargeting)
+    if (!g_bAimToggled.load() && bAimable)
     {
-        bNeedClear = true;
+        if (bIsTargeting)
+        {
+            bNeedClear = true;
+        }
+        if (pGame && pGame->FindPlayerPed() && pGame->FindPlayerPed()->m_pPed)
+        {
+            uintptr_t pIntell = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(pGame->FindPlayerPed()->m_pPed) + 0x538);
+            if (pIntell && CHook::CallFunction<uintptr_t>(g_libGTASA + 0x5BCB80, pIntell))
+            {
+                bForceAbortTask = true;
+            }
+        }
     }
 #endif
 
-    if (bNeedClear)
+    if (bNeedClear || bForceAbortTask)
     {
         LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = false;
 #if !VER_x32
+        g_bAllowClearAim.store(true);
         if (pGame)
         {
             CPlayerPed* ped = pGame->FindPlayerPed();
             if (ped && ped->m_pPed)
             {
                 CHook::CallFunction<void>(g_libGTASA + 0x59F3EC, ped->m_pPed, nullptr); // CPed::SetWeaponLockOnTarget(nullptr)
+                if (bForceAbortTask)
+                {
+                    AbortLocalUseGunTask(ped->m_pPed);
+                }
             }
         }
-        CHook::CallFunction<void>(g_libGTASA + 0x4B81DC, &TheCamera); // CCamera::ClearPlayerWeaponMode
+        if (CCamera__ClearPlayerWeaponMode_orig)
+        {
+            CCamera__ClearPlayerWeaponMode_orig(reinterpret_cast<uintptr_t>(&TheCamera));
+        }
+        else
+        {
+            CHook::CallFunction<void>(g_libGTASA + 0x4B81DC, &TheCamera);
+        }
         CHook::CallFunction<void>(g_libGTASA + 0x708D5C, 0);          // CWeaponEffects::ClearCrossHair(0)
+        g_bAllowClearAim.store(false);
 #endif
     }
 }
@@ -1166,6 +1220,7 @@ void HookCPad()
     // lr/ud (onfoot)
     CHook::InlineHook("_ZN4CPad19GetPedWalkLeftRightEv", &CPad__GetPedWalkLeftRight_hook, &CPad__GetPedWalkLeftRight);
     CHook::InlineHook("_ZN4CPad16GetPedWalkUpDownEv", &CPad__GetPedWalkUpDown_hook, &CPad__GetPedWalkUpDown);
+    CHook::InlineHook("_ZN7CCamera21ClearPlayerWeaponModeEv", &CCamera__ClearPlayerWeaponMode_hook, &CCamera__ClearPlayerWeaponMode_orig);
 
     CHook::InlineHook("_ZN4CPad9GetSprintEi", &CPad__GetSprint_hook, &CPad__GetSprint);
     CHook::InlineHook("_ZN4CPad12JumpJustDownEv", &CPad__JumpJustDown_hook, &CPad__JumpJustDown);

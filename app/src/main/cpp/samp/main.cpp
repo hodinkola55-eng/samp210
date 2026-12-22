@@ -860,9 +860,16 @@ void DoInitStuff()
 			pGame->EnableClock(false);
 
 			DoDebugStuff();
+			if (pJavaWrapper) {
+				pJavaWrapper->UpdateLoadingScreen(100, "Готово");
+				pJavaWrapper->HideLoadingScreen();
+			}
 		}
 
-		if (pJavaWrapper) pJavaWrapper->SetHudVisible(true);
+		if (pJavaWrapper) {
+			pJavaWrapper->UpdateLoadingScreen(80, "Инициализация клиента");
+			pJavaWrapper->SetHudVisible(true);
+		}
 		ApplyAllEngineSettings();
 		bGameInited = true;
 	}
@@ -877,6 +884,7 @@ void DoInitStuff()
 			? pSettings->Get().iPort
 			: 3428;
 		FLog("Connecting to %s:%d as %s", szHost, iPort, pSettings ? pSettings->Get().szNickName : "unknown");
+		if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(86, "Подключение к серверу Москва");
 		pNetGame = new CNetGame(szHost, iPort, pSettings->Get().szNickName, pSettings->Get().szPassword);
 		bNetworkInited = true;
 

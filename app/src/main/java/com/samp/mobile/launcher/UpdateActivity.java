@@ -33,6 +33,7 @@ import androidx.core.content.FileProvider;
 
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.config.Config;
+import com.samp.mobile.launcher.util.FullscreenHelper;
 import com.samp.mobile.launcher.util.UpdateChecker;
 
 import java.io.File;
@@ -136,7 +137,9 @@ public class UpdateActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        FullscreenHelper.apply(this);
         setContentView(R.layout.activity_update);
+        FullscreenHelper.apply(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Config.currentContext = this;
 
@@ -520,6 +523,7 @@ public class UpdateActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        FullscreenHelper.apply(this);
         if (mPendingInstall && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && getPackageManager().canRequestPackageInstalls()) {
             requestInstallGame();
@@ -541,6 +545,14 @@ public class UpdateActivity extends AppCompatActivity {
                 mRetryBtn.setText("Установить");
                 mActionsLayout.setVisibility(View.VISIBLE);
             }
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            FullscreenHelper.apply(this);
         }
     }
 

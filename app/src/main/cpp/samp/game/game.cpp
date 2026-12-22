@@ -647,8 +647,11 @@ void LightsCreate(RpWorld* world) {
 
 void InitGui();
 
+#include "java/jniutil.h"
 bool CGame::InitialiseRenderWare() {
     FLog("InitialiseRenderWare ..");
+    extern CJavaWrapper* pJavaWrapper;
+    if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(34, "Загрузка графики");
 
     CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
 

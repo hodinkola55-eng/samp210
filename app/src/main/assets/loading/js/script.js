@@ -4,19 +4,18 @@
   const fillEl = document.getElementById('progressFill');
   const barEl = document.getElementById('progressBar');
   const textEl = document.getElementById('loadingText');
-  const screenEl = document.getElementById('loadingScreen');
 
-  let progress = 0;
-  let autoMode = true;
+  let displayedProgress = 5;
+  let targetProgress = 14;
   let rafId = null;
   let dotTimer = null;
-  let restartTimeout = null;
-  let baseText = 'Loading';
-  let dotCount = 3;
+  let baseText = 'Инициализация';
+  let dotCount = 1;
+  let lastTime = 0;
 
   function renderProgress(val) {
     const clamped = Math.max(0, Math.min(100, Number(val) || 0));
-    progress = clamped;
+    displayedProgress = clamped;
     fillEl.style.width = clamped.toFixed(2) + '%';
     barEl.setAttribute('aria-valuenow', String(Math.round(clamped)));
   }
@@ -30,95 +29,69 @@
     }, 420);
   }
 
-  // Плавная реалистичная загрузка 0% -> 100% с микропаузами подгрузки кэша
-  let lastTime = 0;
-  let pauseUntil = 0;
-
+  // Плавная синхронизированная полоса БЕЗ повторов по кругу.
+  // Движется строго вперёд к реальной отметке от движка и ждёт сервер у 96%.
   function tick(now) {
-    if (!autoMode) return;
     if (!lastTime) lastTime = now;
     const dt = Math.min((now - lastTime) / 1000, 0.1);
     lastTime = now;
 
-    if (now >= pauseUntil) {
-      let speed = 17;
-      if (progress < 22) speed = 24;
-      else if (progress < 62) speed = 16;
-      else if (progress < 86) speed = 11.5;
-      else speed = 21;
-
-      progress += speed * dt;
-
-      if (Math.random() < 0.014 && progress > 12 && progress < 92) {
-        pauseUntil = now + 160 + Math.random() * 240;
+    if (displayedProgress < targetProgress) {
+      const gap = targetProgress - displayedProgress;
+      const speed = Math.max(8, gap * 2.4);
+      displayedProgress = Math.min(targetProgress, displayedProgress + speed * dt);
+      renderProgress(displayedProgress);
+    } else if (targetProgress < 96 && targetProgress >= 14) {
+      // Очень мягкое подползание вперёд (до +4%, не выше 96%), пока движок грузит тяжёлый этап
+      const softCap = Math.min(96, targetProgress + 4);
+      if (displayedProgress < softCap) {
+        displayedProgress = Math.min(softCap, displayedProgress + 0.55 * dt);
+        renderProgress(displayedProgress);
       }
-
-      if (progress >= 100) {
-        renderProgress(100);
-        restartTimeout = setTimeout(function () {
-          if (!autoMode) return;
-          progress = 0;
-          lastTime = 0;
-          pauseUntil = performance.now() + 220;
-          renderProgress(0);
-          rafId = requestAnimationFrame(tick);
-        }, 1200);
-        return;
-      }
-
-      renderProgress(progress);
     }
 
-    rafId = requestAnimationFrame(tick);
+    if (displayedProgress < 100 || targetProgress < 100) {
+      rafId = requestAnimationFrame(tick);
+    }
   }
 
-  // === API для интеграции в CRMP Mobile / Android WebView / CEF ===
-  // Пример: window.setProgress(68)
-  window.setProgress = function (percent) {
-    autoMode = false;
-    if (rafId) cancelAnimationFrame(rafId);
-    if (restartTimeout) clearTimeout(restartTimeout);
-    renderProgress(percent);
+  // Монотонный прогресс: никогда не откатывается назад и не перезапускается по кругу
+  window.setProgress = function (percent, text) {
+    const p = Math.max(0, Math.min(100, Number(percent) || 0));
+    if (p > targetProgress) {
+      targetProgress = p;
+    }
+    if (typeof text === 'string' && text.length > 0) {
+      window.setLoadingText(text, p < 100);
+    }
+    if (!rafId) {
+      lastTime = 0;
+      rafId = requestAnimationFrame(tick);
+    }
   };
 
-  // Пример: window.setLoadingText('Загрузка кэша', true)
   window.setLoadingText = function (text, animateDots) {
-    baseText = String(text).replace(/\.+$/, '');
+    baseText = String(text || '').replace(/\.+$/, '');
     if (animateDots === false) {
       clearInterval(dotTimer);
-      textEl.textContent = text;
+      textEl.textContent = baseText;
     } else {
       startDots();
     }
   };
 
-  // Перезапуск авто-загрузки с 0%
   window.restartLoading = function () {
-    autoMode = true;
     if (rafId) cancelAnimationFrame(rafId);
-    if (restartTimeout) clearTimeout(restartTimeout);
-    progress = 0;
+    displayedProgress = 5;
+    targetProgress = 14;
+    baseText = 'Инициализация';
     lastTime = 0;
-    pauseUntil = 0;
-    renderProgress(0);
+    renderProgress(displayedProgress);
     startDots();
     rafId = requestAnimationFrame(tick);
   };
 
-  // Тап/клик в демо-режиме перезапускает полосу с нуля
-  screenEl.addEventListener('click', function () {
-    if (autoMode) window.restartLoading();
-  });
-
-  // Двойной тап/клик — полноэкранный режим
-  screenEl.addEventListener('dblclick', function () {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(function () {});
-    } else {
-      document.exitFullscreen && document.exitFullscreen().catch(function () {});
-    }
-  });
-
+  renderProgress(displayedProgress);
   startDots();
   rafId = requestAnimationFrame(tick);
 })();

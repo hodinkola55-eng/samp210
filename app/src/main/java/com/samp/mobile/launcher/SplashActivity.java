@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.config.Config;
 import com.samp.mobile.launcher.util.ConfigValidator;
+import com.samp.mobile.launcher.util.FullscreenHelper;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.UpdateChecker;
 import com.samp.mobile.launcher.util.Util;
@@ -26,7 +27,9 @@ public class SplashActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        FullscreenHelper.apply(this);
         setContentView(R.layout.activity_splash);
+        FullscreenHelper.apply(this);
         Config.currentContext = this;
 
         initFirstRunDefaults();
@@ -154,6 +157,20 @@ public class SplashActivity extends AppCompatActivity {
     private void setStatus(String text) {
         if (mStatusText != null) {
             mStatusText.setText(text);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        FullscreenHelper.apply(this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            FullscreenHelper.apply(this);
         }
     }
 

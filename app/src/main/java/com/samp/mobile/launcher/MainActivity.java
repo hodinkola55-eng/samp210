@@ -46,6 +46,7 @@ import com.samp.mobile.launcher.fragments.ServerPagesItemFragment;
 import com.samp.mobile.launcher.fragments.ServersFragment;
 import com.samp.mobile.launcher.fragments.SettingsFragment;
 import com.samp.mobile.launcher.util.ConfigValidator;
+import com.samp.mobile.launcher.util.FullscreenHelper;
 import com.samp.mobile.launcher.util.SAMPServerInfo;
 import com.samp.mobile.launcher.util.SampQueryAPI;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
@@ -88,7 +89,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        FullscreenHelper.apply(this);
         setContentView(R.layout.activity_main);
+        FullscreenHelper.apply(this);
         Config.currentContext = this;
         ConfigValidator.validateConfigFiles(this);
 
@@ -533,6 +536,20 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public int getCount() {
             return 3;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        FullscreenHelper.apply(this);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            FullscreenHelper.apply(this);
         }
     }
 

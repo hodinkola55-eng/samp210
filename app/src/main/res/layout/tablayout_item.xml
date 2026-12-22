@@ -4,25 +4,25 @@
     android:layout_height="match_parent"
     android:gravity="center"
     android:orientation="horizontal"
-    android:paddingStart="10dp"
-    android:paddingEnd="10dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp">
 
     <ImageView
         android:id="@+id/imageView2"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:alpha="0.55"
+        android:layout_width="17dp"
+        android:layout_height="17dp"
+        android:alpha="0.6"
         android:src="@drawable/ic_mainmenu" />
 
     <TextView
         android:id="@+id/tab_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="7dp"
+        android:layout_marginStart="6dp"
         android:fontFamily="@font/montserrat_bold"
         android:letterSpacing="0.03"
         android:text="Главная"
-        android:textColor="#6B7686"
+        android:textColor="#9AA5B4"
         android:textSize="11sp" />
 
 </LinearLayout>
