@@ -145,28 +145,18 @@ void Keyboard::changeCase(KeyboardLayout::KeyCase key_case)
 
 void Keyboard::show(Widget* caller)
 {
-	if(pSettings->Get().iAndroidKeyboard)
+	if (pJavaWrapper)
 	{
-		if (pJavaWrapper) pJavaWrapper->ShowKeyboard();
-	}
-	else {
-		m_history->reset();
-		m_input->clear();
-		this->setVisible(true);
-		pGame->EnableGameInput(false);
+		pJavaWrapper->ShowKeyboard();
 	}
 	m_caller = caller;
 }
 
 void Keyboard::hide()
 {
-	if(pSettings->Get().iAndroidKeyboard)
+	if (pJavaWrapper)
 	{
-		if (pJavaWrapper) pJavaWrapper->HideKeyboard();
-	}
-	else {
-		this->setVisible(false);
-		pGame->EnableGameInput(true);
+		pJavaWrapper->HideKeyboard();
 	}
 	m_caller = nullptr;
 }

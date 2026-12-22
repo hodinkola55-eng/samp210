@@ -12,6 +12,7 @@ import com.samp.mobile.game.ui.AttachEdit;
 import com.samp.mobile.game.ui.CustomKeyboard;
 import com.samp.mobile.game.ui.LoadingScreen;
 import com.samp.mobile.game.ui.dialog.DialogManager;
+import com.samp.mobile.game.ui.hud.HudManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.SignatureChecker;
 
@@ -34,8 +35,13 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     private AttachEdit mAttachEdit;
     private LoadingScreen mLoadingScreen;
+    private HudManager mHud;
 
     public native void sendDialogResponse(int i, int i2, int i3, byte[] str);
+    private native void nativeSetAimState(boolean enabled);
+    private native void nativeCycleWeapon();
+    private native void nativeToggleEngine();
+    private native void nativeToggleLights();
 
     public static SAMP getInstance() {
         return instance;
@@ -78,6 +84,44 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
+    private boolean mHudStarted = false;
+
+    private void setHudVisible(boolean visible) {
+        mHudStarted = visible;
+        runOnUiThread(() -> {
+            if (mHud != null) {
+                mHud.setVisible(visible);
+            }
+        });
+    }
+
+    private void updateHud(
+            int hp,
+            int armour,
+            int money,
+            int wanted,
+            int weaponId,
+            int ammoClip,
+            int ammoTotal,
+            int online,
+            boolean inVehicle,
+            int speed,
+            int gear,
+            int carHp,
+            boolean engineOn,
+            boolean lightsOn,
+            boolean locked,
+            int mileage,
+            boolean aimActive
+    ) {
+        runOnUiThread(() -> {
+            if (mHud != null) {
+                mHud.update(hp, armour, money, wanted, weaponId, ammoClip, ammoTotal,
+                        online, inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive);
+            }
+        });
+    }
+
     public void setPauseState(boolean pause) {
         runOnUiThread(new Runnable() {
             @Override
@@ -85,12 +129,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 if (pause) {
                     if (mDialog != null) mDialog.hideWithoutReset();
                     if (mAttachEdit != null) mAttachEdit.hideWithoutReset();
+                    if (mHud != null) mHud.setVisible(false);
                 }
                 else {
                     if (mDialog != null && mDialog.isShow)
                         mDialog.showWithOldContent();
                     if (mAttachEdit != null && mAttachEdit.isShow)
                         mAttachEdit.showWithoutReset();
+                    if (mHud != null && mHudStarted) mHud.setVisible(true);
                 }
             }
         });
@@ -241,11 +287,45 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
         mHeightProvider = new HeightProvider(this).setHeightListener(this);
 
-        mKeyboard = new CustomKeyboard(this);
+        mHud = new HudManager(this, new HudManager.Callbacks() {
+            @Override
+            public void onCycleWeapon() {
+                try {
+                    nativeCycleWeapon();
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+
+            @Override
+            public void onSetAim(boolean enabled) {
+                try {
+                    nativeSetAimState(enabled);
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+
+            @Override
+            public void onToggleEngine() {
+                try {
+                    nativeToggleEngine();
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+
+            @Override
+            public void onToggleLights() {
+                try {
+                    nativeToggleLights();
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+        });
+
+        mAttachEdit = new AttachEdit(this);
 
         mDialog = new DialogManager(this);
 
-        mAttachEdit = new AttachEdit(this);
+        mKeyboard = new CustomKeyboard(this);
 
         mLoadingScreen = new LoadingScreen(this);
 
@@ -316,6 +396,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public void onDestroy() {
         Log.i(TAG, "**** onDestroy");
+        if (mHud != null) {
+            mHud.destroy();
+        }
         if (mHeightProvider != null) {
             try {
                 if (mHeightProvider.isShowing()) {

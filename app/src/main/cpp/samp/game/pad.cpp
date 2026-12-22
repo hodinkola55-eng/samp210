@@ -1,3 +1,4 @@
+#include <atomic>
 #include "../main.h"
 #include "game.h"
 #include "../net/netgame.h"
@@ -433,6 +434,49 @@ uint32_t CPad__GetExitVehicle_hook(uintptr_t thiz)
 
 /* Weapons */
 
+static std::atomic<bool> g_bAimToggled{false};
+static std::atomic<bool> g_bAimEnterPulse{false};
+static std::atomic<bool> g_bAimExitPulse{false};
+
+static bool IsLocalAimable()
+{
+    if (!pGame) return false;
+    CPlayerPed* ped = pGame->FindPlayerPed();
+    if (!ped || !ped->m_pPed || ped->IsInVehicle()) return false;
+    CWeapon* slot = ped->GetCurrentWeaponSlot();
+    if (!slot) return false;
+    int w = static_cast<int>(slot->dwType);
+    return (w >= 22 && w <= 38) || w == 43;
+}
+
+void SetAimToggleState(bool enabled)
+{
+    if (enabled && IsLocalAimable())
+    {
+        g_bAimExitPulse.store(false);
+        g_bAimToggled.store(true);
+        g_bAimEnterPulse.store(true);
+    }
+    else
+    {
+        g_bAimEnterPulse.store(false);
+        g_bAimToggled.store(false);
+        g_bAimExitPulse.store(true);
+    }
+}
+
+bool IsAimToggleActive()
+{
+    if (g_bAimToggled.load() && !IsLocalAimable())
+    {
+        g_bAimToggled.store(false);
+        g_bAimEnterPulse.store(false);
+        g_bAimExitPulse.store(true);
+        return false;
+    }
+    return g_bAimToggled.load();
+}
+
 bool (*CPad__GetEnterTargeting)(uintptr_t thiz);
 bool CPad__GetEnterTargeting_hook(uintptr_t thiz)
 {
@@ -442,6 +486,25 @@ bool CPad__GetEnterTargeting_hook(uintptr_t thiz)
     }
     else
     {
+        if (g_bAimToggled.load())
+        {
+            if (!IsLocalAimable())
+            {
+                g_bAimToggled.store(false);
+                g_bAimEnterPulse.store(false);
+                g_bAimExitPulse.store(true);
+            }
+            else
+            {
+                static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+                bool bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x3D9F54 + 1 : 0x4B8154), &TheCamera);
+                if (g_bAimEnterPulse.exchange(false) || !bIsTargeting)
+                {
+                    LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = true;
+                    return true;
+                }
+            }
+        }
         uint8_t old = CWorld::PlayerInFocus;
         CWorld::PlayerInFocus = byteCurPlayer;
         uintptr_t result = CPad__GetEnterTargeting(thiz);
@@ -449,6 +512,28 @@ bool CPad__GetEnterTargeting_hook(uintptr_t thiz)
         CWorld::PlayerInFocus = old;
         return result;
     }
+}
+
+bool (*CPad__GetExitTargeting)(uintptr_t thiz);
+bool CPad__GetExitTargeting_hook(uintptr_t thiz)
+{
+    if (!CWorld::PlayerInFocus)
+    {
+        if (g_bAimExitPulse.exchange(false))
+        {
+            return true;
+        }
+        if (g_bAimToggled.load())
+        {
+            if (IsLocalAimable())
+            {
+                return false;
+            }
+            g_bAimToggled.store(false);
+            return true;
+        }
+    }
+    return CPad__GetExitTargeting(thiz);
 }
 
 uint32_t(*CPad__CycleWeaponRightJustDown)(uintptr_t thiz);
@@ -1011,6 +1096,7 @@ void HookCPad()
 
     // WEAPON
     CHook::InlineHook("_ZN4CPad17GetEnterTargetingEv", &CPad__GetEnterTargeting_hook, &CPad__GetEnterTargeting);
+    CHook::InlineHook("_ZN4CPad16GetExitTargetingEv", &CPad__GetExitTargeting_hook, &CPad__GetExitTargeting);
     CHook::InlineHook("_ZN4CPad9GetWeaponEP4CPedb", &CPad__GetWeapon_hook, &CPad__GetWeapon);
     CHook::InlineHook("_ZN7CCamera17IsTargetingActiveEP10CPlayerPed", &CCamera_IsTargetingActive_hook, &CCamera_IsTargetingActive);
     CHook::InlineHook("_ZN4CPad24CycleWeaponRightJustDownEv", &CPad__CycleWeaponRightJustDown_hook, &CPad__CycleWeaponRightJustDown);

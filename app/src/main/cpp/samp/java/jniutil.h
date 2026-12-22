@@ -44,8 +44,28 @@ public:
 
     void ShowDialog(int dialogStyle, int dialogID, char* title, char* text, char* button1, char* button2);
 
-	void ShowEditObject();
-	void HideEditObject();
+    void ShowEditObject();
+    void HideEditObject();
+
+    void SetHudVisible(bool visible);
+    void UpdateHud(
+        int hp,
+        int armour,
+        int money,
+        int wanted,
+        int weaponId,
+        int ammoClip,
+        int ammoTotal,
+        int online,
+        bool inVehicle,
+        int speed,
+        int gear,
+        int carHp,
+        bool engineOn,
+        bool lightsOn,
+        bool locked,
+        int mileage,
+        bool aimActive);
 
     jobject activity = nullptr;
     jmethodID s_setPauseState = nullptr;
@@ -61,4 +81,6 @@ public:
     jmethodID s_exitGame = nullptr;
     jmethodID s_showEditObject = nullptr;
     jmethodID s_hideEditObject = nullptr;
+    jmethodID s_setHudVisible = nullptr;
+    jmethodID s_updateHud = nullptr;
 };

@@ -84,6 +84,9 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
     s_showEditObject = env->GetMethodID(clas, "showEditObject", "()V");
     s_hideEditObject = env->GetMethodID(clas, "hideEditObject", "()V");
 
+    s_setHudVisible = env->GetMethodID(clas, "setHudVisible", "(Z)V");
+    s_updateHud = env->GetMethodID(clas, "updateHud", "(IIIIIIIIZIIIZZZIZ)V");
+
     env->DeleteLocalRef(clas);
 }
 
@@ -243,4 +246,47 @@ void CJavaWrapper::HideEditObject()
     }
     if (!activity || !s_hideEditObject) return;
     jni.get()->CallVoidMethod(this->activity, this->s_hideEditObject);
+}
+
+void CJavaWrapper::SetHudVisible(bool visible)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_setHudVisible) return;
+    jni.get()->CallVoidMethod(this->activity, this->s_setHudVisible, visible ? JNI_TRUE : JNI_FALSE);
+}
+
+void CJavaWrapper::UpdateHud(
+    int hp,
+    int armour,
+    int money,
+    int wanted,
+    int weaponId,
+    int ammoClip,
+    int ammoTotal,
+    int online,
+    bool inVehicle,
+    int speed,
+    int gear,
+    int carHp,
+    bool engineOn,
+    bool lightsOn,
+    bool locked,
+    int mileage,
+    bool aimActive)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_updateHud) return;
+    jni.get()->CallVoidMethod(
+        this->activity,
+        this->s_updateHud,
+        hp, armour, money, wanted,
+        weaponId, ammoClip, ammoTotal,
+        online,
+        inVehicle ? JNI_TRUE : JNI_FALSE,
+        speed, gear, carHp,
+        engineOn ? JNI_TRUE : JNI_FALSE,
+        lightsOn ? JNI_TRUE : JNI_FALSE,
+        locked ? JNI_TRUE : JNI_FALSE,
+        mileage,
+        aimActive ? JNI_TRUE : JNI_FALSE);
 }

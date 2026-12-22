@@ -13,6 +13,7 @@
 #include "Pickups.h"
 #include "game/Models/ModelInfo.h"
 #include "game/Collision/Collision.h"
+#include "World.h"
 
 void ApplySAMPPatchesInGame();
 void InitScripting();
@@ -553,9 +554,16 @@ void CGame::DisableRaceCheckpoint()
 	m_bRaceCheckpointsEnabled = false;
 }
 
+int g_iLocalWantedLevel = 0;
+
 void CGame::SetWantedLevel(uint8_t level)
 {
-	//CHook::WriteMemory(g_libGTASA+0x2BDF6E, (uintptr_t)&level, 1);
+	g_iLocalWantedLevel = (level > 6) ? 6 : level;
+	uintptr_t wanted = CHook::CallFunction<uintptr_t>(g_libGTASA + (VER_x32 ? 0x0 : 0x4F0454), -1); // FindPlayerWanted
+	if (wanted)
+	{
+		CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0 : 0x505D2C), wanted, static_cast<int>(g_iLocalWantedLevel)); // CWanted::SetWantedLevel
+	}
 }
 
 void CGame::EnableStuntBonus(bool bEnable)
@@ -591,7 +599,7 @@ void CGame::ResetLocalMoney()
 // 0.3.7
 int CGame::GetLocalMoney()
 {
-	return 0;
+	return CWorld::Players[0].Score;
 }
 // 0.3.7
 void CGame::DisableEnterExits()

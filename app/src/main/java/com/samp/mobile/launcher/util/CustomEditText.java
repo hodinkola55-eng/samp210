@@ -24,8 +24,10 @@ public class CustomEditText extends EditText {
 
     @Override
     public boolean onKeyPreIme(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            ((SAMP)mContext).onEventBackPressed();
+        if (keyCode == KeyEvent.KEYCODE_BACK && event != null && event.getAction() == KeyEvent.ACTION_UP) {
+            if (mContext instanceof SAMP) {
+                ((SAMP) mContext).onEventBackPressed();
+            }
             return true;
         }
         return false;

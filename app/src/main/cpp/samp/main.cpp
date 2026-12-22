@@ -1,4 +1,5 @@
 ﻿#include <jni.h>
+#include <cmath>
 #include <pthread.h>
 #include <syscall.h>
 
@@ -173,6 +174,10 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 	if (signum == SIGABRT) raise(signum);
 }
 
+extern int g_iLocalWantedLevel;
+void SetAimToggleState(bool enabled);
+bool IsAimToggleActive();
+
 void DoInitStuff()
 {
 	if (bGameInited == false)
@@ -215,6 +220,7 @@ void DoInitStuff()
 			DoDebugStuff();
 		}
 
+		if (pJavaWrapper) pJavaWrapper->SetHudVisible(true);
 		bGameInited = true;
 	}
 
@@ -244,11 +250,46 @@ extern "C" {
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_onEventBackPressed(JNIEnv *pEnv, jobject thiz)
 	{
-		if(pSettings && pJavaWrapper)
+		if(pJavaWrapper)
 		{
-			if(pSettings->Get().iAndroidKeyboard)
-				pJavaWrapper->HideKeyboard();
+			pJavaWrapper->HideKeyboard();
 		}
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetAimState(JNIEnv* pEnv, jobject thiz, jboolean enabled)
+	{
+		SetAimToggleState(enabled == JNI_TRUE);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeCycleWeapon(JNIEnv* pEnv, jobject thiz)
+	{
+		if (!pGame) return;
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		if (!pPed || !pPed->m_pPed || pPed->IsInVehicle()) return;
+		int curSlot = static_cast<int>(pPed->m_pPed->m_nActiveWeaponSlot);
+		if (curSlot < 0 || curSlot >= 13) curSlot = 0;
+		for (int offset = 1; offset <= 12; ++offset)
+		{
+			int idx = (curSlot + offset) % 13;
+			CWeapon& w = pPed->m_pPed->m_aWeapons[idx];
+			bool hasWeapon = (idx == 0) || (w.dwType != 0 && (static_cast<int>(w.dwType) <= 15 || static_cast<int>(w.dwType) == 46 || w.dwAmmo > 0 || w.dwAmmoInClip > 0));
+			if (hasWeapon)
+			{
+				CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0 : 0x59B7B0), pPed->m_pPed, idx);
+				break;
+			}
+		}
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleEngine(JNIEnv* pEnv, jobject thiz)
+	{
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_SUBMISSION] = true;
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleLights(JNIEnv* pEnv, jobject thiz)
+	{
+		if (!pGame) return;
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		if (!pPed || !pPed->IsInVehicle()) return;
+		CVehicleGTA* pVeh = pPed->GetGtaVehicle();
+		if (!pVeh) return;
+		pVeh->m_nVehicleFlags.bLightsOn = !pVeh->m_nVehicleFlags.bLightsOn;
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_ui_dialog_DialogManager_sendDialogResponse(JNIEnv* pEnv, jobject thiz, jint i3, jint i, jint i2, jbyteArray str)
 	{
@@ -270,6 +311,139 @@ extern "C" {
 	}
 }
 
+static void UpdateHudTelemetry()
+{
+	if (!pJavaWrapper || !pGame || !bGameInited) return;
+
+	uint32_t now = GetTickCount();
+	static bool s_hasSent = false;
+	static uint32_t s_lastTick = 0;
+	if (s_hasSent && (now - s_lastTick) < 100) return;
+
+	uint32_t dtMs = s_hasSent ? (now - s_lastTick) : 0;
+	if (dtMs > 500) dtMs = 500;
+	s_lastTick = now;
+
+	CPlayerPed* pPed = pGame->FindPlayerPed();
+	if (!pPed || !pPed->m_pPed) return;
+
+	int hp = static_cast<int>(pPed->GetHealth() + 0.5f);
+	if (hp < 0) hp = 0;
+	if (hp > 100) hp = 100;
+
+	int armour = static_cast<int>(pPed->GetArmour() + 0.5f);
+	if (armour < 0) armour = 0;
+	if (armour > 100) armour = 100;
+
+	int money = pGame->GetLocalMoney();
+	int wanted = g_iLocalWantedLevel;
+	if (wanted < 0) wanted = 0;
+	if (wanted > 5) wanted = 5;
+
+	int weaponId = 0;
+	int ammoClip = 0;
+	int ammoTotal = 0;
+	CWeapon* pSlot = pPed->GetCurrentWeaponSlot();
+	if (pSlot)
+	{
+		weaponId = static_cast<int>(pSlot->dwType);
+		ammoClip = static_cast<int>(pSlot->dwAmmoInClip);
+		ammoTotal = static_cast<int>(pSlot->dwAmmo);
+	}
+
+	int online = 1;
+	if (pNetGame && pNetGame->GetPlayerPool())
+	{
+		online = pNetGame->GetPlayerPool()->GetTotalPlayers();
+	}
+
+	bool inVehicle = pPed->IsInVehicle();
+	int speed = 0;
+	int gear = 0;
+	int carHp = 100;
+	bool engineOn = false;
+	bool lightsOn = false;
+	bool locked = false;
+	int mileage = 0;
+
+	static CVehicleGTA* s_lastVeh = nullptr;
+	static double s_mileageMeters = 0.0;
+
+	if (inVehicle)
+	{
+		CVehicleGTA* pVeh = pPed->GetGtaVehicle();
+		if (pVeh)
+		{
+			if (pVeh != s_lastVeh)
+			{
+				s_lastVeh = pVeh;
+				s_mileageMeters = 0.0;
+			}
+			CVector& v = pVeh->GetMoveSpeed();
+			float speedUnits = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+			float speedKmh = speedUnits * 180.0f;
+			speed = static_cast<int>(speedKmh + 0.5f);
+			if (speed < 0) speed = 0;
+
+			if (dtMs > 0)
+			{
+				s_mileageMeters += static_cast<double>(speedUnits * 50.0f) * (static_cast<double>(dtMs) * 0.001);
+			}
+			mileage = static_cast<int>(s_mileageMeters / 1000.0);
+
+			if (speed <= 0) gear = 0;
+			else if (pVeh->m_nCurrentGear == 0) gear = -1;
+			else gear = static_cast<int>(pVeh->m_nCurrentGear);
+
+			float rawHp = (pVeh->fHealth - 250.0f) / 7.5f;
+			if (rawHp < 0.0f) rawHp = 0.0f;
+			if (rawHp > 100.0f) rawHp = 100.0f;
+			carHp = static_cast<int>(rawHp + 0.5f);
+
+			engineOn = pVeh->m_nVehicleFlags.bEngineOn != 0;
+			lightsOn = pVeh->m_nVehicleFlags.bLightsOn != 0;
+			locked = static_cast<int>(pVeh->m_nDoorLock) >= 2;
+
+			CVehicle* pSampVeh = pPed->GetCurrentVehicle();
+			if (pSampVeh)
+			{
+				if (pSampVeh->m_bDoorsLocked || pSampVeh->m_bIsLocked) locked = true;
+			}
+		}
+	}
+	else
+	{
+		s_lastVeh = nullptr;
+		s_mileageMeters = 0.0;
+	}
+
+	bool aimActive = IsAimToggleActive();
+
+	struct HudSnapshot {
+		int hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online;
+		bool inVehicle;
+		int speed, gear, carHp;
+		bool engineOn, lightsOn, locked;
+		int mileage;
+		bool aimActive;
+		bool operator==(const HudSnapshot&) const = default;
+	};
+	static HudSnapshot s_prev{};
+	HudSnapshot cur{
+		hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online,
+		inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive
+	};
+
+	if (!s_hasSent || !(cur == s_prev))
+	{
+		s_prev = cur;
+		s_hasSent = true;
+		pJavaWrapper->UpdateHud(
+			hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online,
+			inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive);
+	}
+}
+
 void MainLoop()
 {
 	if (!pGame || pGame->bIsGameExiting) return;
@@ -288,6 +462,7 @@ void MainLoop()
 		pAudioStream->Process();
 	}
 
+	UpdateHudTelemetry();
 }
 
 void InitGui()

@@ -268,6 +268,7 @@ void ApplyGlobalPatches()
     CHook::RET("_ZN4CHud23DrawBustedWastedMessageEv"); // CHud::DrawBustedWastedMessage // ПОТРАЧЕНО
     CHook::RET("_ZN4CHud14SetHelpMessageEPKcPtbbbj"); // CHud::SetHelpMessage
     CHook::RET("_ZN4CHud24SetHelpMessageStatUpdateEhtff"); // CHud::SetHelpMessageStatUpdate
+    CHook::RET("_ZN17CWidgetPlayerInfo4DrawEv"); // Hide vanilla top-right HUD (custom GREEN CITY RP HUD)
     CHook::RET("_ZN6CCheat16ProcessCheatMenuEv"); // CCheat::ProcessCheatMenu
     CHook::RET("_ZN6CCheat13ProcessCheatsEv"); // CCheat::ProcessCheats
     CHook::RET("_ZN6CCheat16AddToCheatStringEc"); // CCheat::AddToCheatString
