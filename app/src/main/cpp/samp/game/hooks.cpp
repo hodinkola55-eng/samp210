@@ -1,6 +1,9 @@
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
+#include <atomic>
 #include "../main.h"
+
+extern bool bGameInited;
 #include "../vendor/armhook/patch.h"
 #include "game.h"
 #include "../net/netgame.h"
@@ -142,6 +145,41 @@ void Render2dStuff_hook()
     if (pUI) pUI->render();
     return;
 }*/
+extern std::atomic<bool> g_bCustomPauseOpen;
+extern std::atomic<bool> g_bCustomMapOpen;
+void OpenCustomPauseMenu();
+
+void (*MobileMenu__InitForPause)(uintptr_t thiz);
+void MobileMenu__InitForPause_hook(uintptr_t thiz)
+{
+    if (bGameInited && pNetGame && pGame && !pGame->bIsGameExiting)
+    {
+        OpenCustomPauseMenu();
+        return;
+    }
+    MobileMenu__InitForPause(thiz);
+}
+
+void (*MobileMenu__Render)(uintptr_t thiz);
+void MobileMenu__Render_hook(uintptr_t thiz)
+{
+    if (g_bCustomPauseOpen.load() || g_bCustomMapOpen.load())
+    {
+        return;
+    }
+    MobileMenu__Render(thiz);
+}
+
+void (*MobileMenu__Update)(uintptr_t thiz);
+void MobileMenu__Update_hook(uintptr_t thiz)
+{
+    if (g_bCustomPauseOpen.load() || g_bCustomMapOpen.load())
+    {
+        return;
+    }
+    MobileMenu__Update(thiz);
+}
+
 void Render2dStuff()
 {
     if( CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x001BB7F4 + 1 : 0x24EA90)) ) // emu_IsAltRenderTarget()
@@ -154,6 +192,20 @@ void Render2dStuff()
     RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(rwBLENDINVSRCALPHA));
     RwRenderStateSet(rwRENDERSTATEFOGENABLE, RWRSTATE(rwRENDERSTATENARENDERSTATE));
     RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
+
+    if (g_bCustomMapOpen.load())
+    {
+#if !VER_x32
+        CHook::CallFunction<void>(g_libGTASA + 0x368A58, 0.016f); // Menu_MapUpdate(dt)
+        CHook::CallFunction<void>(g_libGTASA + 0x3699C0);         // Menu_MapRender()
+#endif
+        return;
+    }
+
+    if (g_bCustomPauseOpen.load())
+    {
+        return;
+    }
 
     //((void (*)()) (g_libGTASA + (VER_x32 ? 0x00437B0C + 1 : 0x51CFF0)))(); // CHud::DrawRadar
     //CHook::CallFunction<void>("_ZN4CHud14DrawScriptTextEh", true);
@@ -1893,6 +1945,9 @@ void InstallHooks()
     CHook::Redirect("_Z10GetTexturePKc", &CUtil::GetTexture);
 
     CHook::InlineHook("_ZN14MainMenuScreen6OnExitEv", &MainMenuScreen__OnExit_hook, &MainMenuScreen__OnExit);
+    CHook::InlineHook("_ZN10MobileMenu12InitForPauseEv", &MobileMenu__InitForPause_hook, &MobileMenu__InitForPause);
+    CHook::InlineHook("_ZN10MobileMenu6RenderEv", &MobileMenu__Render_hook, &MobileMenu__Render);
+    CHook::InlineHook("_ZN10MobileMenu6UpdateEv", &MobileMenu__Update_hook, &MobileMenu__Update);
 
     CHook::InlineHook("_ZN17CTaskSimpleUseGun17RemoveStanceAnimsEP4CPedf", &CTaskSimpleUseGun__RemoveStanceAnims_hook, &CTaskSimpleUseGun__RemoveStanceAnims);
 

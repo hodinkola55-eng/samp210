@@ -1,0 +1,586 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pause_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone">
+
+    <!-- FULL PAUSE SCREEN (Obsidian AFK) -->
+    <FrameLayout
+        android:id="@+id/pause_main_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#B006090E"
+        android:clickable="true"
+        android:focusable="true">
+
+        <!-- TOP-LEFT: Brand & Player Info -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/launcher_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="9dp">
+
+            <View
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/hud_ind_green" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:letterSpacing="0.06"
+                    android:text="GREEN CITY RP · Москва"
+                    android:textColor="#F3F6FA"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/pause_player_info"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:fontFamily="@font/montserrat_regular"
+                    android:text="Игрок [0]"
+                    android:textColor="#8A94A6"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- TOP-RIGHT: Map Button -->
+        <LinearLayout
+            android:id="@+id/pause_btn_map"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="16dp"
+            android:layout_marginEnd="20dp"
+            android:background="@drawable/launcher_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <View
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/hud_ind_green" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_bold"
+                android:letterSpacing="0.04"
+                android:text="КАРТА"
+                android:textColor="#F3F6FA"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- CENTER: AFK Badge + Timer + Resume -->
+        <LinearLayout
+            android:layout_width="320dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/launcher_dialog_bg"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="26dp"
+            android:paddingTop="24dp"
+            android:paddingEnd="26dp"
+            android:paddingBottom="22dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/launcher_badge"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="4dp">
+
+                <View
+                    android:id="@+id/pause_afk_dot"
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="7dp"
+                    android:background="@drawable/hud_ind_amber" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:letterSpacing="0.14"
+                    android:text="АФК"
+                    android:textColor="#FBBF24"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/pause_afk_timer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:fontFamily="@font/montserrat_bold"
+                android:letterSpacing="0.04"
+                android:text="00:00"
+                android:textColor="#F3F6FA"
+                android:textSize="40sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="@font/montserrat_regular"
+                android:text="Время в паузе · сервер на связи"
+                android:textColor="#7D8898"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/pause_btn_resume"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/launcher_btn_primary"
+                android:fontFamily="@font/montserrat_bold"
+                android:letterSpacing="0.08"
+                android:stateListAnimator="@null"
+                android:text="ПРОДОЛЖИТЬ"
+                android:textColor="#04150E"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- BOTTOM-LEFT: Settings -->
+        <LinearLayout
+            android:id="@+id/pause_btn_settings"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="20dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/launcher_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="8dp"
+                android:alpha="0.85"
+                android:src="@drawable/ic_settingsmenu" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_bold"
+                android:letterSpacing="0.04"
+                android:text="НАСТРОЙКИ"
+                android:textColor="#F3F6FA"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- BOTTOM-RIGHT: Exit -->
+        <LinearLayout
+            android:id="@+id/pause_btn_exit"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/launcher_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <TextView
+                android:id="@+id/pause_btn_exit_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_bold"
+                android:letterSpacing="0.04"
+                android:text="ВЫЙТИ"
+                android:textColor="#F87171"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- IN-GAME SETTINGS PANEL (Graphics / Controls / Audio) -->
+    <FrameLayout
+        android:id="@+id/pause_settings_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#CC06090E"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="580dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/launcher_dialog_bg"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <!-- Header & Tabs -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:text="Настройки"
+                    android:textColor="#F3F6FA"
+                    android:textSize="16sp" />
+
+                <Space
+                    android:layout_width="16dp"
+                    android:layout_height="1dp" />
+
+                <TextView
+                    android:id="@+id/tab_gfx"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/launcher_badge"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="Графика"
+                    android:textColor="#34D399"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tab_controls"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/launcher_btn_secondary"
+                    android:fontFamily="@font/montserrat_medium"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="Управление"
+                    android:textColor="#9AA5B4"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tab_audio"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/launcher_btn_secondary"
+                    android:fontFamily="@font/montserrat_medium"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="Звук"
+                    android:textColor="#9AA5B4"
+                    android:textSize="11sp" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/settings_btn_done"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/launcher_btn_primary"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:gravity="center"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="Готово"
+                    android:textColor="#04150E"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="10dp"
+                android:background="#1AFFFFFF" />
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <!-- GRAPHICS PAGE -->
+                    <LinearLayout
+                        android:id="@+id/page_gfx"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:letterSpacing="0.08"
+                            android:text="ПРЕСЕТ ГРАФИКИ"
+                            android:textColor="#6B7686"
+                            android:textSize="9sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <TextView android:id="@+id/preset_low" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Низкая" android:textColor="#9AA5B4" android:textSize="11sp" />
+                            <TextView android:id="@+id/preset_med" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Средняя" android:textColor="#9AA5B4" android:textSize="11sp" />
+                            <TextView android:id="@+id/preset_high" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_badge" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Высокая" android:textColor="#34D399" android:textSize="11sp" />
+                            <TextView android:id="@+id/preset_ultra" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Ультра" android:textColor="#9AA5B4" android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:letterSpacing="0.08"
+                            android:text="АТМОСФЕРА И ЦВЕТОКОРРЕКЦИЯ"
+                            android:textColor="#6B7686"
+                            android:textSize="9sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <TextView android:id="@+id/atmo_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Стандарт" android:textColor="#9AA5B4" android:textSize="11sp" />
+                            <TextView android:id="@+id/atmo_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Кино" android:textColor="#9AA5B4" android:textSize="11sp" />
+                            <TextView android:id="@+id/atmo_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_badge" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Сочная" android:textColor="#34D399" android:textSize="11sp" />
+                            <TextView android:id="@+id/atmo_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Неон" android:textColor="#9AA5B4" android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <!-- Sliders row 1 -->
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="14dp" android:layout_weight="1" android:orientation="vertical">
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Разрешение 3D" android:textColor="#E5EBF2" android:textSize="11sp" />
+                                    <TextView android:id="@+id/val_res" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="90%" android:textColor="#10B981" android:textSize="11sp" />
+                                </LinearLayout>
+                                <androidx.appcompat.widget.AppCompatSeekBar android:id="@+id/seek_res" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="50" android:progress="40" android:progressDrawable="@drawable/seekbar_drawable" android:splitTrack="false" android:thumb="@drawable/seekbar_thumb" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Дальность прорисовки" android:textColor="#E5EBF2" android:textSize="11sp" />
+                                    <TextView android:id="@+id/val_dd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="85%" android:textColor="#10B981" android:textSize="11sp" />
+                                </LinearLayout>
+                                <androidx.appcompat.widget.AppCompatSeekBar android:id="@+id/seek_dd" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="70" android:progress="55" android:progressDrawable="@drawable/seekbar_drawable" android:splitTrack="false" android:thumb="@drawable/seekbar_thumb" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Sliders row 2 -->
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="14dp" android:layout_weight="1" android:orientation="vertical">
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Яркость" android:textColor="#E5EBF2" android:textSize="11sp" />
+                                    <TextView android:id="@+id/val_bri" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="62%" android:textColor="#10B981" android:textSize="11sp" />
+                                </LinearLayout>
+                                <androidx.appcompat.widget.AppCompatSeekBar android:id="@+id/seek_bri" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="80" android:progress="42" android:progressDrawable="@drawable/seekbar_drawable" android:splitTrack="false" android:thumb="@drawable/seekbar_thumb" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Насыщенность" android:textColor="#E5EBF2" android:textSize="11sp" />
+                                    <TextView android:id="@+id/val_boost" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="55%" android:textColor="#10B981" android:textSize="11sp" />
+                                </LinearLayout>
+                                <androidx.appcompat.widget.AppCompatSeekBar android:id="@+id/seek_boost" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:max="100" android:progress="55" android:progressDrawable="@drawable/seekbar_drawable" android:splitTrack="false" android:thumb="@drawable/seekbar_thumb" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Quality toggles row -->
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_regular" android:text="Тени" android:textColor="#8A94A6" android:textSize="10sp" />
+                                <TextView android:id="@+id/btn_shadows" android:layout_width="match_parent" android:layout_height="34dp" android:layout_marginTop="4dp" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Чёткие" android:textColor="#F3F6FA" android:textSize="11sp" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_regular" android:text="Отражения авто" android:textColor="#8A94A6" android:textSize="10sp" />
+                                <TextView android:id="@+id/btn_carref" android:layout_width="match_parent" android:layout_height="34dp" android:layout_marginTop="4dp" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Средние" android:textColor="#F3F6FA" android:textSize="11sp" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_regular" android:text="Эффекты" android:textColor="#8A94A6" android:textSize="10sp" />
+                                <TextView android:id="@+id/btn_fx" android:layout_width="match_parent" android:layout_height="34dp" android:layout_marginTop="4dp" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Высокие" android:textColor="#F3F6FA" android:textSize="11sp" />
+                            </LinearLayout>
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_regular" android:text="Лимит FPS" android:textColor="#8A94A6" android:textSize="10sp" />
+                                <TextView android:id="@+id/btn_fps" android:layout_width="match_parent" android:layout_height="34dp" android:layout_marginTop="4dp" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="60 FPS" android:textColor="#34D399" android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- CONTROLS PAGE -->
+                    <LinearLayout
+                        android:id="@+id/page_controls"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Чувствительность камеры" android:textColor="#E5EBF2" android:textSize="12sp" />
+                            <TextView android:id="@+id/val_sens" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="50%" android:textColor="#10B981" android:textSize="12sp" />
+                        </LinearLayout>
+                        <androidx.appcompat.widget.AppCompatSeekBar android:id="@+id/seek_sens" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:max="90" android:progress="40" android:progressDrawable="@drawable/seekbar_drawable" android:splitTrack="false" android:thumb="@drawable/seekbar_thumb" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:letterSpacing="0.08"
+                            android:text="УПРАВЛЕНИЕ ТРАНСПОРТОМ"
+                            android:textColor="#6B7686"
+                            android:textSize="9sp" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="6dp" android:orientation="horizontal">
+                            <TextView android:id="@+id/steer_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Аналог" android:textColor="#9AA5B4" android:textSize="11sp" />
+                            <TextView android:id="@+id/steer_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/launcher_badge" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Кнопки" android:textColor="#34D399" android:textSize="11sp" />
+                            <TextView android:id="@+id/steer_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/launcher_btn_secondary" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Наклон" android:textColor="#9AA5B4" android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="10dp" android:gravity="center_vertical">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Автоприцел" android:textColor="#E5EBF2" android:textSize="12sp" />
+                            <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_autoaim" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textOff="" android:textOn="" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#12FFFFFF" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Инверсия камеры по Y" android:textColor="#E5EBF2" android:textSize="12sp" />
+                            <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_inverty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textOff="" android:textOn="" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#12FFFFFF" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Вибрация" android:textColor="#E5EBF2" android:textSize="12sp" />
+                            <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_vib" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textOff="" android:textOn="" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- AUDIO PAGE -->
+                    <LinearLayout
+                        android:id="@+id/page_audio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Громкость эффектов (SFX)" android:textColor="#E5EBF2" android:textSize="12sp" />
+                            <TextView android:id="@+id/val_sfx" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="80%" android:textColor="#10B981" android:textSize="12sp" />
+                        </LinearLayout>
+                        <androidx.appcompat.widget.AppCompatSeekBar android:id="@+id/seek_sfx" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:max="100" android:progress="80" android:progressDrawable="@drawable/seekbar_drawable" android:splitTrack="false" android:thumb="@drawable/seekbar_thumb" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Громкость радио и музыки" android:textColor="#E5EBF2" android:textSize="12sp" />
+                            <TextView android:id="@+id/val_music" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="60%" android:textColor="#10B981" android:textSize="12sp" />
+                        </LinearLayout>
+                        <androidx.appcompat.widget.AppCompatSeekBar android:id="@+id/seek_music" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:max="100" android:progress="60" android:progressDrawable="@drawable/seekbar_drawable" android:splitTrack="false" android:thumb="@drawable/seekbar_thumb" />
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="16dp" android:background="#12FFFFFF" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_medium" android:text="Выключить весь звук (Mute)" android:textColor="#E5EBF2" android:textSize="12sp" />
+                            <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_mute" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textOff="" android:textOn="" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                </FrameLayout>
+            </ScrollView>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- FULLSCREEN MAP OVERLAY (transparent, passes touches directly to GTA map) -->
+    <FrameLayout
+        android:id="@+id/pause_map_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/map_btn_back"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="18dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/launcher_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_bold"
+                android:text="← НАЗАД"
+                android:textColor="#F3F6FA"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/launcher_card"
+            android:fontFamily="@font/montserrat_medium"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:text="Тап — метка  ·  Щипок — масштаб"
+            android:textColor="#C5CFD9"
+            android:textSize="10sp" />
+    </FrameLayout>
+
+</FrameLayout>

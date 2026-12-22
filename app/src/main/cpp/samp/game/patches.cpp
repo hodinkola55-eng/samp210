@@ -73,13 +73,17 @@ void readVehiclesAudioSettings()
 
 void ApplyFPSPatch(uint8_t fps)
 {
+    if (fps < 20) fps = 20;
+    if (fps > 144) fps = 144;
 #if VER_x32
     CHook::WriteMemory(g_libGTASA + 0x005E49E0, (uintptr_t)& fps, 1);
 	CHook::WriteMemory(g_libGTASA + 0x005E492E, (uintptr_t)& fps, 1);
 #else
-    CHook::WriteMemory(g_libGTASA + 0x70A38C, "\xE9\x0F\x1E\x32", 4);
-    CHook::WriteMemory(g_libGTASA + 0x70A43C, "\xE8\x0F\x1E\x32", 4);
-    CHook::WriteMemory(g_libGTASA + 0x70A458, "\xE9\x0F\x1E\x32", 4);
+    uint32_t movW9 = 0x52800009u | (static_cast<uint32_t>(fps) << 5);
+    uint32_t movW8 = 0x52800008u | (static_cast<uint32_t>(fps) << 5);
+    CHook::WriteMemory(g_libGTASA + 0x70A38C, (uintptr_t)&movW9, 4);
+    CHook::WriteMemory(g_libGTASA + 0x70A43C, (uintptr_t)&movW8, 4);
+    CHook::WriteMemory(g_libGTASA + 0x70A458, (uintptr_t)&movW9, 4);
 #endif
 
     FLog("New fps limit = %d", fps);

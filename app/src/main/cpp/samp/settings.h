@@ -57,6 +57,28 @@ struct stSettings
 	int iFPSCount;
 
 	bool iDialog;
+
+	// graphics
+	int iGfxPreset;       // 0=Low, 1=Med, 2=High, 3=Ultra, 4=Custom
+	int iResolution;      // 50..100
+	int iDrawDistance;    // 30..100
+	int iShadows;         // 0=Off, 1=Classic, 2=High
+	int iCarReflections;  // 0..3
+	int iFxQuality;       // 0..3
+	int iBrightness;      // 20..100
+	int iAtmosphere;      // 0=Vanilla, 1=Cinema, 2=Vibrant, 3=Night
+	int iColorBoost;      // 0..100
+
+	// controls
+	int iSensitivity;     // 10..100
+	bool bInvertY;
+	int iSteeringMode;    // 0=Analog, 1=Buttons, 2=Tilt
+	bool bVibration;
+
+	// audio
+	int iSfxVolume;       // 0..100
+	int iMusicVolume;     // 0..100
+	bool bMute;
 };
 
 class CSettings

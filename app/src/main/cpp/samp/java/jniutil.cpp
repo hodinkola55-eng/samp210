@@ -85,6 +85,7 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
     s_hideEditObject = env->GetMethodID(clas, "hideEditObject", "()V");
 
     s_setHudVisible = env->GetMethodID(clas, "setHudVisible", "(Z)V");
+    s_showPauseMenu = env->GetMethodID(clas, "showPauseMenu", "(ZLjava/lang/String;I)V");
     s_updateHud = env->GetMethodID(clas, "updateHud", "(IIIIIIIIZIIIZZZIZ)V");
 
     env->DeleteLocalRef(clas);
@@ -253,6 +254,19 @@ void CJavaWrapper::SetHudVisible(bool visible)
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_setHudVisible) return;
     jni.get()->CallVoidMethod(this->activity, this->s_setHudVisible, visible ? JNI_TRUE : JNI_FALSE);
+}
+
+void CJavaWrapper::ShowPauseMenu(bool show, const char* nick, int playerId)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showPauseMenu) return;
+    JNIEnv* env = jni.get();
+    jstring jnick = env->NewStringUTF(nick ? nick : "");
+    if (jnick && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_showPauseMenu, show ? JNI_TRUE : JNI_FALSE, jnick, playerId);
+    }
+    if (jnick) env->DeleteLocalRef(jnick);
 }
 
 void CJavaWrapper::UpdateHud(

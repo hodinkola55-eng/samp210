@@ -883,6 +883,8 @@ void CGame::Process() {
         }
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005B28D8 + 1 : 0x6D6E34)))(); // CPostEffects::Update()
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x0041EF78 + 1 : 0x502ADC)))(); // CTimeCycle::Update() crash without
+        extern void ApplyVisualEnhancer();
+        ApplyVisualEnhancer();
         // CPopCycle::Update()
 
         // CInterestingEvents::ScanForNearbyEntities

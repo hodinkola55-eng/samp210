@@ -7,7 +7,7 @@
 
 
 class RQVector {
-
+public:
     union {
         struct {
             float x;

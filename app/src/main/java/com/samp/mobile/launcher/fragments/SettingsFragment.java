@@ -40,6 +40,10 @@ public class SettingsFragment extends Fragment {
     private TextView mFPSText;
     private TextView mVersionText;
     private TextView mCacheStatusText;
+    private final TextView[] mPresetBtns = new TextView[4];
+    private final TextView[] mAtmoBtns = new TextView[4];
+    private int mGfxPreset = 2;
+    private int mAtmo = 2;
     private boolean mSuppressNickWatcher = false;
 
     @Override
@@ -57,6 +61,24 @@ public class SettingsFragment extends Fragment {
         mFPSText = view.findViewById(R.id.fps_count);
         mVersionText = view.findViewById(R.id.settings_version_text);
         mCacheStatusText = view.findViewById(R.id.settings_cache_status);
+        mPresetBtns[0] = view.findViewById(R.id.l_preset_0);
+        mPresetBtns[1] = view.findViewById(R.id.l_preset_1);
+        mPresetBtns[2] = view.findViewById(R.id.l_preset_2);
+        mPresetBtns[3] = view.findViewById(R.id.l_preset_3);
+        mAtmoBtns[0] = view.findViewById(R.id.l_atmo_0);
+        mAtmoBtns[1] = view.findViewById(R.id.l_atmo_1);
+        mAtmoBtns[2] = view.findViewById(R.id.l_atmo_2);
+        mAtmoBtns[3] = view.findViewById(R.id.l_atmo_3);
+
+        for (int i = 0; i < 4; i++) {
+            final int p = i;
+            mPresetBtns[i].setOnClickListener(v -> applyGfxPreset(p));
+            mAtmoBtns[i].setOnClickListener(v -> {
+                mAtmo = p;
+                writeIni("graphics", "atmosphere", String.valueOf(p));
+                syncGfxChips();
+            });
+        }
 
         ConfigValidator.validateConfigFiles(requireContext());
 
@@ -138,6 +160,44 @@ public class SettingsFragment extends Fragment {
         return view;
     }
 
+    private void applyGfxPreset(int preset) {
+        mGfxPreset = preset;
+        int res = 90, dd = 85, sh = 2, cr = 2, fx = 2, bri = 62, atmo = 2, boost = 55;
+        if (preset == 0) { res = 60; dd = 45; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 35; }
+        else if (preset == 1) { res = 80; dd = 65; sh = 1; cr = 1; fx = 1; bri = 60; atmo = 2; boost = 45; }
+        else if (preset == 3) { res = 100; dd = 100; sh = 2; cr = 3; fx = 3; bri = 64; atmo = 1; boost = 75; }
+        mAtmo = atmo;
+        try {
+            ConfigValidator.validateConfigFiles(requireContext());
+            File file = new File(requireContext().getExternalFilesDir(null), "SAMP/settings.ini");
+            if (file.exists()) {
+                Wini wini = new Wini(file);
+                wini.put("graphics", "preset", preset);
+                wini.put("graphics", "resolution", res);
+                wini.put("graphics", "draw_distance", dd);
+                wini.put("graphics", "shadows", sh);
+                wini.put("graphics", "car_reflections", cr);
+                wini.put("graphics", "fx_quality", fx);
+                wini.put("graphics", "brightness", bri);
+                wini.put("graphics", "atmosphere", atmo);
+                wini.put("graphics", "color_boost", boost);
+                wini.store();
+            }
+        } catch (IOException ignored) {}
+        syncGfxChips();
+    }
+
+    private void syncGfxChips() {
+        for (int i = 0; i < 4; i++) {
+            boolean pa = (mGfxPreset == i);
+            mPresetBtns[i].setBackgroundResource(pa ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
+            mPresetBtns[i].setTextColor(Color.parseColor(pa ? "#34D399" : "#9AA5B4"));
+            boolean aa = (mAtmo == i);
+            mAtmoBtns[i].setBackgroundResource(aa ? R.drawable.launcher_badge : R.drawable.launcher_btn_secondary);
+            mAtmoBtns[i].setTextColor(Color.parseColor(aa ? "#34D399" : "#9AA5B4"));
+        }
+    }
+
     private void writeIni(String section, String key, String value) {
         try {
             ConfigValidator.validateConfigFiles(requireContext());
@@ -179,5 +239,17 @@ public class SettingsFragment extends Fragment {
         boolean hasCache = Config.hasGameCache(requireContext());
         mCacheStatusText.setText(hasCache ? "Установлен" : "Не найден");
         mCacheStatusText.setTextColor(Color.parseColor(hasCache ? "#10B981" : "#F59E0B"));
+
+        try {
+            File file = new File(requireContext().getExternalFilesDir(null), "SAMP/settings.ini");
+            if (file.exists()) {
+                Wini wini = new Wini(file);
+                String pv = wini.get("graphics", "preset");
+                String av = wini.get("graphics", "atmosphere");
+                if (pv != null) mGfxPreset = Integer.parseInt(pv.trim());
+                if (av != null) mAtmo = Integer.parseInt(av.trim());
+            }
+        } catch (Exception ignored) {}
+        syncGfxChips();
     }
 }

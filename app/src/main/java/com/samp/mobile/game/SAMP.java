@@ -13,6 +13,7 @@ import com.samp.mobile.game.ui.CustomKeyboard;
 import com.samp.mobile.game.ui.LoadingScreen;
 import com.samp.mobile.game.ui.dialog.DialogManager;
 import com.samp.mobile.game.ui.hud.HudManager;
+import com.samp.mobile.game.ui.hud.PauseMenuManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.SignatureChecker;
 
@@ -36,6 +37,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private AttachEdit mAttachEdit;
     private LoadingScreen mLoadingScreen;
     private HudManager mHud;
+    private PauseMenuManager mPauseMenu;
 
     public native void sendDialogResponse(int i, int i2, int i3, byte[] str);
     private native void nativeSetAimState(boolean enabled);
@@ -43,6 +45,17 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private native void nativeToggleEngine();
     private native void nativeToggleLights();
     private native void nativeToggleLock();
+    private native void nativeOpenPause();
+    private native void nativeResumeGame();
+    private native void nativeSetMapOpen(boolean open);
+    private native void nativeExitGame();
+    private native void nativeApplySettings(
+            int preset, int resolution, int drawDist, int shadows, int carRef, int fxQuality,
+            int brightness, int atmosphere, int colorBoost,
+            int sensitivity, boolean invertY, int steering, boolean vibration,
+            int sfxVol, int musicVol, boolean mute,
+            int fpsLimit, boolean autoAim
+    );
 
     public static SAMP getInstance() {
         return instance;
@@ -123,6 +136,19 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
+    private void showPauseMenu(boolean show, String nick, int playerId) {
+        runOnUiThread(() -> {
+            if (mPauseMenu == null) return;
+            if (show) {
+                if (mHud != null) mHud.setVisible(false);
+                mPauseMenu.show(nick, playerId);
+            } else {
+                mPauseMenu.hide();
+                if (mHud != null && mHudStarted) mHud.setVisible(true);
+            }
+        });
+    }
+
     public void setPauseState(boolean pause) {
         runOnUiThread(new Runnable() {
             @Override
@@ -137,6 +163,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                         mDialog.showWithOldContent();
                     if (mAttachEdit != null && mAttachEdit.isShow)
                         mAttachEdit.showWithoutReset();
+                    if (mPauseMenu != null && mPauseMenu.isVisible()) {
+                        mPauseMenu.hide();
+                    }
                     if (mHud != null && mHudStarted) mHud.setVisible(true);
                 }
             }
@@ -330,6 +359,42 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             }
         });
 
+        mPauseMenu = new PauseMenuManager(this, new PauseMenuManager.Callbacks() {
+            @Override
+            public void onResumeGame() {
+                try { nativeResumeGame(); } catch (UnsatisfiedLinkError ignored) {}
+            }
+
+            @Override
+            public void onSetMapOpen(boolean open) {
+                try { nativeSetMapOpen(open); } catch (UnsatisfiedLinkError ignored) {}
+            }
+
+            @Override
+            public void onExitGame() {
+                try { nativeExitGame(); } catch (UnsatisfiedLinkError ignored) {}
+                exitGame();
+            }
+
+            @Override
+            public void onApplySettings(
+                    int preset, int resolution, int drawDist, int shadows, int carRef, int fxQuality,
+                    int brightness, int atmosphere, int colorBoost,
+                    int sensitivity, boolean invertY, int steering, boolean vibration,
+                    int sfxVol, int musicVol, boolean mute,
+                    int fpsLimit, boolean autoAim) {
+                try {
+                    nativeApplySettings(
+                            preset, resolution, drawDist, shadows, carRef, fxQuality,
+                            brightness, atmosphere, colorBoost,
+                            sensitivity, invertY, steering, vibration,
+                            sfxVol, musicVol, mute,
+                            fpsLimit, autoAim
+                    );
+                } catch (UnsatisfiedLinkError ignored) {}
+            }
+        });
+
         mAttachEdit = new AttachEdit(this);
 
         mDialog = new DialogManager(this);
@@ -377,15 +442,28 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     @Override
     public void onBackPressed() {
-        super.onBackPressed();
+        if (mPauseMenu != null && mPauseMenu.handleBack()) {
+            return;
+        }
+        if (mHudStarted) {
+            try { nativeOpenPause(); } catch (UnsatisfiedLinkError ignored) {}
+            return;
+        }
         onEventBackPressed();
     }
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if(keyCode == KeyEvent.KEYCODE_BACK)
-        {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (mPauseMenu != null && mPauseMenu.handleBack()) {
+                return true;
+            }
+            if (mHudStarted) {
+                try { nativeOpenPause(); } catch (UnsatisfiedLinkError ignored) {}
+                return true;
+            }
             onEventBackPressed();
+            return true;
         }
         return super.onKeyDown(keyCode, event);
     }
@@ -407,6 +485,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         Log.i(TAG, "**** onDestroy");
         if (mHud != null) {
             mHud.destroy();
+        }
+        if (mPauseMenu != null) {
+            mPauseMenu.destroy();
         }
         if (mHeightProvider != null) {
             try {

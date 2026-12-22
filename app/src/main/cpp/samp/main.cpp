@@ -175,8 +175,271 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 	if (signum == SIGABRT) raise(signum);
 }
 
+#include "game/TimeCycle.h"
+#include "game/Timer.h"
+
 static std::atomic<int> g_pendingCarCmds{0};
 static std::atomic<bool> g_pendingCycleWeapon{false};
+static std::atomic<bool> g_pendingApplySettings{false};
+static std::atomic<int> g_pendingPauseAction{0}; // 1=open, 2=resume, 3=map_open, 4=map_close, 5=exit
+
+std::atomic<bool> g_bCustomPauseOpen{false};
+std::atomic<bool> g_bCustomMapOpen{false};
+static bool g_bMapAssetsLoaded = false;
+
+static inline uint16_t ClampU16Color(float v) {
+	if (v < 0.0f) return 0;
+	if (v > 255.0f) return 255;
+	return static_cast<uint16_t>(v + 0.5f);
+}
+
+static inline float ClampFloat(float v, float lo, float hi) {
+	if (v < lo) return lo;
+	if (v > hi) return hi;
+	return v;
+}
+
+static inline int ClampInt(int v, int lo, int hi) {
+	if (v < lo) return lo;
+	if (v > hi) return hi;
+	return v;
+}
+
+static void SetMobileSetting(int idx, int val) {
+#if !VER_x32
+	if (idx < 0 || idx >= 37 || !g_libGTASA) return;
+	auto* pVal = reinterpret_cast<int32_t*>(g_libGTASA + 0x8BEB38 + static_cast<uintptr_t>(idx) * 0x28 + 0x10);
+	*pVal = val;
+#else
+	(void)idx; (void)val;
+#endif
+}
+
+void ApplyFPSPatch(uint8_t fps);
+
+void ApplyAllEngineSettings() {
+	if (!pSettings || !g_libGTASA) return;
+	stSettings& s = pSettings->Get();
+
+	int res = ClampInt(s.iResolution, 50, 100);
+	int dd = ClampInt(s.iDrawDistance, 30, 100);
+	int sh = ClampInt(s.iShadows, 0, 2);
+	int carRef = ClampInt(s.iCarReflections, 0, 3);
+	int fx = ClampInt(s.iFxQuality, 0, 3);
+	int bri = ClampInt(s.iBrightness, 20, 100);
+	int sens = ClampInt(s.iSensitivity, 10, 100);
+	int steer = ClampInt(s.iSteeringMode, 0, 2);
+	int sfx = s.bMute ? 0 : ClampInt(s.iSfxVolume, 0, 100);
+	int mus = s.bMute ? 0 : ClampInt(s.iMusicVolume, 0, 100);
+	int fps = ClampInt(s.iFPSCount, 20, 144);
+
+	SetMobileSetting(0, fx);            // MOB_VS
+	SetMobileSetting(1, res);           // MOB_RES
+	SetMobileSetting(2, dd);            // MOB_DD
+	SetMobileSetting(3, steer);         // FEC_STE
+	SetMobileSetting(5, sh);            // MOB_SH
+	SetMobileSetting(6, s.bAutoAim ? 0 : 1); // MOB_TAR (0=lock-on, 1=free)
+	SetMobileSetting(7, carRef);        // CAR_REF
+	SetMobileSetting(11, sfx);          // FEA_SFX
+	SetMobileSetting(12, mus);          // FEA_MUS
+	SetMobileSetting(15, s.bInvertY ? 1 : 0); // FEC_ILU
+	SetMobileSetting(16, bri);          // FED_BRI
+	SetMobileSetting(25, sens);         // MOB_JYX
+	SetMobileSetting(26, sens);         // MOB_JYY
+	SetMobileSetting(27, sens);         // MOB_TW1
+	SetMobileSetting(28, sens);         // MOB_TW2
+	SetMobileSetting(29, s.bVibration ? 1 : 0); // MOB_VIB
+	SetMobileSetting(31, sens);         // MOB_MSX
+	SetMobileSetting(32, sens);         // MOB_MSY
+
+#if !VER_x32
+	// Fx_c::SetFxQuality
+	uintptr_t g_fx = *reinterpret_cast<uintptr_t*>(g_libGTASA + 0xA062A8);
+	if (g_fx) {
+		CHook::CallFunction<void>(g_libGTASA + 0x436B44, g_fx, fx);
+	}
+
+	// CAudioEngine volumes (0..64)
+	uintptr_t audioEngine = g_libGTASA + 0xBB65F8;
+	int8_t sfx64 = static_cast<int8_t>((sfx * 64) / 100);
+	int8_t mus64 = static_cast<int8_t>((mus * 64) / 100);
+	CHook::CallFunction<void>(g_libGTASA + 0x49B314, audioEngine, sfx64);
+	CHook::CallFunction<void>(g_libGTASA + 0x49B2F4, audioEngine, mus64);
+
+	// Camera mouse/touch sensitivity scalars
+	float sensScale = 0.0012f + (static_cast<float>(sens) / 100.0f) * 0.0055f;
+	*reinterpret_cast<float*>(g_libGTASA + 0xBBB680) = sensScale;
+	*reinterpret_cast<float*>(g_libGTASA + 0xBBB684) = s.bInvertY ? -sensScale : sensScale;
+#endif
+
+	ApplyFPSPatch(static_cast<uint8_t>(fps));
+	FLog("Engine settings applied: preset=%d res=%d dd=%d sh=%d carRef=%d fx=%d atmo=%d sens=%d sfx=%d mus=%d mute=%d fps=%d",
+		s.iGfxPreset, res, dd, sh, carRef, fx, s.iAtmosphere, sens, sfx, mus, s.bMute ? 1 : 0, fps);
+}
+
+void ApplyVisualEnhancer() {
+	if (!pSettings || g_bCustomMapOpen.load()) return;
+	const stSettings& s = pSettings->Get();
+	CColourSet& c = CTimeCycle::m_CurrentColours;
+
+	// Draw distance & fog pushback (always applied)
+	float ddNorm = ClampFloat(static_cast<float>(s.iDrawDistance) / 100.0f, 0.30f, 1.0f);
+	float farScale = 0.55f + ddNorm * 0.90f; // 0.82x..1.45x
+	c.m_fFarClip = ClampFloat(c.m_fFarClip * farScale, 280.0f, 1900.0f);
+	float fogScale = 0.50f + ddNorm * 1.15f; // push muddy fog cleanly back
+	c.m_fFogStart = ClampFloat(c.m_fFogStart * fogScale, 20.0f, c.m_fFarClip * 0.88f);
+	c.m_fLodDistMult = ClampFloat(c.m_fLodDistMult * (0.75f + ddNorm * 0.55f), 0.7f, 2.2f);
+
+	// Shadow contrast
+	if (s.iShadows <= 0) {
+		c.m_nShadowStrength = 0;
+		c.m_nLightShadowStrength = 0;
+		c.m_nPoleShadowStrength = 0;
+	} else if (s.iShadows == 2) {
+		c.m_nShadowStrength = ClampU16Color(c.m_nShadowStrength * 1.32f);
+		c.m_nLightShadowStrength = ClampU16Color(c.m_nLightShadowStrength * 1.25f);
+	}
+
+	// Brightness nudge
+	float briMult = 0.78f + (ClampFloat(static_cast<float>(s.iBrightness), 20.0f, 100.0f) / 100.0f) * 0.44f;
+	float boost = ClampFloat(static_cast<float>(s.iColorBoost) / 100.0f, 0.0f, 1.0f);
+
+	if (s.iAtmosphere == 1) {
+		// Cinema: deeper contrast, warm sun highlights, crisp cool-blue zenith sky
+		float amb = 0.90f * briMult;
+		float dir = (1.10f + 0.22f * boost) * briMult;
+		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 1.02f, 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 0.98f, 0.0f, 255.0f);
+		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 0.94f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed = ClampFloat(c.m_fAmbientBeforeBrightnessRed * dir * 1.08f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dir * 1.01f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue = ClampFloat(c.m_fAmbientBeforeBrightnessBlue * dir * 0.90f, 0.0f, 255.0f);
+
+		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * (0.78f - 0.10f * boost));
+		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * (0.94f + 0.04f * boost));
+		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * (1.14f + 0.16f * boost) + 10.0f * boost);
+		c.m_nSkyBottomRed = ClampU16Color(c.m_nSkyBottomRed * 1.06f + 6.0f * boost);
+		c.m_nSkyBottomBlue = ClampU16Color(c.m_nSkyBottomBlue * 0.98f);
+
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.15f + 0.20f * boost), 0.1f, 3.0f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.18f + 0.22f * boost), 0.1f, 3.5f);
+		c.m_fWaterGreen = ClampFloat(c.m_fWaterGreen * 1.08f, 0.0f, 255.0f);
+		c.m_fWaterBlue = ClampFloat(c.m_fWaterBlue * (1.12f + 0.10f * boost), 0.0f, 255.0f);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.06f + 0.12f * boost), 0.5f, 2.0f);
+		c.m_vRedGrade.x = ClampFloat(c.m_vRedGrade.x + 0.06f * boost, 0.5f, 1.6f);
+		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.04f * boost, 0.5f, 1.6f);
+	} else if (s.iAtmosphere == 2) {
+		// Vibrant (BR-style crisp daylight): clean skies, clear shadows, punchy greens/blues, less mud
+		float amb = (1.03f + 0.08f * boost) * briMult;
+		float dir = (1.12f + 0.18f * boost) * briMult;
+		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 0.99f, 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 1.03f, 0.0f, 255.0f);
+		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 1.04f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed = ClampFloat(c.m_fAmbientBeforeBrightnessRed * dir, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dir * 1.02f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue = ClampFloat(c.m_fAmbientBeforeBrightnessBlue * dir * 1.03f, 0.0f, 255.0f);
+
+		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * 0.85f);
+		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * (1.05f + 0.08f * boost));
+		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * (1.18f + 0.18f * boost) + 12.0f * boost);
+		c.m_nSkyBottomBlue = ClampU16Color(c.m_nSkyBottomBlue * (1.06f + 0.08f * boost));
+		c.m_fWaterGreen = ClampFloat(c.m_fWaterGreen * (1.10f + 0.12f * boost), 0.0f, 255.0f);
+		c.m_fWaterBlue = ClampFloat(c.m_fWaterBlue * (1.15f + 0.15f * boost), 0.0f, 255.0f);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.12f + 0.18f * boost), 0.1f, 3.0f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.12f + 0.15f * boost), 0.1f, 3.5f);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.10f + 0.15f * boost), 0.5f, 2.2f);
+		c.m_fFogStart = ClampFloat(c.m_fFogStart * 1.15f, 20.0f, c.m_fFarClip * 0.90f);
+		c.m_vGreenGrade.y = ClampFloat(c.m_vGreenGrade.y + 0.05f * boost, 0.5f, 1.6f);
+		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.06f * boost, 0.5f, 1.6f);
+	} else if (s.iAtmosphere == 3) {
+		// Clean Emerald-Night: crisp cool tones, glowing headlights & lamps
+		float amb = 0.84f * briMult;
+		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 0.86f, 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 1.04f, 0.0f, 255.0f);
+		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 1.14f, 0.0f, 255.0f);
+		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * 0.72f);
+		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * 0.96f);
+		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * 1.22f + 10.0f * boost);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.30f + 0.30f * boost), 0.1f, 3.5f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.35f + 0.30f * boost), 0.1f, 4.0f);
+		c.m_vGreenGrade.y = ClampFloat(c.m_vGreenGrade.y + 0.05f * boost, 0.5f, 1.6f);
+		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.10f * boost, 0.5f, 1.6f);
+	} else {
+		// Vanilla + user brightness only
+		if (fabsf(briMult - 1.0f) > 0.02f) {
+			c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * briMult, 0.0f, 255.0f);
+			c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * briMult, 0.0f, 255.0f);
+			c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * briMult, 0.0f, 255.0f);
+		}
+	}
+}
+
+void OpenCustomPauseMenu() {
+	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
+	if (g_bCustomPauseOpen.load()) return;
+	g_bCustomPauseOpen.store(true);
+	g_bCustomMapOpen.store(false);
+	CTimer::StartUserPause();
+
+	int playerId = 0;
+	const char* nick = pSettings ? pSettings->Get().szNickName : "";
+	if (pNetGame && pNetGame->GetPlayerPool()) {
+		playerId = pNetGame->GetPlayerPool()->GetLocalPlayerID();
+	}
+	if (pJavaWrapper) {
+		pJavaWrapper->ShowPauseMenu(true, nick, playerId);
+	}
+}
+
+void ResumeFromCustomPause() {
+	if (g_bCustomMapOpen.load()) {
+#if !VER_x32
+		uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+		if (g_bMapAssetsLoaded) {
+			CHook::CallFunction<void>(g_libGTASA + 0x3574EC, gMobileMenu); // MobileMenu::Unload
+			g_bMapAssetsLoaded = false;
+		}
+		CHook::CallFunction<void>(g_libGTASA + 0x3682F0); // Menu_SwitchOffToGame
+#endif
+		g_bCustomMapOpen.store(false);
+	}
+	if (g_bCustomPauseOpen.load()) {
+		g_bCustomPauseOpen.store(false);
+		CTimer::EndUserPause();
+	}
+	if (pJavaWrapper) {
+		pJavaWrapper->ShowPauseMenu(false, "", 0);
+	}
+}
+
+void SetCustomMapOpen(bool open) {
+	if (!bGameInited || !pGame) return;
+#if !VER_x32
+	uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+	if (open && !g_bCustomMapOpen.load()) {
+		if (!g_bCustomPauseOpen.load()) {
+			g_bCustomPauseOpen.store(true);
+			CTimer::StartUserPause();
+		}
+		CHook::CallFunction<void>(g_libGTASA + 0x367F3C); // Menu_SwitchOnFromGame
+		CHook::CallFunction<void>(g_libGTASA + 0x368994); // Menu_MapInitPause
+		if (!g_bMapAssetsLoaded) {
+			CHook::CallFunction<void>(g_libGTASA + 0x35729C, gMobileMenu); // MobileMenu::Load
+			g_bMapAssetsLoaded = true;
+		}
+		g_bCustomMapOpen.store(true);
+	} else if (!open && g_bCustomMapOpen.load()) {
+		g_bCustomMapOpen.store(false);
+		if (g_bMapAssetsLoaded) {
+			CHook::CallFunction<void>(g_libGTASA + 0x3574EC, gMobileMenu); // MobileMenu::Unload
+			g_bMapAssetsLoaded = false;
+		}
+		CHook::CallFunction<void>(g_libGTASA + 0x3682F0); // Menu_SwitchOffToGame
+	}
+#else
+	g_bCustomMapOpen.store(open);
+#endif
+}
 
 extern int g_iLocalWantedLevel;
 void SetAimToggleState(bool enabled);
@@ -226,6 +489,7 @@ void DoInitStuff()
 		}
 
 		if (pJavaWrapper) pJavaWrapper->SetHudVisible(true);
+		ApplyAllEngineSettings();
 		bGameInited = true;
 	}
 
@@ -285,6 +549,53 @@ extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleLock(JNIEnv* pEnv, jobject thiz)
 	{
 		g_pendingCarCmds.fetch_or(4);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeOpenPause(JNIEnv* pEnv, jobject thiz)
+	{
+		g_pendingPauseAction.store(1);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeResumeGame(JNIEnv* pEnv, jobject thiz)
+	{
+		g_pendingPauseAction.store(2);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetMapOpen(JNIEnv* pEnv, jobject thiz, jboolean open)
+	{
+		g_pendingPauseAction.store(open == JNI_TRUE ? 3 : 4);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeExitGame(JNIEnv* pEnv, jobject thiz)
+	{
+		g_pendingPauseAction.store(5);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeApplySettings(
+		JNIEnv* pEnv, jobject thiz,
+		jint preset, jint resolution, jint drawDist, jint shadows, jint carRef, jint fxQuality,
+		jint brightness, jint atmosphere, jint colorBoost,
+		jint sensitivity, jboolean invertY, jint steering, jboolean vibration,
+		jint sfxVol, jint musicVol, jboolean mute,
+		jint fpsLimit, jboolean autoAim)
+	{
+		if (pSettings) {
+			stSettings& s = pSettings->Get();
+			s.iGfxPreset = preset;
+			s.iResolution = resolution;
+			s.iDrawDistance = drawDist;
+			s.iShadows = shadows;
+			s.iCarReflections = carRef;
+			s.iFxQuality = fxQuality;
+			s.iBrightness = brightness;
+			s.iAtmosphere = atmosphere;
+			s.iColorBoost = colorBoost;
+			s.iSensitivity = sensitivity;
+			s.bInvertY = (invertY == JNI_TRUE);
+			s.iSteeringMode = steering;
+			s.bVibration = (vibration == JNI_TRUE);
+			s.iSfxVolume = sfxVol;
+			s.iMusicVolume = musicVol;
+			s.bMute = (mute == JNI_TRUE);
+			s.iFPSCount = fpsLimit;
+			s.bAutoAim = (autoAim == JNI_TRUE);
+		}
+		g_pendingApplySettings.store(true);
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_ui_dialog_DialogManager_sendDialogResponse(JNIEnv* pEnv, jobject thiz, jint i3, jint i, jint i2, jbyteArray str)
 	{
@@ -468,6 +779,28 @@ static void ProcessPendingHudActions()
 		if (cmds & 1) pNetGame->SendChatCommand("/en");
 		if (cmds & 2) pNetGame->SendChatCommand("/light");
 		if (cmds & 4) pNetGame->SendChatCommand("/lk");
+	}
+
+	if (g_pendingApplySettings.exchange(false))
+	{
+		ApplyAllEngineSettings();
+	}
+
+	int pauseAct = g_pendingPauseAction.exchange(0);
+	if (pauseAct == 1) {
+		OpenCustomPauseMenu();
+	} else if (pauseAct == 2) {
+		ResumeFromCustomPause();
+	} else if (pauseAct == 3) {
+		SetCustomMapOpen(true);
+	} else if (pauseAct == 4) {
+		SetCustomMapOpen(false);
+	} else if (pauseAct == 5) {
+		if (pGame) pGame->bIsGameExiting = true;
+		if (pNetGame && pNetGame->GetRakClient()) {
+			pNetGame->GetRakClient()->Disconnect(0);
+		}
+		if (pJavaWrapper) pJavaWrapper->exitGame();
 	}
 }
 

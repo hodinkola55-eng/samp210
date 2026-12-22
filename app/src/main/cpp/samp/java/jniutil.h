@@ -48,6 +48,7 @@ public:
     void HideEditObject();
 
     void SetHudVisible(bool visible);
+    void ShowPauseMenu(bool show, const char* nick, int playerId);
     void UpdateHud(
         int hp,
         int armour,
@@ -82,5 +83,6 @@ public:
     jmethodID s_showEditObject = nullptr;
     jmethodID s_hideEditObject = nullptr;
     jmethodID s_setHudVisible = nullptr;
+    jmethodID s_showPauseMenu = nullptr;
     jmethodID s_updateHud = nullptr;
 };
