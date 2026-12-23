@@ -182,6 +182,7 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 
 static std::atomic<int> g_pendingCarCmds{0};
 static std::atomic<bool> g_pendingCycleWeapon{false};
+static std::atomic<int> g_pendingPadKey{-1};
 static std::atomic<bool> g_pendingApplySettings{false};
 static std::atomic<int> g_pendingPauseAction{0}; // 1=open, 2=resume, 3=map_open, 4=map_close, 5=exit
 
@@ -832,7 +833,7 @@ void DoInitStuff()
 
 		pUI->splashscreen()->setVisible(false);
 		pUI->chat()->setVisible(true);
-		pUI->buttonpanel()->setVisible(true);
+		pUI->buttonpanel()->setVisible(false);
 
 		pGame->Initialize();
 		pGame->SetMaxStats();
@@ -931,6 +932,12 @@ extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleLock(JNIEnv* pEnv, jobject thiz)
 	{
 		g_pendingCarCmds.fetch_or(4);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeTriggerPadKey(JNIEnv* pEnv, jobject thiz, jint keyId)
+	{
+		if (keyId >= 0 && keyId < (ePadKeys::SIZE + 4)) {
+			g_pendingPadKey.store(static_cast<int>(keyId));
+		}
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeOpenPause(JNIEnv* pEnv, jobject thiz)
 	{
@@ -1040,9 +1047,18 @@ static void UpdateHudTelemetry()
 	}
 
 	int online = 1;
+	int playerId = 0;
+	int ping = 0;
 	if (pNetGame && pNetGame->GetPlayerPool())
 	{
+		if (pNetGame->GetGameState() == GAMESTATE_CONNECTED && pNetGame->GetRakClient())
+		{
+			pNetGame->UpdatePlayerScoresAndPings();
+		}
 		online = pNetGame->GetPlayerPool()->GetTotalPlayers();
+		playerId = static_cast<int>(pNetGame->GetPlayerPool()->GetLocalPlayerID());
+		ping = pNetGame->GetPlayerPool()->GetLocalPlayerPing();
+		if (ping < 0) ping = 0;
 	}
 
 	bool inVehicle = pPed->IsInVehicle();
@@ -1108,7 +1124,7 @@ static void UpdateHudTelemetry()
 	bool aimActive = IsAimToggleActive();
 
 	struct HudSnapshot {
-		int hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online;
+		int hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online, playerId, ping;
 		bool inVehicle;
 		int speed, gear, carHp;
 		bool engineOn, lightsOn, locked;
@@ -1118,7 +1134,7 @@ static void UpdateHudTelemetry()
 	};
 	static HudSnapshot s_prev{};
 	HudSnapshot cur{
-		hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online,
+		hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online, playerId, ping,
 		inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive
 	};
 
@@ -1127,7 +1143,7 @@ static void UpdateHudTelemetry()
 		s_prev = cur;
 		s_hasSent = true;
 		pJavaWrapper->UpdateHud(
-			hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online,
+			hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online, playerId, ping,
 			inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive);
 	}
 }
@@ -1161,6 +1177,12 @@ static void ProcessPendingHudActions()
 		if (cmds & 1) pNetGame->SendChatCommand("/en");
 		if (cmds & 2) pNetGame->SendChatCommand("/light");
 		if (cmds & 4) pNetGame->SendChatCommand("/lk");
+	}
+
+	int padKey = g_pendingPadKey.exchange(-1);
+	if (padKey >= 0 && padKey < (ePadKeys::SIZE + 4))
+	{
+		LocalPlayerKeys.bKeys[padKey] = true;
 	}
 
 	if (g_pendingApplySettings.exchange(false))

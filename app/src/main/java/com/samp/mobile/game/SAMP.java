@@ -46,6 +46,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private native void nativeToggleEngine();
     private native void nativeToggleLights();
     private native void nativeToggleLock();
+    private native void nativeTriggerPadKey(int padKeyId);
     private native void nativeOpenPause();
     private native void nativeResumeGame();
     private native void nativeSetMapOpen(boolean open);
@@ -138,6 +139,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             int ammoClip,
             int ammoTotal,
             int online,
+            int playerId,
+            int ping,
             boolean inVehicle,
             int speed,
             int gear,
@@ -151,7 +154,32 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         runOnUiThread(() -> {
             if (mHud != null) {
                 mHud.update(hp, armour, money, wanted, weaponId, ammoClip, ammoTotal,
-                        online, inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive);
+                        online, playerId, ping, inVehicle, speed, gear, carHp,
+                        engineOn, lightsOn, locked, mileage, aimActive);
+            }
+        });
+    }
+
+    private void showHudNotify(String title, String text, int type) {
+        runOnUiThread(() -> {
+            if (mHud != null) {
+                mHud.showNotify(title, text, type);
+            }
+        });
+    }
+
+    private void showHudInteract(String keyLabel, String text, int padKeyId, int durationMs) {
+        runOnUiThread(() -> {
+            if (mHud != null) {
+                mHud.showInteract(keyLabel, text, padKeyId, durationMs);
+            }
+        });
+    }
+
+    private void setHudExtras(int hunger, int fuel, String bonusText) {
+        runOnUiThread(() -> {
+            if (mHud != null) {
+                mHud.setExtras(hunger, fuel, bonusText);
             }
         });
     }
@@ -374,6 +402,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onToggleLock() {
                 try {
                     nativeToggleLock();
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+
+            @Override
+            public void onTriggerPadKey(int padKeyId) {
+                try {
+                    nativeTriggerPadKey(padKeyId);
                 } catch (UnsatisfiedLinkError ignored) {
                 }
             }

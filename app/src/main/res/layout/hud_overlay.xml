@@ -7,30 +7,33 @@
     android:clickable="false"
     android:focusable="false">
 
-    <!-- TOP-RIGHT: MINIMAL OBSIDIAN GREEN CITY RP HUD -->
+    <!-- ==================== TOP-RIGHT: GREEN CITY RP HUD v2 ==================== -->
     <LinearLayout
         android:id="@+id/hud_top_right"
-        android:layout_width="wrap_content"
+        android:layout_width="196dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginEnd="14dp"
         android:gravity="end"
         android:orientation="vertical"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Minimal Brand & Online Header (no heavy pill boxes) -->
+        <!-- Brand Bar: Logo G + GREEN CITY RP + x2 | online | ping -->
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="2dp"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:background="@drawable/gc_hud_brand_bar"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="8dp">
 
-            <View
-                android:layout_width="2.5dp"
-                android:layout_height="9dp"
-                android:background="#FF10B981" />
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/gc_hud_logo_g" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -38,41 +41,46 @@
                 android:layout_marginStart="4dp"
                 android:fontFamily="@font/montserrat_black"
                 android:includeFontPadding="false"
-                android:letterSpacing="0.06"
-                android:shadowColor="#CC000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="4"
+                android:letterSpacing="0.03"
                 android:text="GREEN CITY"
                 android:textColor="#FFFFFFFF"
-                android:textSize="9sp" />
+                android:textSize="8sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="3dp"
-                android:fontFamily="@font/montserrat_bold"
+                android:layout_marginStart="2dp"
+                android:fontFamily="@font/montserrat_black"
                 android:includeFontPadding="false"
-                android:letterSpacing="0.08"
-                android:shadowColor="#CC000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="4"
                 android:text="RP"
-                android:textColor="#FF10B981"
-                android:textSize="9sp" />
+                android:textColor="#FF1EE66C"
+                android:textSize="8sp" />
+
+            <TextView
+                android:id="@+id/hud_bonus_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/gc_hud_bonus_badge"
+                android:fontFamily="@font/montserrat_black"
+                android:includeFontPadding="false"
+                android:paddingStart="4dp"
+                android:paddingTop="1dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="1dp"
+                android:text="x2"
+                android:textColor="#FFFFFFFF"
+                android:textSize="6.5sp" />
 
             <View
-                android:layout_width="1dp"
-                android:layout_height="8dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="5dp"
-                android:background="#55FFFFFF" />
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
-            <ImageView
-                android:layout_width="9dp"
-                android:layout_height="9dp"
-                android:src="@drawable/ic_hud_person" />
+            <View
+                android:layout_width="5.5dp"
+                android:layout_height="5.5dp"
+                android:background="@drawable/gc_hud_online_dot" />
 
             <TextView
                 android:id="@+id/hud_online_val"
@@ -81,84 +89,102 @@
                 android:layout_marginStart="3dp"
                 android:fontFamily="@font/montserrat_bold"
                 android:includeFontPadding="false"
-                android:shadowColor="#CC000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="4"
                 android:text="1"
-                android:textColor="#FFFFFFFF"
-                android:textSize="8.5sp" />
+                android:textColor="#FFD6E4F0"
+                android:textSize="7.5sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/muller_medium"
                 android:includeFontPadding="false"
-                android:shadowColor="#CC000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="4"
                 android:text="/1000"
-                android:textColor="#B3FFFFFF"
-                android:textSize="7.5sp" />
+                android:textColor="#99D6E4F0"
+                android:textSize="6.5sp" />
+
+            <TextView
+                android:id="@+id/hud_ping_val"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFamily="@font/montserrat_bold"
+                android:includeFontPadding="false"
+                android:text="—ms"
+                android:textColor="#FF8EE8AE"
+                android:textSize="6.5sp" />
         </LinearLayout>
 
-        <!-- Main Compact Obsidian Card -->
+        <!-- Status Card -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:id="@+id/hud_status_card"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:background="@drawable/hud_glass_card"
+            android:background="@drawable/gc_hud_status_card"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="7dp"
-            android:paddingTop="6dp"
+            android:paddingTop="7dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="7dp">
 
-            <!-- Real BR Weapon Icon (clickable to cycle) -->
+            <!-- Weapon Slot (tap to cycle) -->
             <LinearLayout
                 android:id="@+id/hud_weapon_slot"
-                android:layout_width="46dp"
-                android:layout_height="wrap_content"
+                android:layout_width="56dp"
+                android:layout_height="68dp"
+                android:background="@drawable/gc_hud_weapon_slot"
                 android:clickable="true"
                 android:focusable="false"
                 android:gravity="center"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:padding="3dp">
 
                 <ImageView
                     android:id="@+id/hud_weapon_icon"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="42dp"
+                    android:layout_height="38dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/weapon_0" />
+
+                <TextView
+                    android:id="@+id/hud_weapon_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="КУЛАК"
+                    android:textColor="#FF98A9BC"
+                    android:textSize="6sp" />
 
                 <TextView
                     android:id="@+id/hud_weapon_ammo"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="1dp"
-                    android:fontFamily="@font/muller_bold"
+                    android:fontFamily="@font/montserrat_black"
                     android:includeFontPadding="false"
-                    android:text="—"
-                    android:textColor="#D9FFFFFF"
-                    android:textSize="7.5sp" />
+                    android:text="∞"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="8sp" />
             </LinearLayout>
 
             <View
                 android:layout_width="0.8dp"
-                android:layout_height="48dp"
+                android:layout_height="56dp"
                 android:layout_marginStart="6dp"
-                android:layout_marginEnd="8dp"
+                android:layout_marginEnd="7dp"
                 android:background="#22FFFFFF" />
 
-            <!-- Money + Thin Crisp Bars + Stars -->
+            <!-- Right Column: Money + Vitals + Wanted Stars -->
             <LinearLayout
-                android:layout_width="112dp"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:orientation="vertical">
 
-                <!-- Money -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -168,18 +194,18 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="@font/montserrat_bold"
+                        android:fontFamily="@font/montserrat_black"
                         android:includeFontPadding="false"
                         android:text="₽"
-                        android:textColor="#FF22C55E"
-                        android:textSize="11sp" />
+                        android:textColor="#FF1EE66C"
+                        android:textSize="10.5sp" />
 
                     <TextView
                         android:id="@+id/hud_money_text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
-                        android:fontFamily="@font/montserrat_bold"
+                        android:fontFamily="@font/montserrat_black"
                         android:includeFontPadding="false"
                         android:text="0"
                         android:textColor="#FFFFFFFF"
@@ -195,15 +221,16 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="8.5dp"
-                        android:layout_height="8.5dp"
-                        android:src="@drawable/ic_hud_heart" />
+                        android:layout_width="10.5dp"
+                        android:layout_height="10.5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_heart" />
 
                     <ProgressBar
                         android:id="@+id/hud_hp_bar"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="0dp"
-                        android:layout_height="3.5dp"
+                        android:layout_height="4.5dp"
                         android:layout_marginStart="4dp"
                         android:layout_weight="1"
                         android:max="100"
@@ -214,32 +241,33 @@
                         android:id="@+id/hud_hp_text"
                         android:layout_width="18dp"
                         android:layout_height="wrap_content"
-                        android:fontFamily="@font/muller_bold"
+                        android:fontFamily="@font/montserrat_bold"
                         android:gravity="end"
                         android:includeFontPadding="false"
                         android:text="100"
-                        android:textColor="#E6FFFFFF"
-                        android:textSize="7.5sp" />
+                        android:textColor="#FFEEF5FC"
+                        android:textSize="7.2sp" />
                 </LinearLayout>
 
-                <!-- Armour -->
+                <!-- Armor -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3.5dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="8.5dp"
-                        android:layout_height="8.5dp"
-                        android:src="@drawable/ic_hud_shield" />
+                        android:layout_width="10.5dp"
+                        android:layout_height="10.5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_shield" />
 
                     <ProgressBar
                         android:id="@+id/hud_armour_bar"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="0dp"
-                        android:layout_height="3.5dp"
+                        android:layout_height="4.5dp"
                         android:layout_marginStart="4dp"
                         android:layout_weight="1"
                         android:max="100"
@@ -250,32 +278,33 @@
                         android:id="@+id/hud_armour_text"
                         android:layout_width="18dp"
                         android:layout_height="wrap_content"
-                        android:fontFamily="@font/muller_bold"
+                        android:fontFamily="@font/montserrat_bold"
                         android:gravity="end"
                         android:includeFontPadding="false"
                         android:text="0"
-                        android:textColor="#E6FFFFFF"
-                        android:textSize="7.5sp" />
+                        android:textColor="#FFEEF5FC"
+                        android:textSize="7.2sp" />
                 </LinearLayout>
 
                 <!-- Hunger -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3.5dp"
+                    android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="8.5dp"
-                        android:layout_height="8.5dp"
-                        android:src="@drawable/ic_hud_hunger" />
+                        android:layout_width="10.5dp"
+                        android:layout_height="10.5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_burger" />
 
                     <ProgressBar
                         android:id="@+id/hud_hunger_bar"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="0dp"
-                        android:layout_height="3.5dp"
+                        android:layout_height="4.5dp"
                         android:layout_marginStart="4dp"
                         android:layout_weight="1"
                         android:max="100"
@@ -286,66 +315,70 @@
                         android:id="@+id/hud_hunger_text"
                         android:layout_width="18dp"
                         android:layout_height="wrap_content"
-                        android:fontFamily="@font/muller_bold"
+                        android:fontFamily="@font/montserrat_bold"
                         android:gravity="end"
                         android:includeFontPadding="false"
                         android:text="100"
-                        android:textColor="#E6FFFFFF"
-                        android:textSize="7.5sp" />
+                        android:textColor="#FFEEF5FC"
+                        android:textSize="7.2sp" />
                 </LinearLayout>
 
-                <!-- 5 Wanted Stars -->
+                <!-- 5 Wanted Stars (PNG from green_city_hud_v2) -->
                 <LinearLayout
                     android:id="@+id/hud_stars_row"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="end"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="5dp"
                     android:orientation="horizontal">
 
                     <ImageView
                         android:id="@+id/hud_star_1"
-                        android:layout_width="9dp"
-                        android:layout_height="9dp"
-                        android:src="@drawable/ic_hud_star_off" />
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_star_off" />
 
                     <ImageView
                         android:id="@+id/hud_star_2"
-                        android:layout_width="9dp"
-                        android:layout_height="9dp"
-                        android:layout_marginStart="2dp"
-                        android:src="@drawable/ic_hud_star_off" />
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_marginStart="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_star_off" />
 
                     <ImageView
                         android:id="@+id/hud_star_3"
-                        android:layout_width="9dp"
-                        android:layout_height="9dp"
-                        android:layout_marginStart="2dp"
-                        android:src="@drawable/ic_hud_star_off" />
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_marginStart="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_star_off" />
 
                     <ImageView
                         android:id="@+id/hud_star_4"
-                        android:layout_width="9dp"
-                        android:layout_height="9dp"
-                        android:layout_marginStart="2dp"
-                        android:src="@drawable/ic_hud_star_off" />
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_marginStart="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_star_off" />
 
                     <ImageView
                         android:id="@+id/hud_star_5"
-                        android:layout_width="9dp"
-                        android:layout_height="9dp"
-                        android:layout_marginStart="2dp"
-                        android:src="@drawable/ic_hud_star_off" />
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_marginStart="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_hud_star_off" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Clean Subtle Date/Time & Money Delta -->
+        <!-- Meta Strip: ID • Date Time + Money Delta -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
-            android:layout_marginEnd="46dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -353,52 +386,112 @@
                 android:id="@+id/hud_money_delta"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:fontFamily="@font/montserrat_bold"
+                android:layout_marginEnd="6dp"
+                android:fontFamily="@font/montserrat_black"
                 android:shadowColor="#CC000000"
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="4"
                 android:text=""
-                android:textSize="9sp"
+                android:textSize="8.5sp"
                 android:visibility="invisible" />
 
-            <TextView
-                android:id="@+id/hud_date_text"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/muller_medium"
+                android:background="@drawable/gc_hud_meta_strip"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp">
+
+                <TextView
+                    android:id="@+id/hud_player_id_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:includeFontPadding="false"
+                    android:text="ID: 0"
+                    android:textColor="#FFC8D8E6"
+                    android:textSize="7sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:includeFontPadding="false"
+                    android:text="•"
+                    android:textColor="#66FFFFFF"
+                    android:textSize="7sp" />
+
+                <TextView
+                    android:id="@+id/hud_date_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/muller_medium"
+                    android:includeFontPadding="false"
+                    android:text="23.12.2026"
+                    android:textColor="#FFC8D8E6"
+                    android:textSize="7sp" />
+
+                <TextView
+                    android:id="@+id/hud_time_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:fontFamily="@font/montserrat_black"
+                    android:includeFontPadding="false"
+                    android:text="00:00"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="7.2sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Mod-driven Toast Notification Card (hidden until called) -->
+        <LinearLayout
+            android:id="@+id/hud_notify_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/gc_hud_notify_ok"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="5dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/hud_notify_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_black"
                 android:includeFontPadding="false"
-                android:shadowColor="#CC000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="4"
-                android:text="22.12.2026"
-                android:textColor="#B3FFFFFF"
+                android:text=""
+                android:textColor="#FFFFFFFF"
                 android:textSize="7.5sp" />
 
             <TextView
-                android:id="@+id/hud_time_text"
-                android:layout_width="wrap_content"
+                android:id="@+id/hud_notify_text"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:fontFamily="@font/montserrat_bold"
+                android:layout_marginTop="1dp"
+                android:fontFamily="@font/muller_medium"
                 android:includeFontPadding="false"
-                android:shadowColor="#CC000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="4"
-                android:text="00:00"
-                android:textColor="#FFFFFFFF"
-                android:textSize="8sp" />
+                android:text=""
+                android:textColor="#FFB7C9DB"
+                android:textSize="7sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ON-FOOT (FIREARM ONLY): AIM TOGGLE BUTTON -->
+    <!-- ==================== ON-FOOT (FIREARM ONLY): AIM TOGGLE BUTTON ==================== -->
     <FrameLayout
         android:id="@+id/hud_aim_button"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:layout_marginEnd="106dp"
         android:layout_marginBottom="92dp"
         android:background="@drawable/hud_circle_btn"
@@ -410,34 +503,83 @@
 
         <ImageView
             android:id="@+id/hud_aim_icon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
             android:layout_gravity="center"
-            android:src="@drawable/ic_hud_aim" />
+            android:scaleType="fitCenter"
+            android:src="@drawable/gc_hud_crosshair" />
     </FrameLayout>
 
-    <!-- BOTTOM-CENTER: SLEEK AUTOMOTIVE SPEEDOMETER -->
+    <!-- ==================== CONTEXTUAL MOD PROMPT (HIDDEN BY DEFAULT) ==================== -->
+    <LinearLayout
+        android:id="@+id/hud_interact_prompt"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/gc_hud_interact_bg"
+        android:clickable="true"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="5dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@+id/hud_speedo_panel"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_goneMarginBottom="18dp">
+
+        <TextView
+            android:id="@+id/hud_interact_key"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/gc_hud_key_badge"
+            android:fontFamily="@font/montserrat_black"
+            android:includeFontPadding="false"
+            android:paddingStart="7dp"
+            android:paddingTop="2.5dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="2.5dp"
+            android:text="ALT"
+            android:textColor="#FF051A0D"
+            android:textSize="8sp" />
+
+        <TextView
+            android:id="@+id/hud_interact_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:fontFamily="@font/montserrat_bold"
+            android:includeFontPadding="false"
+            android:text=""
+            android:textColor="#FFFFFFFF"
+            android:textSize="9sp" />
+    </LinearLayout>
+
+    <!-- ==================== BOTTOM-CENTER: SLEEK AUTOMOTIVE SPEEDOMETER ==================== -->
     <LinearLayout
         android:id="@+id/hud_speedo_panel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"
-        android:background="@drawable/hud_glass_card"
+        android:background="@drawable/gc_hud_status_card"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="6dp"
+        android:paddingStart="9dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="7dp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <!-- Graduated Thin Arc Gauge -->
+        <!-- Gradient Arc Gauge -->
         <FrameLayout
-            android:layout_width="70dp"
-            android:layout_height="70dp">
+            android:layout_width="74dp"
+            android:layout_height="74dp">
 
             <com.samp.mobile.game.ui.hud.SpeedometerView
                 android:id="@+id/hud_speedo_arc"
@@ -453,6 +595,21 @@
                 android:paddingTop="3dp">
 
                 <TextView
+                    android:id="@+id/hud_gear_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/hud_ind_off"
+                    android:fontFamily="@font/montserrat_black"
+                    android:includeFontPadding="false"
+                    android:paddingStart="5dp"
+                    android:paddingTop="0.5dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="0.5dp"
+                    android:text="N"
+                    android:textColor="#FF1EE66C"
+                    android:textSize="6.8sp" />
+
+                <TextView
                     android:id="@+id/hud_speed_val"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -460,7 +617,7 @@
                     android:includeFontPadding="false"
                     android:text="0"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="20sp" />
+                    android:textSize="21sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -471,33 +628,16 @@
                     android:text="KM/H"
                     android:textColor="#80FFFFFF"
                     android:textSize="5.5sp" />
-
-                <TextView
-                    android:id="@+id/hud_gear_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:background="@drawable/hud_ind_off"
-                    android:fontFamily="@font/montserrat_bold"
-                    android:includeFontPadding="false"
-                    android:paddingStart="5dp"
-                    android:paddingTop="1dp"
-                    android:paddingEnd="5dp"
-                    android:paddingBottom="1dp"
-                    android:text="N"
-                    android:textColor="#FF22C55E"
-                    android:textSize="7sp" />
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Right Compact Telemetry Column -->
+        <!-- Right Telemetry Column -->
         <LinearLayout
-            android:layout_width="102dp"
+            android:layout_width="112dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:orientation="vertical">
 
-            <!-- Mileage -->
             <TextView
                 android:id="@+id/hud_mileage_val"
                 android:layout_width="match_parent"
@@ -508,7 +648,7 @@
                 android:letterSpacing="0.06"
                 android:text="000 000 km"
                 android:textColor="#99FFFFFF"
-                android:textSize="7sp" />
+                android:textSize="6.8sp" />
 
             <!-- Fuel -->
             <LinearLayout
@@ -528,7 +668,7 @@
                     android:id="@+id/hud_fuel_bar"
                     style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="0dp"
-                    android:layout_height="3dp"
+                    android:layout_height="3.5dp"
                     android:layout_marginStart="5dp"
                     android:layout_weight="1"
                     android:max="100"
@@ -539,12 +679,12 @@
                     android:id="@+id/hud_fuel_text"
                     android:layout_width="22dp"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/muller_bold"
+                    android:fontFamily="@font/montserrat_bold"
                     android:gravity="end"
                     android:includeFontPadding="false"
                     android:text="—"
-                    android:textColor="#D9FFFFFF"
-                    android:textSize="7sp" />
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="6.8sp" />
             </LinearLayout>
 
             <!-- Car Condition -->
@@ -565,7 +705,7 @@
                     android:id="@+id/hud_carhp_bar"
                     style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="0dp"
-                    android:layout_height="3dp"
+                    android:layout_height="3.5dp"
                     android:layout_marginStart="5dp"
                     android:layout_weight="1"
                     android:max="100"
@@ -576,18 +716,18 @@
                     android:id="@+id/hud_carhp_text"
                     android:layout_width="22dp"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/muller_bold"
+                    android:fontFamily="@font/montserrat_bold"
                     android:gravity="end"
                     android:includeFontPadding="false"
                     android:text="100%"
-                    android:textColor="#D9FFFFFF"
-                    android:textSize="7sp" />
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="6.8sp" />
             </LinearLayout>
 
-            <!-- 4 Real BR Dashboard Icons -->
+            <!-- 4 Dashboard Toggle Buttons -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="22dp"
+                android:layout_height="24dp"
                 android:layout_marginTop="7dp"
                 android:orientation="horizontal">
 

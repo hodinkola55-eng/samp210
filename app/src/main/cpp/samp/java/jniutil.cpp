@@ -87,7 +87,10 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 
     s_setHudVisible = env->GetMethodID(clas, "setHudVisible", "(Z)V");
     s_showPauseMenu = env->GetMethodID(clas, "showPauseMenu", "(ZLjava/lang/String;I)V");
-    s_updateHud = env->GetMethodID(clas, "updateHud", "(IIIIIIIIZIIIZZZIZ)V");
+    s_updateHud = env->GetMethodID(clas, "updateHud", "(IIIIIIIIIIZIIIZZZIZ)V");
+    s_showHudNotify = env->GetMethodID(clas, "showHudNotify", "(Ljava/lang/String;Ljava/lang/String;I)V");
+    s_showHudInteract = env->GetMethodID(clas, "showHudInteract", "(Ljava/lang/String;Ljava/lang/String;II)V");
+    s_setHudExtras = env->GetMethodID(clas, "setHudExtras", "(IILjava/lang/String;)V");
 
     env->DeleteLocalRef(clas);
 }
@@ -289,6 +292,8 @@ void CJavaWrapper::UpdateHud(
     int ammoClip,
     int ammoTotal,
     int online,
+    int playerId,
+    int ping,
     bool inVehicle,
     int speed,
     int gear,
@@ -306,7 +311,7 @@ void CJavaWrapper::UpdateHud(
         this->s_updateHud,
         hp, armour, money, wanted,
         weaponId, ammoClip, ammoTotal,
-        online,
+        online, playerId, ping,
         inVehicle ? JNI_TRUE : JNI_FALSE,
         speed, gear, carHp,
         engineOn ? JNI_TRUE : JNI_FALSE,
@@ -314,4 +319,47 @@ void CJavaWrapper::UpdateHud(
         locked ? JNI_TRUE : JNI_FALSE,
         mileage,
         aimActive ? JNI_TRUE : JNI_FALSE);
+}
+
+void CJavaWrapper::ShowHudNotify(const char* title, const char* text, int type)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showHudNotify) return;
+    JNIEnv* env = jni.get();
+    jstring jt = env->NewStringUTF(title ? title : "");
+    jstring jm = env->NewStringUTF(text ? text : "");
+    if (jt && jm && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_showHudNotify, jt, jm, type);
+    }
+    if (jt) env->DeleteLocalRef(jt);
+    if (jm) env->DeleteLocalRef(jm);
+}
+
+void CJavaWrapper::ShowHudInteract(const char* keyLabel, const char* text, int padKeyId, int durationMs)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showHudInteract) return;
+    JNIEnv* env = jni.get();
+    jstring jk = env->NewStringUTF(keyLabel ? keyLabel : "");
+    jstring jt = env->NewStringUTF(text ? text : "");
+    if (jk && jt && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_showHudInteract, jk, jt, padKeyId, durationMs);
+    }
+    if (jk) env->DeleteLocalRef(jk);
+    if (jt) env->DeleteLocalRef(jt);
+}
+
+void CJavaWrapper::SetHudExtras(int hunger, int fuel, const char* bonusText)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_setHudExtras) return;
+    JNIEnv* env = jni.get();
+    jstring jb = env->NewStringUTF(bonusText ? bonusText : "");
+    if (jb && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_setHudExtras, hunger, fuel, jb);
+    }
+    if (jb) env->DeleteLocalRef(jb);
 }

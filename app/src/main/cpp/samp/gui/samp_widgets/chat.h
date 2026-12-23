@@ -15,10 +15,13 @@ public:
 	virtual void draw(ImGuiRenderer* renderer) override;
 
 	virtual void activateEvent(bool active) override;
+	virtual void touchPushEvent() override;
+	virtual void touchMoveEvent(const ImVec2& delta) override;
 	virtual void touchPopEvent() override;
 	virtual void keyboardEvent(const std::string& input) override;
 
 private:
+	float m_dragDist = 0.0f;
 	void addMessage(const std::string& messsage, const ImColor& color = ImColor(1.0f, 1.0f, 1.0f));
 	void addPlayerMessage(const std::string& message, const std::string& nick, const ImColor& nick_color);
 

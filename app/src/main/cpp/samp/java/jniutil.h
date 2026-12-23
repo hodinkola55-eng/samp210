@@ -59,6 +59,8 @@ public:
         int ammoClip,
         int ammoTotal,
         int online,
+        int playerId,
+        int ping,
         bool inVehicle,
         int speed,
         int gear,
@@ -68,6 +70,9 @@ public:
         bool locked,
         int mileage,
         bool aimActive);
+    void ShowHudNotify(const char* title, const char* text, int type);
+    void ShowHudInteract(const char* keyLabel, const char* text, int padKeyId, int durationMs);
+    void SetHudExtras(int hunger, int fuel, const char* bonusText);
 
     jobject activity = nullptr;
     jmethodID s_setPauseState = nullptr;
@@ -87,4 +92,7 @@ public:
     jmethodID s_setHudVisible = nullptr;
     jmethodID s_showPauseMenu = nullptr;
     jmethodID s_updateHud = nullptr;
+    jmethodID s_showHudNotify = nullptr;
+    jmethodID s_showHudInteract = nullptr;
+    jmethodID s_setHudExtras = nullptr;
 };

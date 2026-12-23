@@ -68,17 +68,9 @@ void CButton::performLayout()
 
 void CButton::draw(ImGuiRenderer* renderer)
 {
-	if (OpenButton == false) return;
-
-	renderer->drawRect(absolutePosition(), absolutePosition() + size(),
-		focused() ? m_colorFocused : m_color, true);
-
-	
-	renderer->drawRect(absolutePosition() + ImVec2(UISettings::outlineSize(), UISettings::outlineSize()),
-		(absolutePosition() + size()) - ImVec2(UISettings::outlineSize(), UISettings::outlineSize()),
-		ImColor(0x64, 0x95, 0xED)/*ImColor(0, 0, 0, 200)*/, false, UISettings::outlineSize());
-
-	Widget::draw(renderer);
+	// Legacy ALT/Y/N/TAB/H drawer removed in GREEN CITY RP v0.8.8.0
+	(void)renderer;
+	return;
 }
 
 void CButton::touchPopEvent()
@@ -113,25 +105,9 @@ void OButton::performLayout()
 
 void OButton::draw(ImGuiRenderer* renderer)
 {
-	if (OpenButton == true)
-	{
-		//Set >> to hide position
-		this->setPosition(ImVec2(-150.0f, -150.0f));
-		return;
-	}
-
-	renderer->drawRect(absolutePosition(), absolutePosition() + size(),
-		focused() ? m_colorFocused : m_color, true);
-
-
-	renderer->drawRect(absolutePosition() + ImVec2(UISettings::outlineSize(), UISettings::outlineSize()),
-		(absolutePosition() + size()) - ImVec2(UISettings::outlineSize(), UISettings::outlineSize()),
-		ImColor(0x64, 0x95, 0xED)/*ImColor(0, 0, 0, 200)*/, false, UISettings::outlineSize());
-
-	Widget::draw(renderer);
-
-	//Set >> to position
-	this->setPosition(ImVec2(15.0f, 15.0f));
+	// Legacy >> toggle button removed in GREEN CITY RP v0.8.8.0
+	(void)renderer;
+	return;
 }
 
 void OButton::touchPopEvent()

@@ -3,6 +3,7 @@
 #include "../../game/game.h"
 #include "../../net/netgame.h"
 #include <algorithm>
+#include <cmath>
 #include "../settings.h"
 #include "java/jniutil.h"
 
@@ -93,11 +94,26 @@ void Chat::activateEvent(bool active)
 	}
 }
 
+void Chat::touchPushEvent()
+{
+	m_dragDist = 0.0f;
+	this->setScrollable(true);
+}
+
+void Chat::touchMoveEvent(const ImVec2& delta)
+{
+	m_dragDist += fabsf(delta.x) + fabsf(delta.y);
+	ListBox::touchMoveEvent(delta);
+}
+
 void Chat::touchPopEvent()
 {
 	if (pUI->playertablist()->visible()) return;
-
-	pUI->keyboard()->show(this);
+	// Open chat keyboard on direct tap anywhere in the chat area, ignore scroll swipes
+	if (m_dragDist < 22.0f)
+	{
+		pUI->keyboard()->show(this);
+	}
 }
 
 void Chat::keyboardEvent(const std::string& input)
