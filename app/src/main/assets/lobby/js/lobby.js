@@ -623,7 +623,7 @@
     btn.addEventListener('click', () => {
       const p = Number(btn.dataset.preset);
       state.settings.preset = p;
-      const presetDd = p === 0 ? 50 : p === 1 ? 70 : p === 3 ? 100 : 85;
+      const presetDd = p === 0 ? 45 : p === 1 ? 60 : p === 3 ? 90 : 75;
       const presetAtmo = p === 0 ? 0 : 1;
       state.settings.drawDistance = presetDd;
       state.settings.atmosphere = presetAtmo;

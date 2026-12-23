@@ -96,14 +96,14 @@ CSettings::CSettings()
 
 	// graphics
 	m_Settings.iGfxPreset = (int)reader.GetInteger("graphics", "preset", 2);
-	m_Settings.iResolution = (int)reader.GetInteger("graphics", "resolution", 90);
-	m_Settings.iDrawDistance = (int)reader.GetInteger("graphics", "draw_distance", 85);
-	m_Settings.iShadows = (int)reader.GetInteger("graphics", "shadows", 2);
-	m_Settings.iCarReflections = (int)reader.GetInteger("graphics", "car_reflections", 3);
+	m_Settings.iResolution = (int)reader.GetInteger("graphics", "resolution", 85);
+	m_Settings.iDrawDistance = (int)reader.GetInteger("graphics", "draw_distance", 75);
+	m_Settings.iShadows = (int)reader.GetInteger("graphics", "shadows", 1);
+	m_Settings.iCarReflections = (int)reader.GetInteger("graphics", "car_reflections", 2);
 	m_Settings.iFxQuality = (int)reader.GetInteger("graphics", "fx_quality", 2);
-	m_Settings.iBrightness = (int)reader.GetInteger("graphics", "brightness", 62);
+	m_Settings.iBrightness = (int)reader.GetInteger("graphics", "brightness", 60);
 	m_Settings.iAtmosphere = (int)reader.GetInteger("graphics", "atmosphere", 1);
-	m_Settings.iColorBoost = (int)reader.GetInteger("graphics", "color_boost", 60);
+	m_Settings.iColorBoost = (int)reader.GetInteger("graphics", "color_boost", 55);
 
 	// controls
 	m_Settings.iSensitivity = (int)reader.GetInteger("controls", "sensitivity", 50);

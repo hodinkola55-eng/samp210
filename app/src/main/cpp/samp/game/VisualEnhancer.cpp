@@ -96,53 +96,55 @@ inline MoscowKeyframe LerpKey(const MoscowKeyframe& a, const MoscowKeyframe& b, 
     return o;
 }
 
-// 24-hour realistic Moscow palette modeled directly after gc_auth_bg.jpg:
-// slate-blue zenith, dusty pewter horizon, deep graphite asphalt, cool shadows, crisp warm lamps.
+// 24-hour realistic Moscow palette modeled directly after gc_auth_bg.jpg.
+// CRITICAL: In GTA SA dynamic entities (peds/cars) receive Ambient_Obj + Directional * N·L,
+// whereas buildings receive Ambient only. Keep Ambient_Obj + Directional well balanced (<= ~195 total)
+// so white faces, hoodies, stripes, and white car paint NEVER clip to pure white.
 const MoscowKeyframe kMoscow24h[] = {
     // 00:00 — Deep readable Moscow indigo night
-    {  0.0f, { 34, 42, 58}, { 62, 70, 86}, { 46, 56, 74},
+    {  0.0f, { 34, 42, 58}, { 38, 44, 56}, { 32, 38, 50},
              { 12, 18, 30}, { 28, 38, 54}, { 22, 30, 44}, { 36, 46, 62}, { 16, 26, 40},
-             0.35f, 2.35f, 2.95f, 150.0f, 140.0f, 130.0f, 680.0f, 115.0f, 1.02f },
+             0.35f, 2.25f, 2.85f, 145.0f, 135.0f, 125.0f, 560.0f, 105.0f, 0.86f },
     // 04:00 — Pre-dawn deep slate
-    {  4.0f, { 36, 44, 60}, { 64, 72, 88}, { 56, 64, 80},
+    {  4.0f, { 36, 44, 60}, { 40, 46, 58}, { 36, 42, 54},
              { 18, 26, 42}, { 44, 52, 68}, { 34, 42, 56}, { 52, 58, 74}, { 22, 32, 46},
-             0.55f, 2.25f, 2.80f, 155.0f, 145.0f, 135.0f, 700.0f, 125.0f, 1.03f },
+             0.55f, 2.15f, 2.70f, 150.0f, 140.0f, 130.0f, 580.0f, 115.0f, 0.87f },
     // 05:30 — Blue hour dawn (gc_auth_bg.jpg mood)
-    {  5.5f, { 46, 54, 68}, { 76, 84, 98}, {116, 98, 88},
-             { 45, 63, 85}, {112,110,118}, { 74, 80, 92}, {128,118,120}, { 38, 52, 68},
-             0.90f, 2.05f, 2.45f, 188.0f, 170.0f, 160.0f, 780.0f, 165.0f, 1.06f },
+    {  5.5f, { 46, 54, 68}, { 46, 52, 62}, { 64, 56, 52},
+             { 45, 63, 85}, {108,108,116}, { 72, 78, 90}, {122,116,120}, { 36, 50, 66},
+             0.85f, 1.95f, 2.35f, 178.0f, 162.0f, 152.0f, 640.0f, 145.0f, 0.90f },
     // 07:30 — Crisp European morning
-    {  7.5f, { 60, 70, 84}, { 90, 98,110}, {210,186,160},
-             { 62, 96,136}, {152,162,174}, {148,154,162}, {210,204,198}, { 48, 74, 96},
-             1.05f, 1.25f, 1.20f, 200.0f, 182.0f, 170.0f, 880.0f, 225.0f, 1.08f },
+    {  7.5f, { 58, 68, 82}, { 52, 58, 66}, {116,104, 92},
+             { 62, 92,128}, {144,152,164}, {138,144,152}, {192,190,188}, { 46, 70, 92},
+             0.95f, 1.20f, 1.15f, 190.0f, 172.0f, 162.0f, 700.0f, 190.0f, 0.92f },
     // 10:30 — Clean late morning
-    { 10.5f, { 68, 78, 92}, { 98,106,118}, {228,220,206},
-             { 58,100,148}, {162,176,192}, {168,176,186}, {224,226,228}, { 50, 82,108},
-             1.00f, 1.05f, 0.90f, 208.0f, 190.0f, 175.0f, 940.0f, 255.0f, 1.10f },
-    // 13:30 — Realistic midday (cool shadows + neutral-warm sun = GTA 5 feel)
-    { 13.5f, { 70, 80, 94}, {100,108,120}, {236,228,214},
-             { 56,102,154}, {164,180,196}, {174,182,192}, {230,232,234}, { 48, 84,112},
-             1.00f, 1.00f, 0.85f, 212.0f, 192.0f, 178.0f, 960.0f, 265.0f, 1.11f },
+    { 10.5f, { 64, 74, 88}, { 56, 62, 70}, {132,126,118},
+             { 58, 94,136}, {152,164,178}, {152,160,170}, {206,210,214}, { 48, 76,102},
+             0.95f, 1.00f, 0.85f, 198.0f, 180.0f, 166.0f, 740.0f, 210.0f, 0.94f },
+    // 13:30 — Realistic midday (cool slate shadows + neutral-warm sun, ZERO ped blowout)
+    { 13.5f, { 66, 76, 90}, { 58, 64, 72}, {136,130,122},
+             { 56, 96,140}, {154,168,184}, {158,166,176}, {212,214,218}, { 46, 78,104},
+             0.95f, 0.95f, 0.80f, 202.0f, 184.0f, 170.0f, 760.0f, 220.0f, 0.94f },
     // 16:30 — Late afternoon clarity
-    { 16.5f, { 62, 72, 88}, { 94,102,114}, {244,210,170},
-             { 58, 94,138}, {162,158,162}, {154,150,154}, {224,200,182}, { 46, 72, 96},
-             1.15f, 1.30f, 1.15f, 210.0f, 188.0f, 176.0f, 920.0f, 235.0f, 1.09f },
+    { 16.5f, { 58, 68, 82}, { 52, 58, 66}, {126,108, 92},
+             { 56, 86,122}, {144,144,152}, {138,136,142}, {192,178,168}, { 44, 68, 90},
+             1.05f, 1.25f, 1.15f, 198.0f, 178.0f, 166.0f, 720.0f, 195.0f, 0.92f },
     // 18:15 — Golden hour dusk
-    { 18.25f,{ 54, 64, 82}, { 86, 94,108}, {232,166,120},
-             { 48, 72,106}, {148,128,124}, {118,108,112}, {198,158,136}, { 40, 58, 78},
-             1.25f, 1.75f, 1.95f, 200.0f, 178.0f, 168.0f, 840.0f, 190.0f, 1.07f },
+    { 18.25f,{ 52, 62, 78}, { 48, 54, 64}, {108, 84, 68},
+             { 48, 70, 98}, {132,122,124}, {104,100,106}, {166,142,132}, { 38, 56, 74},
+             1.10f, 1.65f, 1.85f, 192.0f, 170.0f, 160.0f, 670.0f, 165.0f, 0.90f },
     // 19:45 — EXACT gc_auth_bg.jpg Moscow blue-hour evening
-    { 19.75f,{ 44, 52, 66}, { 74, 82, 96}, {112, 96, 88},
-             { 45, 63, 85}, {108,106,114}, { 70, 76, 88}, {118,112,116}, { 32, 46, 62},
-             0.80f, 2.20f, 2.70f, 192.0f, 175.0f, 162.0f, 780.0f, 160.0f, 1.05f },
+    { 19.75f,{ 44, 52, 66}, { 44, 50, 60}, { 64, 56, 52},
+             { 45, 63, 85}, {106,106,114}, { 68, 74, 86}, {114,110,114}, { 30, 44, 60},
+             0.75f, 2.15f, 2.65f, 184.0f, 168.0f, 156.0f, 640.0f, 140.0f, 0.89f },
     // 21:30 — Deep evening with bright lamps & crisp asphalt
-    { 21.5f, { 38, 46, 62}, { 68, 76, 90}, { 64, 68, 82},
+    { 21.5f, { 38, 46, 62}, { 40, 46, 58}, { 40, 44, 54},
              { 22, 32, 48}, { 54, 62, 78}, { 40, 48, 62}, { 62, 70, 86}, { 22, 34, 50},
-             0.45f, 2.35f, 2.90f, 165.0f, 152.0f, 142.0f, 710.0f, 130.0f, 1.03f },
+             0.45f, 2.25f, 2.80f, 160.0f, 148.0f, 138.0f, 580.0f, 118.0f, 0.87f },
     // 24:00 — Wrap to 00:00
-    { 24.0f, { 34, 42, 58}, { 62, 70, 86}, { 46, 56, 74},
+    { 24.0f, { 34, 42, 58}, { 38, 44, 56}, { 32, 38, 50},
              { 12, 18, 30}, { 28, 38, 54}, { 22, 30, 44}, { 36, 46, 62}, { 16, 26, 40},
-             0.35f, 2.35f, 2.95f, 150.0f, 140.0f, 130.0f, 680.0f, 115.0f, 1.02f }
+             0.35f, 2.25f, 2.85f, 145.0f, 135.0f, 125.0f, 560.0f, 105.0f, 0.86f }
 };
 
 MoscowKeyframe SampleMoscow24h(float hour) {
@@ -190,17 +192,17 @@ void ApplyKeyframeToColourSet(CColourSet& c, const MoscowKeyframe& k, float briM
     c.m_fAmbientGreen = ClampF(k.amb.g * briMult, 0.0f, 255.0f);
     c.m_fAmbientBlue = ClampF(k.amb.b * briMult, 0.0f, 255.0f);
 
-    // Lifted cool sky bounce for cars & skins so metallic curves pop cleanly off dark asphalt
-    c.m_fAmbientRed_Obj = ClampF(k.ambObj.r * briMult, 0.0f, 255.0f);
-    c.m_fAmbientGreen_Obj = ClampF(k.ambObj.g * briMult, 0.0f, 255.0f);
-    c.m_fAmbientBlue_Obj = ClampF(k.ambObj.b * briMult, 0.0f, 255.0f);
+    // Balanced ambient for cars & skins (capped so white hoodies/faces/paint never clip)
+    c.m_fAmbientRed_Obj = ClampF(k.ambObj.r * briMult, 0.0f, 82.0f);
+    c.m_fAmbientGreen_Obj = ClampF(k.ambObj.g * briMult, 0.0f, 86.0f);
+    c.m_fAmbientBlue_Obj = ClampF(k.ambObj.b * briMult, 0.0f, 92.0f);
 
-    // Directional key light (sun/moon/horizon rim)
-    float dirBoost = briMult * (1.0f + 0.10f * boost);
+    // Directional key light (sun/moon/horizon rim) — kept strictly <= 165 so Ambient_Obj + Dir stays realistic
+    float dirBoost = briMult * (1.0f + 0.06f * boost);
     if (weatherWet > 0.0f) dirBoost *= (1.0f - 0.35f * weatherWet);
-    c.m_fAmbientBeforeBrightnessRed = ClampF(k.dir.r * dirBoost, 0.0f, 255.0f);
-    c.m_fAmbientBeforeBrightnessGreen = ClampF(k.dir.g * dirBoost, 0.0f, 255.0f);
-    c.m_fAmbientBeforeBrightnessBlue = ClampF(k.dir.b * dirBoost, 0.0f, 255.0f);
+    c.m_fAmbientBeforeBrightnessRed = ClampF(k.dir.r * dirBoost, 0.0f, 165.0f);
+    c.m_fAmbientBeforeBrightnessGreen = ClampF(k.dir.g * dirBoost, 0.0f, 160.0f);
+    c.m_fAmbientBeforeBrightnessBlue = ClampF(k.dir.b * dirBoost, 0.0f, 155.0f);
 
     // Sky gradient (smooth overcast desaturation if rain/fog)
     Rgb top = k.skyTop;
@@ -250,9 +252,9 @@ void ApplyKeyframeToColourSet(CColourSet& c, const MoscowKeyframe& k, float briM
     c.m_nLightShadowStrength = ClampU16(k.lightShadowStr * (1.0f - 0.20f * weatherWet));
     c.m_nPoleShadowStrength = ClampU16(k.poleShadowStr * (1.0f - 0.20f * weatherWet));
 
-    // Car/world highlight clarity
-    c.m_fIllumination = ClampF(k.illumination * (1.0f + 0.08f * boost), 0.85f, 1.45f);
-    c.m_nHighLightMinIntensity = isSunnyGta5 ? 12 : 8;
+    // Car/world highlight clarity (capped <= 1.0 to avoid blowing out dynamic ped skins)
+    c.m_fIllumination = ClampF(k.illumination, 0.78f, 0.98f);
+    c.m_nHighLightMinIntensity = isSunnyGta5 ? 10 : 6;
 
     // Subtle balanced color grading (cool shadows, clean neutral-warm highlights)
     c.m_vRedGrade.x = ClampF(0.99f + (isSunnyGta5 ? 0.05f : 0.02f) * boost, 0.85f, 1.25f);
@@ -316,9 +318,9 @@ std::string PatchPixelShader(uint32_t flags, const char* origPxl) {
                                (src.find("gl_FragColor=fcolor;") != std::string::npos);
     if (!hasFragFcolor) return "";
 
-    // 1. Boost metallic sun/streetlamp specular highlight on vehicles
-    if (ReplaceFirst(src, "fcolor.xyz += Out_Spec;", "fcolor.xyz += Out_Spec * 1.55;") ||
-        ReplaceFirst(src, "fcolor.xyz+=Out_Spec;", "fcolor.xyz += Out_Spec * 1.55;")) {
+    // 1. Subtle metallic sun/streetlamp specular highlight (won't clip light clothing)
+    if (ReplaceFirst(src, "fcolor.xyz += Out_Spec;", "fcolor.xyz += Out_Spec * 1.20;") ||
+        ReplaceFirst(src, "fcolor.xyz+=Out_Spec;", "fcolor.xyz += Out_Spec * 1.20;")) {
         modified = true;
     }
 
@@ -338,12 +340,12 @@ std::string PatchPixelShader(uint32_t flags, const char* origPxl) {
             "  mediump vec2 gcEp = (gcRn.xy / gcXyL) * (gcRn.z * 0.5 + 0.5);\n"
             "  gcEp = clamp(gcEp * 0.5 + vec2(0.5, 0.5), 0.002, 0.998);\n"
             "  mediump vec3 gcEnv = texture2D(EnvMap, gcEp).rgb;\n"
-            "  mediump float gcL = clamp(dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)) + 0.22, 0.20, 1.0);\n"
-            "  mediump vec3 gcSky = mix(vec3(0.16, 0.20, 0.27), vec3(0.42, 0.52, 0.66), clamp(gcRn.z * 0.5 + 0.5, 0.0, 1.0)) * gcL;\n"
+            "  mediump float gcL = clamp(dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)) + 0.18, 0.18, 0.92);\n"
+            "  mediump vec3 gcSky = mix(vec3(0.15, 0.19, 0.25), vec3(0.38, 0.48, 0.60), clamp(gcRn.z * 0.5 + 0.5, 0.0, 1.0)) * gcL;\n"
             "  mediump vec3 gcCoat = max(gcEnv, gcSky);\n"
-            "  mediump float gcReflAmt = clamp(EnvMapCoefficient * 0.55 + gcFr3 * 0.42, 0.0, 0.58);\n"
+            "  mediump float gcReflAmt = clamp(EnvMapCoefficient * 0.45 + gcFr3 * 0.34, 0.0, 0.48);\n"
             "  fcolor.rgb = mix(fcolor.rgb, gcCoat, gcReflAmt);\n"
-            "  fcolor.rgb += gcSky * (gcFr2 * gcFr2 * 0.20);\n"
+            "  fcolor.rgb += gcSky * (gcFr2 * gcFr2 * 0.12);\n"
             "}\n";
         if (InjectBeforeAnchor(src, kCarClearcoatSphere)) {
             modified = true;
@@ -378,16 +380,15 @@ std::string PatchPixelShader(uint32_t flags, const char* origPxl) {
             modified = true;
         }
     } else if ((flags & kFlagFog) != 0) {
-        // 4. Lightweight soft ACES filmic curve + Moscow cool-shadow split toning (3D world only; never 2D UI)
+        // 4. Ultra-light filmic rolloff + Moscow cool-shadow tint (fast on Mali-G52, zero highlight clipping)
         static const char* kWorldFilmic =
             "{\n"
-            "  mediump vec3 gcC = max(fcolor.rgb * 1.12, vec3(0.0));\n"
+            "  mediump vec3 gcC = max(fcolor.rgb, vec3(0.0));\n"
             "  mediump float gcLum = dot(gcC, vec3(0.299, 0.587, 0.114));\n"
-            "  gcC = mix(vec3(gcLum), gcC, 0.94);\n"
-            "  mediump vec3 gcTint = mix(vec3(0.93, 0.97, 1.05), vec3(1.03, 1.00, 0.96), clamp(gcLum * 1.25, 0.0, 1.0));\n"
-            "  gcC *= gcTint;\n"
-            "  mediump vec3 gcAces = (gcC * (2.51 * gcC + 0.03)) / (gcC * (2.43 * gcC + 0.59) + 0.14);\n"
-            "  fcolor.rgb = mix(fcolor.rgb, clamp(gcAces, 0.0, 1.0), 0.52);\n"
+            "  gcC = mix(vec3(gcLum), gcC, 0.93);\n"
+            "  gcC *= mix(vec3(0.94, 0.98, 1.04), vec3(1.02, 1.00, 0.97), clamp(gcLum, 0.0, 1.0));\n"
+            "  gcC = gcC / (gcC * 0.30 + 0.84);\n"
+            "  fcolor.rgb = mix(fcolor.rgb, clamp(gcC, 0.0, 1.0), 0.45);\n"
             "}\n";
         if (InjectBeforeAnchor(src, kWorldFilmic)) {
             modified = true;
@@ -430,16 +431,33 @@ int RQShader_BuildSource_hook(uint32_t flags, const char** pxlsrc, const char** 
 
 } // namespace
 
+using RenderStaticShadowsFn = void (*)(bool);
+RenderStaticShadowsFn g_origRenderStaticShadows = nullptr;
+
+void RenderStaticShadows_hook(bool bArg) {
+    if (!pSettings || pSettings->Get().iShadows < 2) return;
+    if (g_origRenderStaticShadows) {
+        g_origRenderStaticShadows(bArg);
+    }
+}
+
 void InstallRealismShaderHook() {
 #if !VER_x32
     if (!CHook::lib) return;
     void* sym = dlsym(CHook::lib, "_ZN8RQShader11BuildSourceEjPPKcS2_");
     if (!sym) {
         FLog("[RealismShader] BuildSource symbol not found; running Timecyc realism only");
-        return;
+    } else {
+        CHook::InlineHook(sym, (void*)RQShader_BuildSource_hook, (void**)&g_origBuildSource);
+        FLog("[RealismShader] BuildSource hook installed at %p", sym);
     }
-    CHook::InlineHook(sym, (void*)RQShader_BuildSource_hook, (void**)&g_origBuildSource);
-    FLog("[RealismShader] BuildSource hook installed at %p", sym);
+
+    // Gate static projected shadows on High/Ultra (iShadows >= 2) to keep Low/Med fast on Mali GPUs
+    void* shSym = dlsym(CHook::lib, "_ZN8CShadows19RenderStaticShadowsEb");
+    if (shSym) {
+        CHook::InlineHook(shSym, (void*)RenderStaticShadows_hook, (void**)&g_origRenderStaticShadows);
+        FLog("[RealismShader] RenderStaticShadows gate installed at %p", shSym);
+    }
 #endif
 }
 
@@ -491,13 +509,13 @@ void ApplyVisualEnhancer() {
         }
     }
 
-    // Balanced mobile-friendly draw distance & atmospheric fog pushback
+    // Mobile-friendly draw distance & atmospheric fog pushback (prevents Mali-G52 FPS drops)
     if (!inInterior) {
-        float farScale = 0.62f + ddNorm * 0.76f; // capped sensibly for smooth Mali FPS + deep fog
-        c.m_fFarClip = ClampF(c.m_fFarClip * farScale, 320.0f, 1280.0f);
-        float fogScale = 0.60f + ddNorm * 0.90f;
-        c.m_fFogStart = ClampF(c.m_fFogStart * fogScale, 45.0f, c.m_fFarClip * 0.72f);
-        c.m_fLodDistMult = ClampF(0.85f + ddNorm * 0.95f, 0.8f, 1.85f);
+        float farScale = 0.58f + ddNorm * 0.52f;
+        c.m_fFarClip = ClampF(c.m_fFarClip * farScale, 280.0f, 820.0f);
+        float fogScale = 0.55f + ddNorm * 0.65f;
+        c.m_fFogStart = ClampF(c.m_fFogStart * fogScale, 40.0f, c.m_fFarClip * 0.68f);
+        c.m_fLodDistMult = ClampF(0.70f + ddNorm * 0.55f, 0.70f, 1.25f);
     }
 
     // Realistic shadow strength tuning

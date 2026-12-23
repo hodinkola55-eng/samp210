@@ -333,16 +333,16 @@ public class PauseMenuManager {
         mPreset = preset;
         switch (preset) {
             case 0: // Низкая
-                mRes = 65; mDd = 50; mShadows = 0; mCarRef = 0; mFx = 0; mBri = 60; mAtmo = 0; mBoost = 40; mFps = 60;
+                mRes = 60; mDd = 45; mShadows = 0; mCarRef = 0; mFx = 0; mBri = 58; mAtmo = 0; mBoost = 35; mFps = 60;
                 break;
             case 1: // Средняя
-                mRes = 80; mDd = 70; mShadows = 2; mCarRef = 2; mFx = 1; mBri = 62; mAtmo = 1; mBoost = 55; mFps = 60;
+                mRes = 75; mDd = 60; mShadows = 1; mCarRef = 1; mFx = 1; mBri = 60; mAtmo = 1; mBoost = 50; mFps = 60;
                 break;
             case 2: // Высокая
-                mRes = 90; mDd = 85; mShadows = 2; mCarRef = 3; mFx = 2; mBri = 62; mAtmo = 1; mBoost = 60; mFps = 60;
+                mRes = 85; mDd = 75; mShadows = 1; mCarRef = 2; mFx = 2; mBri = 60; mAtmo = 1; mBoost = 55; mFps = 60;
                 break;
             case 3: // Ультра
-                mRes = 100; mDd = 100; mShadows = 2; mCarRef = 3; mFx = 3; mBri = 64; mAtmo = 1; mBoost = 75; mFps = 60;
+                mRes = 95; mDd = 90; mShadows = 2; mCarRef = 3; mFx = 2; mBri = 62; mAtmo = 1; mBoost = 68; mFps = 60;
                 break;
         }
         syncUiFromState();
