@@ -1,8 +1,8 @@
 {
-  "version_code": 116,
-  "version_name": "0.8.10.0",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.10.0/app-debug.apk",
-  "changelog": "Обновление GREEN CITY RP v0.8.10.0 (Графика):\n• Реалистичный 24-часовой московский Timecyc (палитра фона спавна: сланцевое небо, чистый свет, глубокий асфальт, тёплые фонари) + учёт погоды\n• Новые режимы атмосферы: Стандарт, Реализм, GTA 5, Вечер MSK (точный стиль фона спавна 24/7)\n• Лёгкий шейдер кузовов авто (Fresnel-лак, отражение неба, блик Out_Spec 1.55x) + мягкая ACES-кривая для 3D-мира (без просадки FPS и без влияния на UI)\n• Возвращены статические проекционные тени (здания, столбы, лужи света от фонарей и фар)",
+  "version_code": 118,
+  "version_name": "0.8.10.2",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.10.2/app-debug.apk",
+  "changelog": "Обновление GREEN CITY RP v0.8.10.2:\n• Исправлен белый засвет/блеск на волосах, спине, плечах и штанах персонажей (полностью убраны Out_Spec и EnvMapCoefficient на FLAG_BONE3/4, поднят порог HighLightMinIntensity до 128)\n• Убран kCarStaticEnv со статического FLAG_ENVMAP (без засветов на CRMP-пропсах и аксессуарах); Fresnel-лак сохранён только для кузовов авто\n• Расширен радиус прорисовки (FarClip 480..980, плавная дымка) при сохранении FPS (LodDistMult<=1.18, статические тени на Ультре)\n• Сбалансировано освещение 24-часового московского Timecyc",
   "force_update": true,
   "cache_version": 1,
   "cache_size_mb": 916,
