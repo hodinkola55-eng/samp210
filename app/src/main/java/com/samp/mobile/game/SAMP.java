@@ -13,10 +13,14 @@ import com.samp.mobile.game.ui.CustomKeyboard;
 import com.samp.mobile.game.ui.LoadingScreen;
 import com.samp.mobile.game.ui.dialog.DialogManager;
 import com.samp.mobile.launcher.util.FullscreenHelper;
+import com.samp.mobile.game.ui.hud.AuthOverlayManager;
 import com.samp.mobile.game.ui.hud.HudManager;
 import com.samp.mobile.game.ui.hud.PauseMenuManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.SignatureChecker;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -39,6 +43,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private LoadingScreen mLoadingScreen;
     private HudManager mHud;
     private PauseMenuManager mPauseMenu;
+    private AuthOverlayManager mAuthOverlay;
+    private int mLastSentPreviewSkin = -1;
 
     public native void sendDialogResponse(int i, int i2, int i3, byte[] str);
     private native void nativeSetAimState(boolean enabled);
@@ -51,6 +57,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private native void nativeResumeGame();
     private native void nativeSetMapOpen(boolean open);
     private native void nativeExitGame();
+    private native void nativePreviewSkin(int skinId, float deltaYaw);
+    private native void nativeAuthSubmit(int rpcId, byte[] jsonUtf8);
+    private native void nativeSetAuthVisible(boolean visible);
     private native void nativeApplySettings(
             int preset, int resolution, int drawDist, int shadows, int carRef, int fxQuality,
             int brightness, int atmosphere, int colorBoost,
@@ -125,7 +134,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         mHudStarted = visible;
         runOnUiThread(() -> {
             if (mHud != null) {
-                mHud.setVisible(visible);
+                boolean blocked = (mAuthOverlay != null && mAuthOverlay.isVisible())
+                        || (mPauseMenu != null && mPauseMenu.isVisible());
+                mHud.setVisible(visible && !blocked);
             }
         });
     }
@@ -184,15 +195,85 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
+    private void showAuthUI(String json) {
+        runOnUiThread(() -> {
+            if (mAuthOverlay == null || json == null) return;
+            try {
+                JSONObject obj = new JSONObject(json);
+                String mode = obj.optString("mode", "hide");
+                String nick = obj.optString("nick", "");
+                String error = obj.optString("error", "");
+
+                if ("hide".equals(mode)) {
+                    mAuthOverlay.hide();
+                    return;
+                }
+
+                if (mLoadingScreen != null) {
+                    mLoadingScreen.hide();
+                }
+
+                if ("login".equals(mode)) {
+                    mAuthOverlay.showLogin(nick, error);
+                } else if ("reg".equals(mode)) {
+                    mLastSentPreviewSkin = -1;
+                    int[] skinsM = parseIntArray(obj.optJSONArray("skinsM"));
+                    int[] skinsF = parseIntArray(obj.optJSONArray("skinsF"));
+                    int gender = obj.optInt("gender", 0);
+                    int skinIdx = obj.optInt("skinIdx", 0);
+                    mAuthOverlay.showRegister(nick, skinsM, skinsF, gender, skinIdx, error);
+                } else if ("spawn".equals(mode)) {
+                    boolean hasLast = obj.optBoolean("hasLastSpawn", false);
+                    String lastDesc = obj.optString("lastDesc", "");
+                    boolean hasHome = obj.optBoolean("hasHome", false);
+                    String homeDesc = obj.optString("homeDesc", "");
+                    mAuthOverlay.showSpawn(nick, hasLast, lastDesc, hasHome, homeDesc, error);
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "showAuthUI parse error", t);
+            }
+        });
+    }
+
+    private void showAuthError(String error) {
+        runOnUiThread(() -> {
+            if (mAuthOverlay != null) {
+                mAuthOverlay.showError(error == null ? "" : error);
+            }
+        });
+    }
+
+    private static int[] parseIntArray(JSONArray arr) {
+        if (arr == null || arr.length() == 0) return null;
+        int[] out = new int[arr.length()];
+        for (int i = 0; i < arr.length(); i++) {
+            out[i] = arr.optInt(i, 78);
+        }
+        return out;
+    }
+
+    private void sendAuthPacket(int rpcId, JSONObject payload) {
+        try {
+            byte[] utf8 = payload.toString().getBytes(StandardCharsets.UTF_8);
+            nativeAuthSubmit(rpcId, utf8);
+        } catch (UnsatisfiedLinkError ignored) {
+        } catch (Throwable t) {
+            Log.e(TAG, "sendAuthPacket error", t);
+        }
+    }
+
     private void showPauseMenu(boolean show, String nick, int playerId) {
         runOnUiThread(() -> {
             if (mPauseMenu == null) return;
             if (show) {
+                if (mAuthOverlay != null && mAuthOverlay.isVisible()) return;
                 if (mHud != null) mHud.setVisible(false);
                 mPauseMenu.show(nick, playerId);
             } else {
                 mPauseMenu.hide();
-                if (mHud != null && mHudStarted) mHud.setVisible(true);
+                if (mHud != null && mHudStarted && (mAuthOverlay == null || !mAuthOverlay.isVisible())) {
+                    mHud.setVisible(true);
+                }
             }
         });
     }
@@ -208,6 +289,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 }
                 else {
                     if (mPauseMenu != null && mPauseMenu.isVisible()) {
+                        return;
+                    }
+                    if (mAuthOverlay != null && mAuthOverlay.isVisible()) {
                         return;
                     }
                     if (mDialog != null && mDialog.isShow)
@@ -451,6 +535,75 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             }
         });
 
+        mAuthOverlay = new AuthOverlayManager(this, new AuthOverlayManager.Callbacks() {
+            @Override
+            public void onSubmitLogin(String password) {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("action", "login");
+                    obj.put("password", password);
+                    sendAuthPacket(230, obj);
+                } catch (Throwable ignored) {}
+            }
+
+            @Override
+            public void onSubmitRegister(String password, String email, String promo, int gender, int skinId) {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("action", "reg");
+                    obj.put("password", password);
+                    obj.put("email", email);
+                    obj.put("promo", promo);
+                    obj.put("gender", gender);
+                    obj.put("skinId", skinId);
+                    sendAuthPacket(231, obj);
+                } catch (Throwable ignored) {}
+            }
+
+            @Override
+            public void onSubmitSpawn(int spawnType) {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("action", "spawn");
+                    obj.put("type", spawnType);
+                    sendAuthPacket(232, obj);
+                } catch (Throwable ignored) {}
+            }
+
+            @Override
+            public void onPreviewSkin(int gender, int skinId, float deltaYaw) {
+                boolean skinChanged = (skinId != mLastSentPreviewSkin);
+                try {
+                    nativePreviewSkin(skinChanged ? skinId : -1, deltaYaw);
+                } catch (UnsatisfiedLinkError ignored) {}
+                if (skinChanged) {
+                    mLastSentPreviewSkin = skinId;
+                    try {
+                        JSONObject obj = new JSONObject();
+                        obj.put("action", "skin");
+                        obj.put("gender", gender);
+                        obj.put("skinId", skinId);
+                        sendAuthPacket(233, obj);
+                    } catch (Throwable ignored) {}
+                }
+            }
+
+            @Override
+            public void onVisibilityChanged(boolean visible) {
+                if (visible) {
+                    if (mHud != null) mHud.setVisible(false);
+                } else {
+                    mLastSentPreviewSkin = -1;
+                    if (mHud != null && mHudStarted && (mPauseMenu == null || !mPauseMenu.isVisible())) {
+                        mHud.setVisible(true);
+                    }
+                }
+                try {
+                    nativeSetAuthVisible(visible);
+                } catch (UnsatisfiedLinkError ignored) {}
+            }
+        });
+
         mAttachEdit = new AttachEdit(this);
 
         mDialog = new DialogManager(this);
@@ -507,6 +660,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     @Override
     public void onBackPressed() {
+        if (mAuthOverlay != null && mAuthOverlay.isVisible()) {
+            return;
+        }
         if (mPauseMenu != null && mPauseMenu.handleBack()) {
             return;
         }
@@ -520,6 +676,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (mAuthOverlay != null && mAuthOverlay.isVisible()) {
+                return true;
+            }
             if (mPauseMenu != null && mPauseMenu.handleBack()) {
                 return true;
             }
@@ -575,6 +734,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         }
         if (mDialog != null) {
             mDialog.onHeightChanged(height);
+        }
+        if (mAuthOverlay != null) {
+            mAuthOverlay.onHeightChanged(height);
         }
     }
 }

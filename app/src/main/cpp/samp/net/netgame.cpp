@@ -606,7 +606,39 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
             pJavaWrapper->SetHudExtras(hunger, fuel, hasBonus ? bonusText.c_str() : nullptr);
             break;
         }
+
+        case 220: { // ShowAuthUI (mode: "login" | "reg" | "spawn" | "hide")
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json)) break;
+            pJavaWrapper->ShowAuthUI(json.c_str());
+            break;
+        }
+
+        case 221: { // ShowAuthError shortcut {"error":"..."}
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json)) break;
+            std::string error;
+            JsonGetString(json, "error", error);
+            pJavaWrapper->ShowAuthError(error.c_str());
+            break;
+        }
     }
+}
+
+void CNetGame::SendCustomJsonRPC(uint32_t rpcId, const std::string& jsonUtf8)
+{
+    if (!m_pRakClient) return;
+    if (jsonUtf8.empty() || jsonUtf8.size() > 4096) return;
+
+    RakNet::BitStream bs;
+    bs.Write(static_cast<uint8_t>(251));
+    bs.Write(rpcId);
+    uint16_t len = static_cast<uint16_t>(jsonUtf8.size());
+    bs.Write(len);
+    bs.Write(jsonUtf8.data(), len);
+    m_pRakClient->Send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
 }
 
 // 0.3.7

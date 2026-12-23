@@ -128,6 +128,7 @@ public:
 	void SendNextClass();
 
     void Packet_CustomRPC(Packet *p);
+    void SendCustomJsonRPC(uint32_t rpcId, const std::string& jsonUtf8);
 
 private:
 	void InitializePools();

@@ -91,6 +91,8 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
     s_showHudNotify = env->GetMethodID(clas, "showHudNotify", "(Ljava/lang/String;Ljava/lang/String;I)V");
     s_showHudInteract = env->GetMethodID(clas, "showHudInteract", "(Ljava/lang/String;Ljava/lang/String;II)V");
     s_setHudExtras = env->GetMethodID(clas, "setHudExtras", "(IILjava/lang/String;)V");
+    s_showAuthUI = env->GetMethodID(clas, "showAuthUI", "(Ljava/lang/String;)V");
+    s_showAuthError = env->GetMethodID(clas, "showAuthError", "(Ljava/lang/String;)V");
 
     env->DeleteLocalRef(clas);
 }
@@ -362,4 +364,48 @@ void CJavaWrapper::SetHudExtras(int hunger, int fuel, const char* bonusText)
         env->CallVoidMethod(this->activity, this->s_setHudExtras, hunger, fuel, jb);
     }
     if (jb) env->DeleteLocalRef(jb);
+}
+
+static jstring MakeUtf8JString(JNIEnv* env, const char* str)
+{
+    jclass strClass = env->FindClass("java/lang/String");
+    if (!strClass) return nullptr;
+    jmethodID ctorID = env->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V");
+    jstring encoding = env->NewStringUTF("UTF-8");
+    jbyteArray bytes = MakeByteArray(env, str);
+    jstring result = nullptr;
+    if (ctorID && encoding && bytes && !env->ExceptionCheck())
+    {
+        result = static_cast<jstring>(env->NewObject(strClass, ctorID, bytes, encoding));
+    }
+    if (bytes) env->DeleteLocalRef(bytes);
+    if (encoding) env->DeleteLocalRef(encoding);
+    env->DeleteLocalRef(strClass);
+    return result;
+}
+
+void CJavaWrapper::ShowAuthUI(const char* jsonUtf8)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showAuthUI) return;
+    JNIEnv* env = jni.get();
+    jstring jJson = MakeUtf8JString(env, jsonUtf8 ? jsonUtf8 : "{}");
+    if (jJson && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_showAuthUI, jJson);
+    }
+    if (jJson) env->DeleteLocalRef(jJson);
+}
+
+void CJavaWrapper::ShowAuthError(const char* errorUtf8)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showAuthError) return;
+    JNIEnv* env = jni.get();
+    jstring jErr = MakeUtf8JString(env, errorUtf8 ? errorUtf8 : "");
+    if (jErr && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_showAuthError, jErr);
+    }
+    if (jErr) env->DeleteLocalRef(jErr);
 }

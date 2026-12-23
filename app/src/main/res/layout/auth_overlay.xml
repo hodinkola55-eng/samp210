@@ -1,0 +1,839 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/auth_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="true"
+    android:focusable="true"
+    android:visibility="gone">
+
+    <!-- Calm Evening Backdrop (used on Login & Spawn; hidden on Reg so real 3D skin is visible!) -->
+    <FrameLayout
+        android:id="@+id/auth_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/gc_auth_bg" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#A6060A10" />
+    </FrameLayout>
+
+    <!-- Left subtle gradient scrim used only during Registration so form reads crisply over 3D world -->
+    <View
+        android:id="@+id/auth_reg_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#4D05080D"
+        android:visibility="gone" />
+
+    <!-- Top Brand Header -->
+    <LinearLayout
+        android:id="@+id/auth_topbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="28dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="26dp">
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/gc_auth_logo" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_black"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.04"
+                android:text="GREEN CITY RP"
+                android:textColor="#FFFFFFFF"
+                android:textSize="13.5sp" />
+
+            <TextView
+                android:id="@+id/auth_step_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFamily="@font/montserrat_bold"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.08"
+                android:text="АВТОРИЗАЦИЯ"
+                android:textColor="#FF7EE8A9"
+                android:textSize="8sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/auth_nick_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/gc_auth_pill_muted"
+            android:fontFamily="@font/montserrat_bold"
+            android:includeFontPadding="false"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp"
+            android:text="Player"
+            android:textColor="#FFFFFFFF"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <!-- ==================== 1. LOGIN PANEL ==================== -->
+    <LinearLayout
+        android:id="@+id/auth_login_panel"
+        android:layout_width="368dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/gc_auth_card_bg"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/login_nick_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/montserrat_black"
+            android:text="Добро пожаловать"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="@font/muller_medium"
+            android:text="Аккаунт найден — введите пароль для входа"
+            android:textColor="#B8C8D8"
+            android:textSize="10.5sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:fontFamily="@font/montserrat_bold"
+            android:letterSpacing="0.06"
+            android:text="ПАРОЛЬ"
+            android:textColor="#B8C8D8"
+            android:textSize="8.5sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/gc_auth_input_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="11dp"
+            android:paddingEnd="6dp">
+
+            <EditText
+                android:id="@+id/login_password_input"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@null"
+                android:fontFamily="@font/montserrat_bold"
+                android:hint="Введите пароль"
+                android:imeOptions="actionDone"
+                android:inputType="textPassword"
+                android:maxLength="32"
+                android:singleLine="true"
+                android:textColor="#FFFFFFFF"
+                android:textColorHint="#66B4C4D4"
+                android:textSize="12.5sp" />
+
+            <ImageView
+                android:id="@+id/login_eye_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:clickable="true"
+                android:focusable="false"
+                android:padding="5dp"
+                android:src="@drawable/ic_auth_eye" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/login_error_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:fontFamily="@font/montserrat_bold"
+            android:text=""
+            android:textColor="#FFFF6B77"
+            android:textSize="9.5sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/login_submit_btn"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/gc_auth_btn_green"
+            android:fontFamily="@font/montserrat_black"
+            android:letterSpacing="0.06"
+            android:text="ВОЙТИ В ИГРУ"
+            android:textAllCaps="false"
+            android:textColor="#FF052010"
+            android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <!-- ==================== 2. REGISTRATION + REAL 3D SKIN PREVIEW ==================== -->
+    <LinearLayout
+        android:id="@+id/auth_reg_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:paddingStart="28dp"
+        android:paddingTop="52dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+
+        <!-- Left side: Compact registration form -->
+        <ScrollView
+            android:layout_width="306dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:background="@drawable/gc_auth_card_bg"
+            android:fillViewport="false"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="13dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_black"
+                    android:text="Регистрация"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:fontFamily="@font/muller_medium"
+                    android:text="Создайте пароль и выберите реальный скин справа"
+                    android:textColor="#B8C8D8"
+                    android:textSize="9sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:text="ПАРОЛЬ"
+                            android:textColor="#B8C8D8"
+                            android:textSize="7.5sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="3dp"
+                            android:background="@drawable/gc_auth_input_bg"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="3dp">
+
+                            <EditText
+                                android:id="@+id/reg_password_input"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:background="@null"
+                                android:fontFamily="@font/montserrat_bold"
+                                android:hint="Мин. 6"
+                                android:inputType="textPassword"
+                                android:maxLength="32"
+                                android:singleLine="true"
+                                android:textColor="#FFFFFFFF"
+                                android:textColorHint="#66B4C4D4"
+                                android:textSize="11sp" />
+
+                            <ImageView
+                                android:id="@+id/reg_eye_btn"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:clickable="true"
+                                android:padding="4dp"
+                                android:src="@drawable/ic_auth_eye" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:text="ПОВТОР"
+                            android:textColor="#B8C8D8"
+                            android:textSize="7.5sp" />
+
+                        <EditText
+                            android:id="@+id/reg_password2_input"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="3dp"
+                            android:background="@drawable/gc_auth_input_bg"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:hint="Ещё раз"
+                            android:inputType="textPassword"
+                            android:maxLength="32"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFFFF"
+                            android:textColorHint="#66B4C4D4"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="7dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:text="ПОЧТА (ОПЦ.)"
+                            android:textColor="#B8C8D8"
+                            android:textSize="7.5sp" />
+
+                        <EditText
+                            android:id="@+id/reg_email_input"
+                            android:layout_width="match_parent"
+                            android:layout_height="32dp"
+                            android:layout_marginTop="3dp"
+                            android:background="@drawable/gc_auth_input_bg"
+                            android:fontFamily="@font/muller_medium"
+                            android:hint="mail@example.ru"
+                            android:inputType="textEmailAddress"
+                            android:maxLength="48"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFFFF"
+                            android:textColorHint="#66B4C4D4"
+                            android:textSize="10.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:text="ПРОМОКОД (ОПЦ.)"
+                            android:textColor="#B8C8D8"
+                            android:textSize="7.5sp" />
+
+                        <EditText
+                            android:id="@+id/reg_promo_input"
+                            android:layout_width="match_parent"
+                            android:layout_height="32dp"
+                            android:layout_marginTop="3dp"
+                            android:background="@drawable/gc_auth_input_bg"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:hint="GREEN"
+                            android:inputType="text"
+                            android:maxLength="24"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFFFF"
+                            android:textColorHint="#66B4C4D4"
+                            android:textSize="10.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Gender switch -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/reg_gender_m"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/gc_auth_pill_green"
+                        android:clickable="true"
+                        android:focusable="false"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:gravity="center"
+                        android:text="Мужской"
+                        android:textColor="#FF82F0B1"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/reg_gender_f"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/gc_auth_pill_muted"
+                        android:clickable="true"
+                        android:focusable="false"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:gravity="center"
+                        android:text="Женский"
+                        android:textColor="#B8C8D8"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/reg_error_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:text=""
+                    android:textColor="#FFFF6B77"
+                    android:textSize="9sp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/reg_submit_btn"
+                    android:layout_width="match_parent"
+                    android:layout_height="37dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/gc_auth_btn_green"
+                    android:fontFamily="@font/montserrat_black"
+                    android:letterSpacing="0.05"
+                    android:text="СОЗДАТЬ АККАУНТ"
+                    android:textAllCaps="false"
+                    android:textColor="#FF052010"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- Right side: COMPLETELY TRANSPARENT window for REAL 3D skin from cache! -->
+        <FrameLayout
+            android:id="@+id/reg_skin_touch_area"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="false">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="48dp"
+                android:background="@drawable/gc_auth_pill_muted"
+                android:fontFamily="@font/muller_medium"
+                android:paddingStart="10dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="3dp"
+                android:text="Свайп — вращать скин"
+                android:textColor="#CCDCE8F2"
+                android:textSize="8.5sp" />
+
+            <!-- Skin selector bar: ‹ ID #78 › -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/gc_auth_card_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+
+                <TextView
+                    android:id="@+id/reg_skin_prev"
+                    android:layout_width="32dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/gc_auth_pill_muted"
+                    android:clickable="true"
+                    android:focusable="false"
+                    android:fontFamily="@font/montserrat_black"
+                    android:gravity="center"
+                    android:text="‹"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/reg_skin_id_text"
+                    android:layout_width="96dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_black"
+                    android:gravity="center"
+                    android:text="СКИН #78"
+                    android:textColor="#FF7EE8A9"
+                    android:textSize="10.5sp" />
+
+                <TextView
+                    android:id="@+id/reg_skin_next"
+                    android:layout_width="32dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/gc_auth_pill_muted"
+                    android:clickable="true"
+                    android:focusable="false"
+                    android:fontFamily="@font/montserrat_black"
+                    android:gravity="center"
+                    android:text="›"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- ==================== 3. SPAWN SELECT PANEL ==================== -->
+    <LinearLayout
+        android:id="@+id/auth_spawn_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="16dp"
+        android:orientation="vertical"
+        android:paddingStart="28dp"
+        android:paddingEnd="26dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/montserrat_black"
+            android:text="Выберите место спавна"
+            android:textColor="#FFFFFFFF"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/spawn_error_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="@font/montserrat_bold"
+            android:text=""
+            android:textColor="#FFFF6B77"
+            android:textSize="9.5sp"
+            android:visibility="gone" />
+
+        <!-- 3 Spawn Cards -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="156dp"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <!-- 1. Вокзал (всегда активна) -->
+            <LinearLayout
+                android:id="@+id/spawn_card_station"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/gc_spawn_card_station_sel"
+                android:clickable="true"
+                android:focusable="false"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="@drawable/gc_auth_pill_green"
+                        android:padding="5dp"
+                        android:src="@drawable/ic_auth_train" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/gc_auth_pill_green"
+                        android:fontFamily="@font/montserrat_black"
+                        android:paddingStart="7dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="7dp"
+                        android:paddingBottom="2dp"
+                        android:text="ДОСТУПНО"
+                        android:textColor="#FF82F0B1"
+                        android:textSize="7.5sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_black"
+                    android:text="Вокзал"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/muller_medium"
+                    android:text="Случайная точка прибытия"
+                    android:textColor="#B8F0CE"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- 2. Последнее место выхода (зелёная рамка) -->
+            <LinearLayout
+                android:id="@+id/spawn_card_last"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:background="@drawable/gc_spawn_card_last"
+                android:clickable="true"
+                android:focusable="false"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/spawn_last_icon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="@drawable/gc_auth_pill_green"
+                        android:padding="5dp"
+                        android:src="@drawable/ic_auth_pin" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/spawn_last_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/gc_auth_pill_green"
+                        android:fontFamily="@font/montserrat_black"
+                        android:paddingStart="7dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="7dp"
+                        android:paddingBottom="2dp"
+                        android:text="АКТИВНО"
+                        android:textColor="#FF82F0B1"
+                        android:textSize="7.5sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/spawn_last_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_black"
+                    android:text="Последнее место выхода"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13.5sp" />
+
+                <TextView
+                    android:id="@+id/spawn_last_sub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/muller_medium"
+                    android:text="Ещё нет точки выхода"
+                    android:textColor="#FF7EE8A9"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- 3. Мой дом / квартира (золотистый акцент #FFD700) -->
+            <LinearLayout
+                android:id="@+id/spawn_card_home"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:background="@drawable/gc_spawn_card_home"
+                android:clickable="true"
+                android:focusable="false"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/spawn_home_icon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="@drawable/gc_auth_pill_gold"
+                        android:padding="5dp"
+                        android:src="@drawable/ic_auth_home" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/spawn_home_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/gc_auth_pill_gold"
+                        android:fontFamily="@font/montserrat_black"
+                        android:paddingStart="7dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="7dp"
+                        android:paddingBottom="2dp"
+                        android:text="ЖИЛЬЁ"
+                        android:textColor="#FFFFD700"
+                        android:textSize="7.5sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/spawn_home_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_black"
+                    android:text="Мой дом / квартира"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13.5sp" />
+
+                <TextView
+                    android:id="@+id/spawn_home_sub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/muller_medium"
+                    android:text="Нет недвижимости"
+                    android:textColor="#FFFFD700"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Action Footer -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/spawn_summary_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/gc_auth_pill_muted"
+                android:fontFamily="@font/montserrat_bold"
+                android:paddingStart="12dp"
+                android:paddingTop="7dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="7dp"
+                android:text="Выбрано: Вокзал"
+                android:textColor="#FFDCE8F2"
+                android:textSize="10sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/spawn_submit_btn"
+                android:layout_width="216dp"
+                android:layout_height="40dp"
+                android:background="@drawable/gc_auth_btn_green"
+                android:fontFamily="@font/montserrat_black"
+                android:letterSpacing="0.06"
+                android:text="ПОЯВИТЬСЯ В ИГРЕ"
+                android:textAllCaps="false"
+                android:textColor="#FF052010"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

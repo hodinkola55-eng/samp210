@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cstring>
 #include <ctime>
+#include <mutex>
+#include <utility>
+#include <vector>
 #include <pthread.h>
 #include <syscall.h>
 
@@ -185,6 +188,16 @@ static std::atomic<bool> g_pendingCycleWeapon{false};
 static std::atomic<int> g_pendingPadKey{-1};
 static std::atomic<bool> g_pendingApplySettings{false};
 static std::atomic<int> g_pendingPauseAction{0}; // 1=open, 2=resume, 3=map_open, 4=map_close, 5=exit
+static std::atomic<int> g_pendingSkinId{-1};
+static std::atomic<int> g_pendingSkinRetries{0};
+static std::atomic<int> g_pendingSkinYawX100{0};
+static std::atomic<int> g_pendingChatVis{-1};
+static std::atomic<bool> g_pendingSkinYawReset{false};
+static std::atomic<bool> g_authOverlayOpen{false};
+static bool s_skinYawInited = false;
+static float s_skinPreviewYaw = 0.0f;
+static std::mutex g_authQueueMutex;
+static std::vector<std::pair<uint32_t, std::string>> g_pendingAuthPackets;
 
 std::atomic<bool> g_bCustomPauseOpen{false};
 std::atomic<bool> g_bCustomMapOpen{false};
@@ -734,6 +747,7 @@ void DrawCustomMapOverlay() {
 
 void OpenCustomPauseMenu() {
 	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
+	if (g_authOverlayOpen.load()) return;
 	if (g_bCustomPauseOpen.load()) return;
 	g_bCustomPauseOpen.store(true);
 	g_bCustomMapOpen.store(false);
@@ -954,6 +968,45 @@ extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeExitGame(JNIEnv* pEnv, jobject thiz)
 	{
 		g_pendingPauseAction.store(5);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativePreviewSkin(JNIEnv* pEnv, jobject thiz, jint skinId, jfloat deltaYaw)
+	{
+		if (skinId >= 0) {
+			g_pendingSkinId.store(static_cast<int>(skinId));
+			g_pendingSkinRetries.store(150);
+		}
+		if (deltaYaw != 0.0f) {
+			g_pendingSkinYawX100.fetch_add(static_cast<int>(deltaYaw * 100.0f));
+		}
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeAuthSubmit(JNIEnv* pEnv, jobject thiz, jint rpcId, jbyteArray jsonBytes)
+	{
+		if (!pEnv || !jsonBytes) return;
+		jsize len = pEnv->GetArrayLength(jsonBytes);
+		if (len <= 0 || len > 4096) return;
+		jboolean isCopy = JNI_FALSE;
+		jbyte* data = pEnv->GetByteArrayElements(jsonBytes, &isCopy);
+		if (!data) return;
+		std::string payload(reinterpret_cast<const char*>(data), static_cast<size_t>(len));
+		pEnv->ReleaseByteArrayElements(jsonBytes, data, JNI_ABORT);
+
+		std::lock_guard<std::mutex> lock(g_authQueueMutex);
+		if (g_pendingAuthPackets.size() < 16) {
+			g_pendingAuthPackets.emplace_back(static_cast<uint32_t>(rpcId), std::move(payload));
+		}
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetAuthVisible(JNIEnv* pEnv, jobject thiz, jboolean visible)
+	{
+		bool vis = (visible == JNI_TRUE);
+		g_authOverlayOpen.store(vis);
+		g_pendingChatVis.store(vis ? 0 : 1);
+		if (vis) {
+			g_pendingSkinYawReset.store(true);
+		} else {
+			g_pendingSkinId.store(-1);
+			g_pendingSkinRetries.store(0);
+			g_pendingSkinYawX100.store(0);
+		}
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeApplySettings(
 		JNIEnv* pEnv, jobject thiz,
@@ -1188,6 +1241,77 @@ static void ProcessPendingHudActions()
 	if (g_pendingApplySettings.exchange(false))
 	{
 		ApplyAllEngineSettings();
+	}
+
+	// Flush queued outgoing auth/reg/spawn packets (Packet 251: 230/231/232/233) on the game thread
+	if (pNetGame)
+	{
+		std::vector<std::pair<uint32_t, std::string>> toSend;
+		{
+			std::lock_guard<std::mutex> lock(g_authQueueMutex);
+			if (!g_pendingAuthPackets.empty()) {
+				toSend.swap(g_pendingAuthPackets);
+			}
+		}
+		for (const auto& pkt : toSend) {
+			pNetGame->SendCustomJsonRPC(pkt.first, pkt.second);
+		}
+	}
+
+	int chatVis = g_pendingChatVis.exchange(-1);
+	if (chatVis >= 0 && pUI && pUI->chat())
+	{
+		pUI->chat()->setVisible(chatVis != 0);
+	}
+
+	if (g_pendingSkinYawReset.exchange(false))
+	{
+		s_skinYawInited = false;
+	}
+
+	// Live 3D skin preview from game cache during Registration
+	int wantSkin = g_pendingSkinId.load();
+	if (wantSkin >= 0 && pGame)
+	{
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		if (pPed && pPed->m_pPed)
+		{
+			if (static_cast<int>(pPed->m_pPed->m_nModelIndex) != wantSkin)
+			{
+				pPed->SetModelIndex(static_cast<uint>(wantSkin));
+			}
+			if (static_cast<int>(pPed->m_pPed->m_nModelIndex) == wantSkin)
+			{
+				if (s_skinYawInited) {
+					pPed->SetTargetRotation(s_skinPreviewYaw);
+				}
+				g_pendingSkinId.compare_exchange_strong(wantSkin, -1);
+			}
+			else
+			{
+				int rem = g_pendingSkinRetries.fetch_sub(1) - 1;
+				if (rem <= 0) {
+					g_pendingSkinId.compare_exchange_strong(wantSkin, -1);
+				}
+			}
+		}
+	}
+
+	int yawX100 = g_pendingSkinYawX100.exchange(0);
+	if (yawX100 != 0 && pGame)
+	{
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		if (pPed && pPed->m_pPed)
+		{
+			if (!s_skinYawInited) {
+				s_skinPreviewYaw = pPed->m_pPed->m_fCurrentRotation * (180.0f / 3.14159265f);
+				s_skinYawInited = true;
+			}
+			s_skinPreviewYaw += static_cast<float>(yawX100) * 0.01f;
+			while (s_skinPreviewYaw < 0.0f) s_skinPreviewYaw += 360.0f;
+			while (s_skinPreviewYaw >= 360.0f) s_skinPreviewYaw -= 360.0f;
+			pPed->SetTargetRotation(s_skinPreviewYaw);
+		}
 	}
 
 	int pauseAct = g_pendingPauseAction.exchange(0);
