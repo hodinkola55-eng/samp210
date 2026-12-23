@@ -360,36 +360,22 @@ std::string PatchPixelShader(uint32_t flags, const char* origPxl) {
 
     const bool isSkinnedPed = (flags & kFlagBoneMask) != 0;
 
-    // 0. Skinned characters (FLAG_BONE3 | FLAG_BONE4):
-    // Custom CRMP ped .dff skins frequently export broken specular / MatFX envmap flags that turn
-    // black hair, black pants, and hoodie shoulders pure white #FFFFFF.
-    // Inside void main(), Out_Spec (varying) and EnvMapCoefficient (uniform) are strictly read-only,
-    // so replacing them token-safely kills ALL ped specular/envmap blowouts regardless of spacing.
+    // 0. NEVER rewrite GLSL of skinned characters (FLAG_BONE3 | FLAG_BONE4):
+    // mutating Out_Spec/EnvMapCoefficient on v0.8.10.2 caused some CRMP skin sub-meshes
+    // (torso/head/etc.) to drop out on Mali GLSL compilers. Keep stock ped shaders 100% untouched;
+    // highlight control is handled safely via TimeCycle (HighLightMinIntensity=128 & balanced Ambient_Obj/Dir).
     if (isSkinnedPed) {
-        bool killedSpec = ReplaceTokenAfterMain(src, "Out_Spec", "vec3(0.0)");
-        bool killedEnv = ReplaceTokenAfterMain(src, "EnvMapCoefficient", "0.0");
-        killedEnv |= ReplaceAll(src, ", newEnvMapCoef);", ", 0.0);");
-
-        modified = killedSpec || killedEnv;
         if (!g_loggedPedSanitize.exchange(true)) {
-            FLog("[RealismShader] Ped sanitized flags=0x%x spec=%d env=%d", flags, killedSpec ? 1 : 0, killedEnv ? 1 : 0);
+            FLog("[RealismShader] Skipping ped shader (stock untouched) flags=0x%x", flags);
         }
-        if (!modified || !HasBalancedBraces(src)) return "";
-        return src;
+        return "";
     }
 
     const bool hasFragFcolor = (src.find("gl_FragColor = fcolor;") != std::string::npos) ||
                                (src.find("gl_FragColor=fcolor;") != std::string::npos);
     if (!hasFragFcolor) return "";
 
-    // 1. Subtle metallic sun/streetlamp specular highlight on NON-ped objects/vehicles only
-    if (ReplaceFirst(src, "fcolor.xyz += Out_Spec;", "fcolor.xyz += Out_Spec * 1.15;") ||
-        ReplaceFirst(src, "fcolor.xyz+=Out_Spec;", "fcolor.xyz += Out_Spec * 1.15;")) {
-        modified = true;
-    }
-
-    // 2. Car paint & glass Fresnel clearcoat (STRICTLY sphere-envmap non-ped materials;
-    // static FLAG_ENVMAP is skipped so poorly exported CRMP props/signs/accessories don't turn white)
+    // 1. Car paint & glass Fresnel clearcoat (STRICTLY sphere-envmap non-ped materials)
     if ((flags & kFlagSphereEnvMap) != 0 &&
         src.find("Out_Refl") != std::string::npos &&
         src.find("EnvMap") != std::string::npos &&
@@ -458,8 +444,8 @@ int RQShader_BuildSource_hook(uint32_t flags, const char** pxlsrc, const char** 
     int res = g_origBuildSource(flags, pxlsrc, vtxsrc);
     if (!res || !pxlsrc || !*pxlsrc) return res;
 
-    // Fast path: skip 2D UI / untagged shaders (still process skinned peds to kill white specular/envmap!)
-    if ((flags & (kFlagFog | kFlagEnvMap | kFlagSphereEnvMap | kFlagBoneMask)) == 0) {
+    // Fast path: skip 2D UI, untagged, AND ALL skinned ped shaders (always stock untouched)
+    if ((flags & kFlagBoneMask) != 0 || (flags & (kFlagFog | kFlagSphereEnvMap)) == 0) {
         return res;
     }
 
