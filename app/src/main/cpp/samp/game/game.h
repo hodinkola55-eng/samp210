@@ -124,6 +124,10 @@ public:
 public:
 	bool m_bCheckpointsEnabled;
 	bool m_bRaceCheckpointsEnabled;
+	const CVector& GetCheckpointPos() const { return m_vecCheckpointPos; }
+	float GetCheckpointRadius() const { return m_vecCheckpointExtent.x; }
+	const CVector& GetRaceCheckpointPos() const { return m_vecRaceCheckpointPos; }
+	const CVector& GetRaceCheckpointNextPos() const { return m_vecRaceCheckpointNextPos; }
 
 private:
 	CPlayerPed* m_pGamePlayer;

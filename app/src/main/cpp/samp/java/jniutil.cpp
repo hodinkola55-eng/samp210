@@ -87,6 +87,10 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 
     s_setHudVisible = env->GetMethodID(clas, "setHudVisible", "(Z)V");
     s_showPauseMenu = env->GetMethodID(clas, "showPauseMenu", "(ZLjava/lang/String;I)V");
+    s_showCleanMap = env->GetMethodID(clas, "showCleanMap", "(Z)V");
+    s_updateMapStatus = env->GetMethodID(clas, "updateMapStatus", "(ZIIZ)V");
+    s_positionTabletBar = env->GetMethodID(clas, "positionTabletBar", "(III)V");
+    s_updateTabletProfile = env->GetMethodID(clas, "updateTabletProfile", "(IIILjava/lang/String;)V");
     s_updateHud = env->GetMethodID(clas, "updateHud", "(IIIIIIIIIIZIIIZZZIZ)V");
     s_showHudNotify = env->GetMethodID(clas, "showHudNotify", "(Ljava/lang/String;Ljava/lang/String;I)V");
     s_showHudInteract = env->GetMethodID(clas, "showHudInteract", "(Ljava/lang/String;Ljava/lang/String;II)V");
@@ -283,6 +287,41 @@ void CJavaWrapper::ShowPauseMenu(bool show, const char* nick, int playerId)
         env->CallVoidMethod(this->activity, this->s_showPauseMenu, show ? JNI_TRUE : JNI_FALSE, jnick, playerId);
     }
     if (jnick) env->DeleteLocalRef(jnick);
+}
+
+void CJavaWrapper::ShowCleanMap(bool show)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showCleanMap) return;
+    jni.get()->CallVoidMethod(this->activity, this->s_showCleanMap, show ? JNI_TRUE : JNI_FALSE);
+}
+
+void CJavaWrapper::UpdateMapStatus(bool hasTarget, int targetKind, int distanceMeters, bool hasWaypoint)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_updateMapStatus) return;
+    jni.get()->CallVoidMethod(this->activity, this->s_updateMapStatus,
+        hasTarget ? JNI_TRUE : JNI_FALSE, targetKind, distanceMeters, hasWaypoint ? JNI_TRUE : JNI_FALSE);
+}
+
+void CJavaWrapper::PositionTabletBar(int centerX, int bottomY, int radius)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_positionTabletBar) return;
+    jni.get()->CallVoidMethod(this->activity, this->s_positionTabletBar, centerX, bottomY, radius);
+}
+
+void CJavaWrapper::UpdateTabletProfile(int level, int xp, int xpMax, const char* family)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_updateTabletProfile) return;
+    JNIEnv* env = jni.get();
+    jstring jfam = family ? env->NewStringUTF(family) : nullptr;
+    if (!env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_updateTabletProfile, level, xp, xpMax, jfam);
+    }
+    if (jfam) env->DeleteLocalRef(jfam);
 }
 
 void CJavaWrapper::UpdateHud(

@@ -151,8 +151,10 @@ void Render2dStuff_hook()
 extern std::atomic<bool> g_bCustomPauseOpen;
 extern std::atomic<bool> g_bCustomMapOpen;
 void OpenCustomPauseMenu();
+void OpenCleanMap();
 void TrackCustomMapTouch(int type, int num, int posX, int posY);
 void DrawCustomMapOverlay();
+void DrawMinimapGpsOverlay();
 
 void (*PlaceRedMarker_orig)(bool bForce);
 void PlaceRedMarker_hook(bool bForce)
@@ -173,7 +175,7 @@ void MobileMenu__InitForPause_hook(uintptr_t thiz)
 {
     if (bGameInited && pNetGame && pGame && !pGame->bIsGameExiting)
     {
-        OpenCustomPauseMenu();
+        OpenCleanMap();
         return;
     }
     MobileMenu__InitForPause(thiz);
@@ -230,6 +232,7 @@ void Render2dStuff()
     //((void (*)()) (g_libGTASA + (VER_x32 ? 0x00437B0C + 1 : 0x51CFF0)))(); // CHud::DrawRadar
     //CHook::CallFunction<void>("_ZN4CHud14DrawScriptTextEh", true);
     CHook::CallFunction<void>("_ZN4CHud4DrawEv");
+    DrawMinimapGpsOverlay();
     //	GPS::Draw();
     //
     ((void(*)(bool) )(g_libGTASA + (VER_x32 ? 0x002B0BD8 + 1 : 0x36FB00)) )(false); // CTouchInterface::DrawAll
@@ -254,17 +257,18 @@ void Render2dStuff()
 int (*CRadar__SetCoordBlip)(int r0, float X, float Y, float Z, int r4, int r5, char* name);
 int CRadar__SetCoordBlip_hook(int r0, float X, float Y, float Z, int r4, int r5, char* name)
 {
-	if(pNetGame && !strncmp(name, "CODEWAY", 7))
+	if(pNetGame && name && !strncmp(name, "CODEWAY", 7))
 	{
 		float fFindZ = CWorld::FindGroundZForCoord(X, Y) + 1.5f;
 
-		if(pNetGame->GetGameState() != GAMESTATE_CONNECTED) return 0;
-
-		RakNet::BitStream bsSend;
-		bsSend.Write(X);
-		bsSend.Write(Y);
-		bsSend.Write(fFindZ);
-		pNetGame->GetRakClient()->RPC(&RPC_MapMarker, &bsSend, HIGH_PRIORITY, RELIABLE, 0, false, UNASSIGNED_NETWORK_ID, nullptr);
+		if(pNetGame->GetGameState() == GAMESTATE_CONNECTED)
+		{
+			RakNet::BitStream bsSend;
+			bsSend.Write(X);
+			bsSend.Write(Y);
+			bsSend.Write(fFindZ);
+			pNetGame->GetRakClient()->RPC(&RPC_MapMarker, &bsSend, HIGH_PRIORITY, RELIABLE, 0, false, UNASSIGNED_NETWORK_ID, nullptr);
+		}
 	}
 
 	return CRadar__SetCoordBlip(r0, X, Y, Z, r4, r5, name);

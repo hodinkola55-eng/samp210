@@ -30,10 +30,15 @@ public class HudManager {
         void onToggleLights();
         void onToggleLock();
         void onTriggerPadKey(int padKeyId);
+        void onOpenTablet();
     }
 
     private final Callbacks mCallbacks;
     private final ConstraintLayout mRoot;
+
+    private final View mTabletBar;
+    private final View mTabletDot;
+    private boolean mTabletPositioned = false;
 
     private final TextView mBonusBadge;
     private final TextView mOnlineVal;
@@ -144,6 +149,15 @@ public class HudManager {
 
         mRoot = (ConstraintLayout) activity.getLayoutInflater().inflate(R.layout.hud_overlay, null);
         activity.addContentView(mRoot, new ConstraintLayout.LayoutParams(-1, -1));
+
+        mTabletBar = mRoot.findViewById(R.id.hud_tablet_bar);
+        mTabletDot = mRoot.findViewById(R.id.hud_tablet_dot);
+        if (mTabletBar != null) {
+            mTabletBar.setOnClickListener(v -> {
+                animateTap(v);
+                if (mCallbacks != null) mCallbacks.onOpenTablet();
+            });
+        }
 
         mBonusBadge = mRoot.findViewById(R.id.hud_bonus_badge);
         mOnlineVal = mRoot.findViewById(R.id.hud_online_val);
@@ -262,6 +276,30 @@ public class HudManager {
     public void setVisible(boolean visible) {
         mVisible = visible;
         mRoot.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    public void setTabletUnread(boolean hasUnread) {
+        if (mTabletDot != null) {
+            mTabletDot.setVisibility(hasUnread ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    public void positionTabletBar(int centerX, int bottomY, int radius) {
+        if (mTabletBar == null || centerX <= 0 || bottomY <= 0) return;
+        mTabletBar.post(() -> {
+            int barW = mTabletBar.getWidth();
+            if (barW <= 0) barW = Math.round(92f * mTabletBar.getResources().getDisplayMetrics().density);
+            ConstraintLayout.LayoutParams lp = (ConstraintLayout.LayoutParams) mTabletBar.getLayoutParams();
+            int wantLeft = Math.max(6, centerX - barW / 2);
+            int wantTop = Math.max(6, bottomY + Math.round(4f * mTabletBar.getResources().getDisplayMetrics().density));
+            if (lp.leftMargin != wantLeft || lp.topMargin != wantTop) {
+                lp.leftMargin = wantLeft;
+                lp.setMarginStart(wantLeft);
+                lp.topMargin = wantTop;
+                mTabletBar.setLayoutParams(lp);
+            }
+            mTabletPositioned = true;
+        });
     }
 
     public void destroy() {

@@ -72,6 +72,7 @@ CNetGame::CNetGame(const char* szHostOrIp, int iPort, const char *szPlayerName, 
 	m_pRakClient->SetPassword(szPass);
 
 	memset(m_dwMapIcon, 0, sizeof(m_dwMapIcon));
+	memset(m_MapIconInfo, 0, sizeof(m_MapIconInfo));
 
 	pGame->EnableClock(false);
 	pGame->EnableZoneNames(false);
@@ -622,6 +623,20 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
             std::string error;
             JsonGetString(json, "error", error);
             pJavaWrapper->ShowAuthError(error.c_str());
+            break;
+        }
+
+        case 241: { // Optional Tablet profile update {"level":7,"xp":17,"xpMax":32,"family":"Marvel Squad"}
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json)) break;
+            int level = -1, xp = -1, xpMax = -1;
+            std::string family;
+            JsonGetInt(json, "level", level);
+            JsonGetInt(json, "xp", xp);
+            JsonGetInt(json, "xpMax", xpMax);
+            bool hasFamily = JsonGetString(json, "family", family);
+            pJavaWrapper->UpdateTabletProfile(level, xp, xpMax, hasFamily ? family.c_str() : nullptr);
             break;
         }
     }
@@ -1260,17 +1275,29 @@ void CNetGame::SendChatCommand(const char* szCommand)
 // 0.3.7
 void CNetGame::SetMapIcon(uint8_t byteIconID, float fPosX, float fPosY, float fPosZ, uint8_t byteType, uint32_t dwColor, uint8_t byteStyle)
 {
+	if (byteIconID >= MAX_MAP_ICONS) return;
 	if (m_dwMapIcon[byteIconID] != 0) {
 		DisableMapIcon(byteIconID);
 	}
 
 	m_dwMapIcon[byteIconID] = pGame->CreateRadarMarkerIcon(byteType, fPosX, fPosY, fPosZ, dwColor, byteStyle);
+	m_MapIconInfo[byteIconID].active = true;
+	m_MapIconInfo[byteIconID].x = fPosX;
+	m_MapIconInfo[byteIconID].y = fPosY;
+	m_MapIconInfo[byteIconID].z = fPosZ;
+	m_MapIconInfo[byteIconID].type = byteType;
+	m_MapIconInfo[byteIconID].color = dwColor;
+	m_MapIconInfo[byteIconID].style = byteStyle;
 }
 // 0.3.7
 void CNetGame::DisableMapIcon(uint8_t byteIconID)
 {
-	ScriptCommand(&disable_marker, m_dwMapIcon[byteIconID]);
-	m_dwMapIcon[byteIconID] = 0;
+	if (byteIconID >= MAX_MAP_ICONS) return;
+	if (m_dwMapIcon[byteIconID]) {
+		ScriptCommand(&disable_marker, m_dwMapIcon[byteIconID]);
+		m_dwMapIcon[byteIconID] = 0;
+	}
+	m_MapIconInfo[byteIconID].active = false;
 }
 // 0.3.7
 void CNetGame::ResetVehiclePool()
@@ -1326,6 +1353,7 @@ void CNetGame::ResetMapIcons()
 			ScriptCommand(&disable_marker, m_dwMapIcon[i]);
 			m_dwMapIcon[i] = 0;
 		}
+		m_MapIconInfo[i].active = false;
 	}
 }
 // 0.3.7

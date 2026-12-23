@@ -50,6 +50,10 @@ public:
 
     void SetHudVisible(bool visible);
     void ShowPauseMenu(bool show, const char* nick, int playerId);
+    void ShowCleanMap(bool show);
+    void UpdateMapStatus(bool hasTarget, int targetKind, int distanceMeters, bool hasWaypoint);
+    void PositionTabletBar(int centerX, int bottomY, int radius);
+    void UpdateTabletProfile(int level, int xp, int xpMax, const char* family);
     void UpdateHud(
         int hp,
         int armour,
@@ -93,6 +97,10 @@ public:
     jmethodID s_hideEditObject = nullptr;
     jmethodID s_setHudVisible = nullptr;
     jmethodID s_showPauseMenu = nullptr;
+    jmethodID s_showCleanMap = nullptr;
+    jmethodID s_updateMapStatus = nullptr;
+    jmethodID s_positionTabletBar = nullptr;
+    jmethodID s_updateTabletProfile = nullptr;
     jmethodID s_updateHud = nullptr;
     jmethodID s_showHudNotify = nullptr;
     jmethodID s_showHudInteract = nullptr;

@@ -187,7 +187,11 @@ static std::atomic<int> g_pendingCarCmds{0};
 static std::atomic<bool> g_pendingCycleWeapon{false};
 static std::atomic<int> g_pendingPadKey{-1};
 static std::atomic<bool> g_pendingApplySettings{false};
-static std::atomic<int> g_pendingPauseAction{0}; // 1=open, 2=resume, 3=map_open, 4=map_close, 5=exit
+static std::atomic<int> g_pendingPauseAction{0}; // 1=open_tablet, 2=resume, 3=map_open, 4=map_close, 5=exit
+static std::atomic<bool> g_bShowHouseIcons{true};
+static std::atomic<int> g_pendingMapZoom{0};
+static std::atomic<bool> g_pendingMapRecenter{false};
+static std::atomic<bool> g_pendingMapClearWp{false};
 static std::atomic<int> g_pendingSkinId{-1};
 static std::atomic<int> g_pendingSkinRetries{0};
 static std::atomic<int> g_pendingSkinYawX100{0};
@@ -701,14 +705,239 @@ static void ProcessPendingMapTap() {
 #endif
 }
 
+static void DrawLine2D(float x0, float y0, float x1, float y1, float width, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+	float dx = x1 - x0;
+	float dy = y1 - y0;
+	float len = sqrtf(dx * dx + dy * dy);
+	if (len < 0.5f) return;
+	float nx = (-dy / len) * (width * 0.5f);
+	float ny = (dx / len) * (width * 0.5f);
+	RwIm2DVertex v[6];
+	SetIm2DVert(v[0], x0 + nx, y0 + ny, r, g, b, a);
+	SetIm2DVert(v[1], x0 - nx, y0 - ny, r, g, b, a);
+	SetIm2DVert(v[2], x1 - nx, y1 - ny, r, g, b, a);
+	SetIm2DVert(v[3], x0 + nx, y0 + ny, r, g, b, a);
+	SetIm2DVert(v[4], x1 - nx, y1 - ny, r, g, b, a);
+	SetIm2DVert(v[5], x1 + nx, y1 + ny, r, g, b, a);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, v, 6);
+}
+
+static void DrawDashedRoute2D(float x0, float y0, float x1, float y1, float width,
+                              uint8_t r, uint8_t g, uint8_t b, float dashLen, float gapLen, bool drawChevrons) {
+	float dx = x1 - x0;
+	float dy = y1 - y0;
+	float len = sqrtf(dx * dx + dy * dy);
+	if (len < 4.0f) return;
+	float ux = dx / len;
+	float uy = dy / len;
+	float px = -uy;
+	float py = ux;
+
+	// Subtle continuous dark outer casing so route stays legible over bright roads/buildings
+	DrawLine2D(x0, y0, x1, y1, width + 3.0f, 8, 16, 20, 175);
+
+	float step = dashLen + gapLen;
+	float phase = fmodf(static_cast<float>(NowMonotonicMs()) * 0.045f, step);
+	float d = -phase;
+	while (d < len) {
+		float s0 = ClampFloat(d, 0.0f, len);
+		float s1 = ClampFloat(d + dashLen, 0.0f, len);
+		if (s1 - s0 > 1.0f) {
+			DrawLine2D(x0 + ux * s0, y0 + uy * s0, x0 + ux * s1, y0 + uy * s1, width, r, g, b, 240);
+		}
+		d += step;
+	}
+
+	if (drawChevrons && len > 42.0f) {
+		float cStep = 52.0f;
+		float cPhase = fmodf(static_cast<float>(NowMonotonicMs()) * 0.055f, cStep);
+		float cLen = width * 1.35f;
+		for (float s = cPhase + 18.0f; s < len - 18.0f; s += cStep) {
+			float cx = x0 + ux * s;
+			float cy = y0 + uy * s;
+			float tipX = cx + ux * cLen, tipY = cy + uy * cLen;
+			float lX = cx - ux * cLen * 0.45f - px * cLen * 0.95f;
+			float lY = cy - uy * cLen * 0.45f - py * cLen * 0.95f;
+			float rX = cx - ux * cLen * 0.45f + px * cLen * 0.95f;
+			float rY = cy - uy * cLen * 0.45f + py * cLen * 0.95f;
+			DrawLine2D(lX, lY, tipX, tipY, 2.2f, 240, 255, 248, 220);
+			DrawLine2D(rX, rY, tipX, tipY, 2.2f, 240, 255, 248, 220);
+		}
+	}
+}
+
+static void DrawHouseIcon2D(float sx, float sy, float sz, uint8_t r, uint8_t g, uint8_t b) {
+	// Dark outline
+	float rw = sz * 0.95f;
+	float bh = sz * 0.62f;
+	RwIm2DVertex outRoof[3];
+	SetIm2DVert(outRoof[0], sx, sy - sz * 0.98f, 10, 14, 18, 235);
+	SetIm2DVert(outRoof[1], sx - rw - 2.0f, sy - sz * 0.05f, 10, 14, 18, 235);
+	SetIm2DVert(outRoof[2], sx + rw + 2.0f, sy - sz * 0.05f, 10, 14, 18, 235);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, outRoof, 3);
+	DrawLine2D(sx - rw * 0.68f, sy + bh * 0.42f, sx + rw * 0.68f, sy + bh * 0.42f, bh + 3.0f, 10, 14, 18, 235);
+
+	// Colored fill
+	RwIm2DVertex roof[3];
+	SetIm2DVert(roof[0], sx, sy - sz * 0.80f, r, g, b, 255);
+	SetIm2DVert(roof[1], sx - rw * 0.90f, sy - sz * 0.08f, r, g, b, 255);
+	SetIm2DVert(roof[2], sx + rw * 0.90f, sy - sz * 0.08f, r, g, b, 255);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, roof, 3);
+	DrawLine2D(sx - rw * 0.56f, sy + bh * 0.36f, sx + rw * 0.56f, sy + bh * 0.36f, bh, r, g, b, 255);
+	// Door cutout
+	DrawLine2D(sx, sy + bh * 0.12f, sx, sy + bh * 0.86f, sz * 0.36f, 18, 26, 30, 230);
+}
+
+static void DrawDiamond2D(float cx, float cy, float r, uint8_t cr, uint8_t cg, uint8_t cb, uint8_t ca) {
+	RwIm2DVertex v[6];
+	SetIm2DVert(v[0], cx, cy - r, cr, cg, cb, ca);
+	SetIm2DVert(v[1], cx - r, cy, cr, cg, cb, ca);
+	SetIm2DVert(v[2], cx, cy + r, cr, cg, cb, ca);
+	SetIm2DVert(v[3], cx, cy - r, cr, cg, cb, ca);
+	SetIm2DVert(v[4], cx, cy + r, cr, cg, cb, ca);
+	SetIm2DVert(v[5], cx + r, cy, cr, cg, cb, ca);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, v, 6);
+}
+
+static void DrawMapIconShape(float sx, float sy, float sz, uint8_t sprite, uint32_t dwColor) {
+	if (sprite == 31) { // Free house (green)
+		DrawHouseIcon2D(sx, sy, sz, 34, 212, 113);
+		return;
+	}
+	if (sprite == 32) { // Owned house (red)
+		DrawHouseIcon2D(sx, sy, sz, 255, 82, 92);
+		return;
+	}
+	if (sprite == 52 || sprite == 36 || sprite == 37 || sprite == 38) { // Bank / Business
+		DrawSolidDisc2D(sx, sy, sz * 0.78f, 10, 14, 18, 235, 12);
+		DrawSolidDisc2D(sx, sy, sz * 0.62f, 255, 209, 92, 255, 12);
+		DrawSolidDisc2D(sx, sy, sz * 0.25f, 30, 24, 10, 235, 10);
+		return;
+	}
+	if (sprite == 22) { // Hospital
+		DrawSolidDisc2D(sx, sy, sz * 0.78f, 10, 14, 18, 235, 12);
+		DrawSolidDisc2D(sx, sy, sz * 0.64f, 245, 248, 252, 255, 12);
+		DrawLine2D(sx - sz * 0.36f, sy, sx + sz * 0.36f, sy, sz * 0.26f, 255, 59, 77, 255);
+		DrawLine2D(sx, sy - sz * 0.36f, sx, sy + sz * 0.36f, sz * 0.26f, 255, 59, 77, 255);
+		return;
+	}
+	if (sprite == 30) { // Police
+		DrawDiamond2D(sx, sy, sz * 0.88f, 10, 14, 18, 235);
+		DrawDiamond2D(sx, sy, sz * 0.68f, 56, 189, 248, 255);
+		return;
+	}
+	if (sprite == 27 || sprite == 48 || sprite == 51 || sprite == 55) { // Tuning / Gas / Auto
+		DrawDiamond2D(sx, sy, sz * 0.82f, 10, 14, 18, 235);
+		DrawDiamond2D(sx, sy, sz * 0.62f, 251, 191, 36, 255);
+		return;
+	}
+	if (sprite == 19 || sprite == 53 || sprite == 56) { // Flag / Race / Special
+		DrawSolidDisc2D(sx, sy, sz * 0.74f, 10, 14, 18, 235, 12);
+		DrawSolidDisc2D(sx, sy, sz * 0.56f, 255, 122, 69, 255, 12);
+		return;
+	}
+	// Fallback colored dot using dwColor (0xRRGGBBAA)
+	uint8_t r = static_cast<uint8_t>((dwColor >> 24) & 0xFF);
+	uint8_t g = static_cast<uint8_t>((dwColor >> 16) & 0xFF);
+	uint8_t b = static_cast<uint8_t>((dwColor >> 8) & 0xFF);
+	if (r < 25 && g < 25 && b < 25) { r = 232; g = 242; b = 245; }
+	DrawSolidDisc2D(sx, sy, sz * 0.56f, 10, 14, 18, 225, 10);
+	DrawSolidDisc2D(sx, sy, sz * 0.40f, r, g, b, 255, 10);
+}
+
+static bool GetActiveGpsTarget(float& outX, float& outY, int& outKind) {
+	if (pGame && pGame->m_bRaceCheckpointsEnabled) {
+		const CVector& rp = pGame->GetRaceCheckpointPos();
+		outX = rp.x;
+		outY = rp.y;
+		outKind = 2;
+		return true;
+	}
+	if (pGame && pGame->m_bCheckpointsEnabled) {
+		const CVector& cp = pGame->GetCheckpointPos();
+		outX = cp.x;
+		outY = cp.y;
+		outKind = 1;
+		return true;
+	}
+	if (g_bMapWaypointActive) {
+		outX = g_fMapWaypointX;
+		outY = g_fMapWaypointY;
+		outKind = 3;
+		return true;
+	}
+	outKind = 0;
+	return false;
+}
+
+static void ProcessPendingMapControls() {
+#if !VER_x32
+	if (g_libGTASA) {
+		uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+		int zoomDelta = g_pendingMapZoom.exchange(0);
+		if (zoomDelta != 0 && RsGlobal && RsGlobal->maximumHeight > 0) {
+			float sw = static_cast<float>(RsGlobal->maximumWidth);
+			float sh = static_cast<float>(RsGlobal->maximumHeight);
+			float scale = sh / 448.0f;
+			float oldZ = *reinterpret_cast<float*>(gMobileMenu + 0x78);
+			float oldCx = *reinterpret_cast<float*>(gMobileMenu + 0x7C);
+			float oldCy = *reinterpret_cast<float*>(gMobileMenu + 0x80);
+			if (oldZ >= 1.0f && oldZ <= 5000.0f) {
+				float midX = (sw * 0.5f) / scale;
+				float midY = (sh * 0.5f) / scale;
+				float u = (midX - (oldCx - oldZ)) / (2.0f * oldZ);
+				float v = (midY - (oldCy - oldZ)) / (2.0f * oldZ);
+				float newZ = ClampFloat(oldZ * (zoomDelta > 0 ? 1.35f : 0.74f), 140.0f, 1200.0f);
+				*reinterpret_cast<float*>(gMobileMenu + 0x78) = newZ;
+				*reinterpret_cast<float*>(gMobileMenu + 0x7C) = midX - (u * 2.0f - 1.0f) * newZ;
+				*reinterpret_cast<float*>(gMobileMenu + 0x80) = midY - (v * 2.0f - 1.0f) * newZ;
+			}
+		}
+		if (g_pendingMapRecenter.exchange(false) && pGame) {
+			CPlayerPed* pPed = pGame->FindPlayerPed();
+			if (pPed && pPed->m_pPed && RsGlobal && RsGlobal->maximumHeight > 0) {
+				CVector pos = pPed->m_pPed->GetPosition();
+				float sw = static_cast<float>(RsGlobal->maximumWidth);
+				float sh = static_cast<float>(RsGlobal->maximumHeight);
+				float scale = sh / 448.0f;
+				float z = *reinterpret_cast<float*>(gMobileMenu + 0x78);
+				float u = (pos.x + 3000.0f) / 6000.0f;
+				float v = (3000.0f - pos.y) / 6000.0f;
+				*reinterpret_cast<float*>(gMobileMenu + 0x7C) = (sw * 0.5f) / scale - (u * 2.0f - 1.0f) * z;
+				*reinterpret_cast<float*>(gMobileMenu + 0x80) = (sh * 0.5f) / scale - (v * 2.0f - 1.0f) * z;
+			}
+		}
+	}
+#endif
+	if (g_pendingMapClearWp.exchange(false)) {
+		ClearCustomMapWaypoint();
+	}
+}
+
+static void DrawCheckpointBeacon2D(float sx, float sy, float sz, uint8_t r, uint8_t g, uint8_t b) {
+	float pulse = 0.5f + 0.5f * sinf(static_cast<float>(NowMonotonicMs()) * 0.0065f);
+	DrawSolidDisc2D(sx, sy, sz * (0.95f + 0.65f * pulse), r, g, b, static_cast<uint8_t>(110.0f * (1.0f - pulse * 0.6f)), 16);
+	DrawSolidDisc2D(sx, sy, sz * 0.72f, 10, 14, 18, 240, 14);
+	DrawSolidDisc2D(sx, sy, sz * 0.56f, r, g, b, 255, 14);
+	DrawSolidDisc2D(sx, sy, sz * 0.24f, 255, 255, 255, 255, 10);
+}
+
 void DrawCustomMapOverlay() {
+	ProcessPendingMapControls();
 	ProcessPendingMapTap();
 	if (!g_bCustomMapOpen.load()) return;
 
 	float sw = 0, sh = 0, mapL = 0, mapT = 0, mapSz = 0;
 	if (!GetMapScreenTransform(sw, sh, mapL, mapT, mapSz)) return;
 
-	float markerSz = ClampFloat(sh * 0.022f, 14.0f, 32.0f);
+	auto w2s = [&](float wx, float wy, float& sx, float& sy) {
+		sx = mapL + ((wx + 3000.0f) / 6000.0f) * mapSz;
+		sy = mapT + ((3000.0f - wy) / 6000.0f) * mapSz;
+	};
+
+	float markerSz = ClampFloat(sh * 0.021f, 13.0f, 30.0f);
+	float iconSz = ClampFloat(sh * 0.015f, 8.5f, 16.0f);
+	bool showHouses = g_bShowHouseIcons.load();
 
 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
 	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
@@ -718,31 +947,276 @@ void DrawCustomMapOverlay() {
 	RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(NULL));
 
-	// Draw waypoint pin first (constant screen size, exact tapped coordinates)
+	// 1. Local player position + active GPS route line (synced with minimap!)
+	float px = 0.0f, py = 0.0f;
+	bool hasPlayer = false;
+	if (pGame) {
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		if (pPed && pPed->m_pPed) {
+			CVector pos = pPed->m_pPed->GetPosition();
+			px = pos.x; py = pos.y;
+			hasPlayer = true;
+		}
+	}
+
+	float tx = 0.0f, ty = 0.0f;
+	int targetKind = 0;
+	bool hasTarget = GetActiveGpsTarget(tx, ty, targetKind);
+	if (hasTarget && hasPlayer) {
+		float sx0, sy0, sx1, sy1;
+		w2s(px, py, sx0, sy0);
+		w2s(tx, ty, sx1, sy1);
+		DrawDashedRoute2D(sx0, sy0, sx1, sy1, ClampFloat(sh * 0.006f, 3.2f, 5.5f),
+		                  34, 212, 113, 14.0f, 9.0f, true);
+		// If race checkpoint has a next leg, show faint dashed preview leg
+		if (targetKind == 2 && pGame) {
+			const CVector& np = pGame->GetRaceCheckpointNextPos();
+			if (fabsf(np.x) > 1.0f || fabsf(np.y) > 1.0f) {
+				float sx2, sy2;
+				w2s(np.x, np.y, sx2, sy2);
+				DrawDashedRoute2D(sx1, sy1, sx2, sy2, ClampFloat(sh * 0.004f, 2.2f, 3.6f),
+				                  251, 191, 36, 9.0f, 10.0f, false);
+			}
+		}
+	}
+
+	// Push live distance & status to clean map pill (throttled ~5Hz or on change)
+	if (pJavaWrapper) {
+		static int64_t s_lastStatusMs = 0;
+		static int s_lastDist = -1, s_lastKind = -1;
+		static bool s_lastWp = false;
+		int64_t nowMs = NowMonotonicMs();
+		int distM = (hasTarget && hasPlayer) ? static_cast<int>(hypotf(tx - px, ty - py) + 0.5f) : 0;
+		if (nowMs - s_lastStatusMs > 180 || distM != s_lastDist || targetKind != s_lastKind || g_bMapWaypointActive != s_lastWp) {
+			s_lastStatusMs = nowMs;
+			s_lastDist = distM;
+			s_lastKind = targetKind;
+			s_lastWp = g_bMapWaypointActive;
+			pJavaWrapper->UpdateMapStatus(hasTarget, targetKind, distM, g_bMapWaypointActive);
+		}
+	}
+
+	// 2. Draw all synced server MapIcons (houses, businesses, banks, jobs, police, hospitals, etc.)
+	std::vector<std::pair<float, float>> drawnPts;
+	drawnPts.reserve(128);
+	if (pNetGame) {
+		for (int i = 0; i < MAX_MAP_ICONS; i++) {
+			const auto& ic = pNetGame->m_MapIconInfo[i];
+			if (!ic.active) continue;
+			if (!showHouses && (ic.type == 31 || ic.type == 32)) continue;
+			float sx, sy;
+			w2s(ic.x, ic.y, sx, sy);
+			if (sx < -iconSz * 2 || sx > sw + iconSz * 2 || sy < -iconSz * 2 || sy > sh + iconSz * 2) continue;
+			DrawMapIconShape(sx, sy, iconSz, ic.type, ic.color);
+			drawnPts.emplace_back(ic.x, ic.y);
+		}
+	}
+
+	// 3. Also scan native CRadar::ms_RadarTrace (250 slots, stride 0x30 — verified arm64 disassembly!)
+#if !VER_x32
+	if (g_libGTASA) {
+		static uint8_t* s_pTraces = nullptr;
+		static bool s_resolved = false;
+		if (!s_resolved) {
+			s_resolved = true;
+			void* sym = dlsym(CHook::lib, "_ZN6CRadar13ms_RadarTraceE");
+			s_pTraces = sym ? reinterpret_cast<uint8_t*>(sym) : reinterpret_cast<uint8_t*>(g_libGTASA + 0xC21728);
+		}
+		if (s_pTraces) {
+			for (int i = 0; i < 250; i++) {
+				uint8_t* t = s_pTraces + i * 0x30;
+				uint16_t flags = *reinterpret_cast<uint16_t*>(t + 0x29);
+				if ((flags & 0x0002) == 0) continue; // m_bInUse
+				uint8_t display = (flags >> 8) & 0x3;
+				if (display == 0 || display == 1) continue; // hidden or 3D-only
+				uint8_t sprite = t[0x28];
+				if (sprite == 41) continue; // waypoint drawn with custom pin below
+				if (!showHouses && (sprite == 31 || sprite == 32)) continue;
+				uint8_t blipType = (flags >> 10) & 0xF;
+				if (blipType != 4 && blipType != 5) continue; // coord / contact blips only (players drawn separately)
+				float bx = *reinterpret_cast<float*>(t + 0x08);
+				float by = *reinterpret_cast<float*>(t + 0x0C);
+				if (fabsf(bx) > 3500.0f || fabsf(by) > 3500.0f) continue;
+				// Dedup against server MapIcons & active checkpoint
+				bool dup = false;
+				for (const auto& dp : drawnPts) {
+					if (fabsf(dp.first - bx) < 3.0f && fabsf(dp.second - by) < 3.0f) { dup = true; break; }
+				}
+				if (dup) continue;
+				if (hasTarget && fabsf(tx - bx) < 3.0f && fabsf(ty - by) < 3.0f) continue;
+				float sx, sy;
+				w2s(bx, by, sx, sy);
+				if (sx < -iconSz * 2 || sx > sw + iconSz * 2 || sy < -iconSz * 2 || sy > sh + iconSz * 2) continue;
+				uint32_t col = *reinterpret_cast<uint32_t*>(t + 0x00);
+				DrawMapIconShape(sx, sy, iconSz * 0.92f, sprite, col);
+			}
+		}
+	}
+#endif
+
+	// 4. Draw streamed remote players (color-coded dots)
+	if (pNetGame && pNetGame->GetPlayerPool()) {
+		CPlayerPool* pool = pNetGame->GetPlayerPool();
+		PLAYERID localId = pool->GetLocalPlayerID();
+		float pr = ClampFloat(sh * 0.0085f, 5.0f, 8.5f);
+		for (PLAYERID pid = 0; pid < MAX_PLAYERS; pid++) {
+			if (pid == localId || !pool->GetSlotState(pid)) continue;
+			CRemotePlayer* rp = pool->GetAt(pid);
+			if (!rp) continue;
+			CPlayerPed* rped = rp->GetPlayerPed();
+			if (!rped || !rped->m_pPed) continue;
+			CVector rpos = rped->m_pPed->GetPosition();
+			float sx, sy;
+			w2s(rpos.x, rpos.y, sx, sy);
+			if (sx < -16 || sx > sw + 16 || sy < -16 || sy > sh + 16) continue;
+			uint32_t pcol = rp->GetPlayerColor();
+			uint8_t rr = static_cast<uint8_t>((pcol >> 24) & 0xFF);
+			uint8_t gg = static_cast<uint8_t>((pcol >> 16) & 0xFF);
+			uint8_t bb = static_cast<uint8_t>((pcol >> 8) & 0xFF);
+			if (rr < 25 && gg < 25 && bb < 25) { rr = 56; gg = 189; bb = 248; }
+			DrawSolidDisc2D(sx, sy, pr + 1.8f, 8, 12, 16, 230, 12);
+			DrawSolidDisc2D(sx, sy, pr, rr, gg, bb, 255, 12);
+		}
+	}
+
+	// 5. Active server /gps checkpoint & race checkpoint beacons (fully synced!)
+	if (pGame && pGame->m_bCheckpointsEnabled) {
+		const CVector& cp = pGame->GetCheckpointPos();
+		float sx, sy;
+		w2s(cp.x, cp.y, sx, sy);
+		DrawCheckpointBeacon2D(ClampFloat(sx, markerSz, sw - markerSz), ClampFloat(sy, markerSz, sh - markerSz),
+		                       markerSz * 0.92f, 255, 77, 94);
+	}
+	if (pGame && pGame->m_bRaceCheckpointsEnabled) {
+		const CVector& rp = pGame->GetRaceCheckpointPos();
+		float sx, sy;
+		w2s(rp.x, rp.y, sx, sy);
+		DrawCheckpointBeacon2D(ClampFloat(sx, markerSz, sw - markerSz), ClampFloat(sy, markerSz, sh - markerSz),
+		                       markerSz * 0.96f, 251, 191, 36);
+	}
+
+	// 6. User tap waypoint pin (synced to minimap via CRadar::SetCoordBlip sprite 41)
 	if (g_bMapWaypointActive) {
-		float wpx = mapL + ((g_fMapWaypointX + 3000.0f) / 6000.0f) * mapSz;
-		float wpy = mapT + ((3000.0f - g_fMapWaypointY) / 6000.0f) * mapSz;
+		float wpx, wpy;
+		w2s(g_fMapWaypointX, g_fMapWaypointY, wpx, wpy);
 		if (wpx >= -markerSz * 2 && wpx <= sw + markerSz * 2 && wpy >= -markerSz * 2 && wpy <= sh + markerSz * 2) {
 			DrawCustomMapWaypointPin(wpx, wpy, markerSz);
 		}
 	}
 
-	// Draw local player arrow (constant screen size regardless of zoom)
-	if (pGame) {
-		CPlayerPed* pPed = pGame->FindPlayerPed();
-		if (pPed && pPed->m_pPed) {
-			CVector pos = pPed->m_pPed->GetPosition();
-			float sx = mapL + ((pos.x + 3000.0f) / 6000.0f) * mapSz;
-			float sy = mapT + ((3000.0f - pos.y) / 6000.0f) * mapSz;
-			float heading = 0.0f;
+	// 7. Local player directional emerald arrow (always on top, constant screen size)
+	if (hasPlayer) {
+		float sx, sy;
+		w2s(px, py, sx, sy);
+		float heading = 0.0f;
 #if !VER_x32
-			heading = CHook::CallFunction<float>("_Z17FindPlayerHeadingi", 0);
+		heading = CHook::CallFunction<float>("_Z17FindPlayerHeadingi", 0);
 #endif
-			sx = ClampFloat(sx, markerSz, sw - markerSz);
-			sy = ClampFloat(sy, markerSz, sh - markerSz);
-			DrawCustomMapPlayerChevron(sx, sy, heading, markerSz);
+		sx = ClampFloat(sx, markerSz, sw - markerSz);
+		sy = ClampFloat(sy, markerSz, sh - markerSz);
+		DrawCustomMapPlayerChevron(sx, sy, heading, markerSz);
+	}
+}
+
+void DrawMinimapGpsOverlay() {
+	if (!bGameInited || !pGame || g_bCustomMapOpen.load() || g_bCustomPauseOpen.load() || g_authOverlayOpen.load()) return;
+#if !VER_x32
+	if (!g_libGTASA) return;
+	// Wait until map mode flag is strictly 0 so TransformRadarPointToScreenSpace returns direct screen pixels
+	uintptr_t gMobileMenu = g_libGTASA + 0x8BE780;
+	if (*reinterpret_cast<uint8_t*>(gMobileMenu + 0x8C) != 0) return;
+
+	typedef void (*RadarToScreenFn)(CVector2D*, const CVector2D*);
+	typedef void (*WorldToRadarFn)(CVector2D*, const CVector2D*);
+	static RadarToScreenFn fnRadarToScreen = nullptr;
+	static WorldToRadarFn fnWorldToRadar = nullptr;
+	static bool s_inited = false;
+	if (!s_inited) {
+		s_inited = true;
+		void* s1 = dlsym(CHook::lib, "_ZN6CRadar32TransformRadarPointToScreenSpaceER9CVector2DRKS0_");
+		void* s2 = dlsym(CHook::lib, "_ZN6CRadar35TransformRealWorldPointToRadarSpaceER9CVector2DRKS0_");
+		fnRadarToScreen = reinterpret_cast<RadarToScreenFn>(s1 ? s1 : reinterpret_cast<void*>(g_libGTASA + 0x524A30));
+		fnWorldToRadar = reinterpret_cast<WorldToRadarFn>(s2 ? s2 : reinterpret_cast<void*>(g_libGTASA + 0x524AD0));
+	}
+	if (!fnRadarToScreen || !fnWorldToRadar) return;
+
+	// Snap Android ПЛАНШЕТ bar right underneath the circular minimap
+	CVector2D r0{0.0f, 0.0f}, rBot{0.0f, -1.0f}, rRgt{1.0f, 0.0f};
+	CVector2D sCtr{}, sBot{}, sRgt{};
+	fnRadarToScreen(&sCtr, &r0);
+	fnRadarToScreen(&sBot, &rBot);
+	fnRadarToScreen(&sRgt, &rRgt);
+	float radPx = fabsf(sRgt.x - sCtr.x);
+	if (pJavaWrapper && radPx > 20.0f && sCtr.x > 10.0f && sBot.y > 10.0f) {
+		static int s_lastCx = -1, s_lastBy = -1;
+		int cx = static_cast<int>(sCtr.x + 0.5f);
+		int by = static_cast<int>(sBot.y + 0.5f);
+		if (abs(cx - s_lastCx) > 2 || abs(by - s_lastBy) > 2) {
+			s_lastCx = cx;
+			s_lastBy = by;
+			pJavaWrapper->PositionTabletBar(cx, by, static_cast<int>(radPx + 0.5f));
 		}
 	}
+
+	// Draw live glowing emerald GPS route on the minimap whenever /gps, race checkpoint, or waypoint is active!
+	float tx = 0.0f, ty = 0.0f;
+	int targetKind = 0;
+	if (!GetActiveGpsTarget(tx, ty, targetKind)) return;
+	CPlayerPed* pPed = pGame->FindPlayerPed();
+	if (!pPed || !pPed->m_pPed) return;
+	CVector pos = pPed->m_pPed->GetPosition();
+
+	CVector2D wStart{pos.x, pos.y}, wEnd{tx, ty};
+	CVector2D rs{}, re{};
+	fnWorldToRadar(&rs, &wStart);
+	fnWorldToRadar(&re, &wEnd);
+
+	// Clip segment inside radar circle (r <= 0.90)
+	float dx = re.x - rs.x;
+	float dy = re.y - rs.y;
+	float distR = sqrtf(dx * dx + dy * dy);
+	if (distR < 0.04f) return;
+	bool clipped = false;
+	if (distR > 0.90f) {
+		float scale = 0.90f / distR;
+		re.x = rs.x + dx * scale;
+		re.y = rs.y + dy * scale;
+		clipped = true;
+	}
+
+	CVector2D p0{}, p1{};
+	fnRadarToScreen(&p0, &rs);
+	fnRadarToScreen(&p1, &re);
+
+	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
+	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(TRUE));
+	RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(rwBLENDSRCALPHA));
+	RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(rwBLENDINVSRCALPHA));
+	RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
+	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(NULL));
+
+	DrawDashedRoute2D(p0.x, p0.y, p1.x, p1.y, ClampFloat(radPx * 0.055f, 3.0f, 5.0f),
+	                  34, 212, 113, 9.0f, 6.0f, false);
+	if (clipped) {
+		uint8_t cr = (targetKind == 2) ? 251 : 255;
+		uint8_t cg = (targetKind == 2) ? 191 : 82;
+		uint8_t cb = (targetKind == 2) ? 36 : 94;
+		DrawSolidDisc2D(p1.x, p1.y, ClampFloat(radPx * 0.095f, 5.0f, 8.0f), 8, 12, 16, 235, 12);
+		DrawSolidDisc2D(p1.x, p1.y, ClampFloat(radPx * 0.068f, 3.5f, 6.0f), cr, cg, cb, 255, 12);
+	}
+#endif
+}
+
+void OpenCleanMap() {
+	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
+	if (g_authOverlayOpen.load()) return;
+	if (g_bCustomMapOpen.load()) return;
+	if (pJavaWrapper) {
+		pJavaWrapper->ShowPauseMenu(false, "", 0);
+		pJavaWrapper->ShowCleanMap(true);
+	}
+	SetCustomMapOpen(true);
 }
 
 void OpenCustomPauseMenu() {
@@ -826,6 +1300,7 @@ void ResumeFromCustomPause() {
 		CTimer::EndUserPause();
 	}
 	if (pJavaWrapper) {
+		pJavaWrapper->ShowCleanMap(false);
 		pJavaWrapper->ShowPauseMenu(false, "", 0);
 	}
 }
@@ -964,6 +1439,37 @@ extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetMapOpen(JNIEnv* pEnv, jobject thiz, jboolean open)
 	{
 		g_pendingPauseAction.store(open == JNI_TRUE ? 3 : 4);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeMapZoom(JNIEnv* pEnv, jobject thiz, jint delta)
+	{
+		g_pendingMapZoom.fetch_add(static_cast<int>(delta));
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeMapRecenter(JNIEnv* pEnv, jobject thiz)
+	{
+		g_pendingMapRecenter.store(true);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeMapClearWaypoint(JNIEnv* pEnv, jobject thiz)
+	{
+		g_pendingMapClearWp.store(true);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeMapSetShowHouses(JNIEnv* pEnv, jobject thiz, jboolean show)
+	{
+		g_bShowHouseIcons.store(show == JNI_TRUE);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSendTabletAction(JNIEnv* pEnv, jobject thiz, jbyteArray jsonBytes)
+	{
+		if (!pEnv || !jsonBytes) return;
+		jsize len = pEnv->GetArrayLength(jsonBytes);
+		if (len <= 0 || len > 1024) return;
+		jboolean isCopy = JNI_FALSE;
+		jbyte* data = pEnv->GetByteArrayElements(jsonBytes, &isCopy);
+		if (!data) return;
+		std::string payload(reinterpret_cast<const char*>(data), static_cast<size_t>(len));
+		pEnv->ReleaseByteArrayElements(jsonBytes, data, JNI_ABORT);
+		std::lock_guard<std::mutex> lock(g_authQueueMutex);
+		if (g_pendingAuthPackets.size() < 16) {
+			g_pendingAuthPackets.emplace_back(240u, std::move(payload));
+		}
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeExitGame(JNIEnv* pEnv, jobject thiz)
 	{
@@ -1322,7 +1828,7 @@ static void ProcessPendingHudActions()
 	} else if (pauseAct == 3) {
 		SetCustomMapOpen(true);
 	} else if (pauseAct == 4) {
-		SetCustomMapOpen(false);
+		ResumeFromCustomPause();
 	} else if (pauseAct == 5) {
 		if (pGame) pGame->bIsGameExiting = true;
 		if (pNetGame && pNetGame->GetRakClient()) {

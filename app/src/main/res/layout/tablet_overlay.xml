@@ -1,0 +1,741 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/tablet_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/gc_tablet_bg"
+    android:clickable="true"
+    android:focusable="true"
+    android:visibility="gone">
+
+    <!-- Faint watermark behind action grid -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:alpha="0.06"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="112dp"
+            android:layout_height="112dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/gc_auth_logo" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:fontFamily="@font/montserrat_black"
+            android:lineSpacingMultiplier="0.88"
+            android:text="GREEN\nCITY RP"
+            android:textColor="#FFC8E8E0"
+            android:textSize="48sp" />
+    </LinearLayout>
+
+    <!-- Top Status Bar + Close X -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_gravity="top"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="24dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="20dp">
+
+        <TextView
+            android:id="@+id/tab_status_server"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/montserrat_bold"
+            android:letterSpacing="0.06"
+            android:text="МОСКВА · 5G"
+            android:textColor="#CCFFFFFF"
+            android:textSize="10sp" />
+
+        <View
+            android:layout_width="4dp"
+            android:layout_height="4dp"
+            android:layout_marginStart="7dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/gc_hud_online_dot" />
+
+        <TextView
+            android:id="@+id/tab_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/montserrat_bold"
+            android:text="20:37"
+            android:textColor="#DDFFFFFF"
+            android:textSize="10.5sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/tab_btn_close"
+            android:layout_width="34dp"
+            android:layout_height="30dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/montserrat_bold"
+            android:gravity="center"
+            android:text="✕"
+            android:textColor="#DDFFFFFF"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+    <!-- Main 3-Column Tablet Shell -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="22dp"
+        android:layout_marginTop="40dp"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="20dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- Left Column: Profile Card + Level/XP -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.28"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="@drawable/gc_tablet_card"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingStart="12dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_tab_profile"
+                        app:tint="#FF22D471" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="7dp"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:text="Профиль"
+                        android:textColor="#FFF3F7F8"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <FrameLayout
+                    android:layout_width="104dp"
+                    android:layout_height="104dp"
+                    android:background="@drawable/gc_tablet_avatar_ring"
+                    android:padding="10dp">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/gc_auth_logo" />
+                </FrameLayout>
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/tab_player_nick"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/montserrat_black"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="Игрок"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tab_player_sub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/montserrat_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="ID: 0 · Москва"
+                    android:textColor="#FFB8C9CD"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp">
+
+                <TextView
+                    android:id="@+id/tab_level_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:text="Уровень 1"
+                    android:textColor="#FFF3F7F8"
+                    android:textSize="11.5sp" />
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="15dp"
+                    android:layout_marginTop="4dp">
+
+                    <ProgressBar
+                        android:id="@+id/tab_xp_bar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:max="100"
+                        android:progress="53"
+                        android:progressDrawable="@drawable/gc_tablet_xp_progress" />
+
+                    <TextView
+                        android:id="@+id/tab_xp_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:gravity="center"
+                        android:shadowColor="#99000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="2"
+                        android:text="0 / 100"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="8.5sp" />
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Center Column: 4 Tab Panes -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="14dp"
+            android:layout_weight="0.72">
+
+            <!-- Pane 0: 5x3 Main Actions Grid (2 Pages) -->
+            <LinearLayout
+                android:id="@+id/tab_pane_home"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:gravity="center"
+                    android:text="Основные действия"
+                    android:textColor="#FFF3F7F8"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:id="@+id/tab_tiles_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/tab_dot_0"
+                        android:layout_width="22dp"
+                        android:layout_height="7dp"
+                        android:background="@drawable/gc_tablet_dot_active"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <View
+                        android:id="@+id/tab_dot_1"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/gc_tablet_dot_idle"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Pane 1: Notifications -->
+            <LinearLayout
+                android:id="@+id/tab_pane_notif"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:text="Уведомления"
+                        android:textColor="#FFF3F7F8"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tab_btn_mark_read"
+                        android:layout_width="wrap_content"
+                        android:layout_height="26dp"
+                        android:layout_marginStart="12dp"
+                        android:background="@drawable/gc_chip_idle"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="Прочитать все"
+                        android:textColor="#FFB8C9CD"
+                        android:textSize="9.5sp" />
+                </LinearLayout>
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/tab_notif_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+            </LinearLayout>
+
+            <!-- Pane 2: Settings (Graphics / Controls / Audio) -->
+            <LinearLayout
+                android:id="@+id/tab_pane_settings"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:gravity="center"
+                    android:text="Настройки игры"
+                    android:textColor="#FFF3F7F8"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tab_set_gfx_btn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="29dp"
+                        android:background="@drawable/gc_chip_active"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:gravity="center"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="Графика"
+                        android:textColor="#FF34D399"
+                        android:textSize="10.5sp" />
+
+                    <TextView
+                        android:id="@+id/tab_set_ctrl_btn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="29dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/gc_chip_idle"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:gravity="center"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="Управление"
+                        android:textColor="#FF9AA5B4"
+                        android:textSize="10.5sp" />
+
+                    <TextView
+                        android:id="@+id/tab_set_snd_btn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="29dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/gc_chip_idle"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:gravity="center"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="Звук"
+                        android:textColor="#FF9AA5B4"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:scrollbars="none">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <!-- Graphics -->
+                        <LinearLayout
+                            android:id="@+id/tab_page_gfx"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="visible">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/gc_tablet_notif_read"
+                                android:orientation="vertical"
+                                android:padding="10dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="@font/montserrat_bold"
+                                    android:text="Качество графики"
+                                    android:textColor="#FFEAF2F5"
+                                    android:textSize="11sp" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="29dp"
+                                    android:layout_marginTop="6dp"
+                                    android:orientation="horizontal">
+
+                                    <TextView android:id="@+id/tab_preset_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Низкая" android:textColor="#FF9AA5B4" android:textSize="10sp" />
+                                    <TextView android:id="@+id/tab_preset_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Средняя" android:textColor="#FF9AA5B4" android:textSize="10sp" />
+                                    <TextView android:id="@+id/tab_preset_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_active" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Высокая" android:textColor="#FF34D399" android:textSize="10sp" />
+                                    <TextView android:id="@+id/tab_preset_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Ультра" android:textColor="#FF9AA5B4" android:textSize="10sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:background="@drawable/gc_tablet_notif_read"
+                                android:orientation="vertical"
+                                android:padding="10dp">
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Разрешение 3D" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <TextView android:id="@+id/tab_val_res" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="90%" android:textColor="#FF34D399" android:textSize="10.5sp" />
+                                </LinearLayout>
+                                <SeekBar android:id="@+id/tab_seek_res" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="50" android:progress="40" android:progressTint="#FF22D471" android:thumbTint="#FF22D471" />
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Дальность мира" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <TextView android:id="@+id/tab_val_dd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="85%" android:textColor="#FF34D399" android:textSize="10.5sp" />
+                                </LinearLayout>
+                                <SeekBar android:id="@+id/tab_seek_dd" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="70" android:progress="55" android:progressTint="#FF22D471" android:thumbTint="#FF22D471" />
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Яркость" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <TextView android:id="@+id/tab_val_bri" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="62%" android:textColor="#FF34D399" android:textSize="10.5sp" />
+                                </LinearLayout>
+                                <SeekBar android:id="@+id/tab_seek_bri" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="80" android:progress="42" android:progressTint="#FF22D471" android:thumbTint="#FF22D471" />
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Насыщенность цвета" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <TextView android:id="@+id/tab_val_boost" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="55%" android:textColor="#FF34D399" android:textSize="10.5sp" />
+                                </LinearLayout>
+                                <SeekBar android:id="@+id/tab_seek_boost" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progress="55" android:progressTint="#FF22D471" android:thumbTint="#FF22D471" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:background="@drawable/gc_tablet_notif_read"
+                                android:orientation="vertical"
+                                android:padding="10dp">
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="29dp" android:gravity="center_vertical" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Тени / Отражения / FX / FPS" android:textColor="#FFEAF2F5" android:textSize="10.5sp" />
+                                    <TextView android:id="@+id/tab_btn_shadows" android:layout_width="wrap_content" android:layout_height="match_parent" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp" android:text="Чёткие" android:textColor="#FF34D399" android:textSize="9.5sp" />
+                                    <TextView android:id="@+id/tab_btn_carref" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="4dp" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp" android:text="Средние" android:textColor="#FF34D399" android:textSize="9.5sp" />
+                                    <TextView android:id="@+id/tab_btn_fx" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="4dp" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp" android:text="Высокие" android:textColor="#FF34D399" android:textSize="9.5sp" />
+                                    <TextView android:id="@+id/tab_btn_fps" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="4dp" android:background="@drawable/gc_chip_active" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp" android:text="60 FPS" android:textColor="#FF34D399" android:textSize="9.5sp" />
+                                </LinearLayout>
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="29dp" android:layout_marginTop="7dp" android:orientation="horizontal">
+                                    <TextView android:id="@+id/tab_atmo_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Станд." android:textColor="#FF9AA5B4" android:textSize="9.5sp" />
+                                    <TextView android:id="@+id/tab_atmo_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Кино" android:textColor="#FF9AA5B4" android:textSize="9.5sp" />
+                                    <TextView android:id="@+id/tab_atmo_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_active" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Сочная" android:textColor="#FF34D399" android:textSize="9.5sp" />
+                                    <TextView android:id="@+id/tab_atmo_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Неон" android:textColor="#FF9AA5B4" android:textSize="9.5sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Controls -->
+                        <LinearLayout
+                            android:id="@+id/tab_page_ctrl"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/gc_tablet_notif_read"
+                                android:orientation="vertical"
+                                android:padding="10dp">
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Чувствительность камеры" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <TextView android:id="@+id/tab_val_sens" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="50%" android:textColor="#FF34D399" android:textSize="10.5sp" />
+                                </LinearLayout>
+                                <SeekBar android:id="@+id/tab_seek_sens" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="90" android:progress="40" android:progressTint="#FF22D471" android:thumbTint="#FF22D471" />
+
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:fontFamily="@font/montserrat_bold" android:text="Режим управления авто" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="29dp" android:layout_marginTop="6dp" android:orientation="horizontal">
+                                    <TextView android:id="@+id/tab_steer_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Кнопки" android:textColor="#FF9AA5B4" android:textSize="10sp" />
+                                    <TextView android:id="@+id/tab_steer_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_active" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Джойстик" android:textColor="#FF34D399" android:textSize="10sp" />
+                                    <TextView android:id="@+id/tab_steer_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="5dp" android:layout_weight="1" android:background="@drawable/gc_chip_idle" android:clickable="true" android:focusable="true" android:fontFamily="@font/montserrat_bold" android:gravity="center" android:text="Аксел." android:textColor="#FF9AA5B4" android:textSize="10sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:background="@drawable/gc_tablet_notif_read"
+                                android:orientation="vertical"
+                                android:padding="10dp">
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Автоприцел" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_autoaim" android:layout_width="wrap_content" android:layout_height="wrap_content" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                                </LinearLayout>
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Инверсия камеры Y" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_inverty" android:layout_width="wrap_content" android:layout_height="wrap_content" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                                </LinearLayout>
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Вибрация" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_vib" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Audio -->
+                        <LinearLayout
+                            android:id="@+id/tab_page_snd"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/gc_tablet_notif_read"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:visibility="gone">
+
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Эффекты (SFX)" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                <TextView android:id="@+id/tab_val_sfx" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="80%" android:textColor="#FF34D399" android:textSize="10.5sp" />
+                            </LinearLayout>
+                            <SeekBar android:id="@+id/tab_seek_sfx" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progress="80" android:progressTint="#FF22D471" android:thumbTint="#FF22D471" />
+
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+                                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Музыка" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                <TextView android:id="@+id/tab_val_music" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/montserrat_bold" android:text="60%" android:textColor="#FF34D399" android:textSize="10.5sp" />
+                            </LinearLayout>
+                            <SeekBar android:id="@+id/tab_seek_music" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progress="60" android:progressTint="#FF22D471" android:thumbTint="#FF22D471" />
+
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+                                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Без звука" android:textColor="#FFEAF2F5" android:textSize="11sp" />
+                                <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_mute" android:layout_width="wrap_content" android:layout_height="wrap_content" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </FrameLayout>
+                </ScrollView>
+            </LinearLayout>
+
+            <!-- Pane 3: Exit / Resume -->
+            <LinearLayout
+                android:id="@+id/tab_pane_exit"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="320dp"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/gc_tablet_card"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/montserrat_black"
+                        android:text="Выход из игры"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="@font/montserrat_medium"
+                        android:gravity="center"
+                        android:text="Вернуться в игру или полностью отключиться от сервера Москва."
+                        android:textColor="#FFA5B7BC"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="14dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tab_btn_resume"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@drawable/gc_btn_primary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="@font/montserrat_black"
+                            android:gravity="center"
+                            android:text="В ИГРУ"
+                            android:textColor="#FF042111"
+                            android:textSize="11.5sp" />
+
+                        <TextView
+                            android:id="@+id/tab_btn_exit"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/gc_btn_danger"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="@font/montserrat_black"
+                            android:gravity="center"
+                            android:text="ВЫЙТИ"
+                            android:textColor="#FFFFADB5"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Right Floating 4-Icon Dock -->
+        <LinearLayout
+            android:layout_width="52dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/gc_tablet_dock"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
+
+            <FrameLayout android:id="@+id/tab_dock_0" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/gc_tablet_dock_active" android:clickable="true" android:focusable="true">
+                <View android:id="@+id/tab_dock_bar_0" android:layout_width="3dp" android:layout_height="22dp" android:layout_gravity="start|center_vertical" android:background="@drawable/gc_tablet_dot_active" />
+                <ImageView android:id="@+id/tab_dock_ico_0" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:scaleType="fitCenter" android:src="@drawable/gc_tab_profile" app:tint="#FF22D471" />
+            </FrameLayout>
+
+            <FrameLayout android:id="@+id/tab_dock_1" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginTop="8dp" android:clickable="true" android:focusable="true">
+                <View android:id="@+id/tab_dock_bar_1" android:layout_width="3dp" android:layout_height="22dp" android:layout_gravity="start|center_vertical" android:background="@drawable/gc_tablet_dot_active" android:visibility="invisible" />
+                <ImageView android:id="@+id/tab_dock_ico_1" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:scaleType="fitCenter" android:src="@drawable/gc_tab_bell" />
+                <View android:id="@+id/tab_dock_notif_dot" android:layout_width="8dp" android:layout_height="8dp" android:layout_gravity="top|end" android:layout_marginTop="6dp" android:layout_marginEnd="6dp" android:background="@drawable/gc_tablet_red_dot" android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout android:id="@+id/tab_dock_2" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginTop="8dp" android:clickable="true" android:focusable="true">
+                <View android:id="@+id/tab_dock_bar_2" android:layout_width="3dp" android:layout_height="22dp" android:layout_gravity="start|center_vertical" android:background="@drawable/gc_tablet_dot_active" android:visibility="invisible" />
+                <ImageView android:id="@+id/tab_dock_ico_2" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:scaleType="fitCenter" android:src="@drawable/gc_tab_gear" />
+            </FrameLayout>
+
+            <FrameLayout android:id="@+id/tab_dock_3" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginTop="8dp" android:clickable="true" android:focusable="true">
+                <View android:id="@+id/tab_dock_bar_3" android:layout_width="3dp" android:layout_height="22dp" android:layout_gravity="start|center_vertical" android:background="@drawable/gc_tablet_dot_active" android:visibility="invisible" />
+                <ImageView android:id="@+id/tab_dock_ico_3" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:scaleType="fitCenter" android:src="@drawable/gc_tab_exit" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom-left version stamp -->
+    <TextView
+        android:id="@+id/tab_version_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="24dp"
+        android:layout_marginBottom="4dp"
+        android:fontFamily="@font/montserrat_medium"
+        android:letterSpacing="0.04"
+        android:text="GREEN CITY RP · v0.8.9.2"
+        android:textColor="#88DCEBEB"
+        android:textSize="8.5sp" />
+
+</FrameLayout>

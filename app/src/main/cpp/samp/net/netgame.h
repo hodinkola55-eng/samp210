@@ -176,6 +176,17 @@ private:
 	int			m_dwLastConnectAttempt;
 	uint32_t	m_dwMapIcon[MAX_MAP_ICONS];
 
+	struct stMapIconInfo {
+		bool active;
+		float x;
+		float y;
+		float z;
+		uint8_t type;
+		uint32_t color;
+		uint8_t style;
+	};
+	stMapIconInfo m_MapIconInfo[MAX_MAP_ICONS];
+
 	struct NET_POOLS
 	{
 		CPlayerPool			*pPlayerPool;
