@@ -1,6 +1,8 @@
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
 #include <atomic>
+#include <mutex>
+#include <unordered_map>
 #include <unistd.h>
 #include "../main.h"
 
@@ -1834,6 +1836,61 @@ static void PatchTextureDatabaseBudget()
 #endif
 }
 
+static uint32_t (*TextureDatabaseRuntime__LoadFullTexture_orig)(uintptr_t thiz, uint32_t index) = nullptr;
+static uint32_t TextureDatabaseRuntime__LoadFullTexture_hook(uintptr_t thiz, uint32_t index)
+{
+#if !VER_x32
+    if (!thiz) return 0;
+    uint32_t hasArchive = *reinterpret_cast<uint32_t*>(thiz + 0xA0);
+    if (hasArchive != 0)
+    {
+        void* fileHandle = *reinterpret_cast<void**>(thiz + 0xE8);
+        uint32_t* tocOffsets = *reinterpret_cast<uint32_t**>(thiz + 0xF8);
+        if (!fileHandle || !tocOffsets) return 0;
+
+        uint32_t off = tocOffsets[index];
+        // Invalid sentinel (0xFFFFFFFF) — original LoadFullTexture seeks to -1, reads garbage,
+        // and aborts inside __read_chk (SIGABRT)!
+        if (off == 0xFFFFFFFFu) return 0;
+
+        static std::mutex s_dbSizeMtx;
+        static std::unordered_map<void*, int32_t> s_dbFileSizes;
+        int32_t fileSize = 0;
+        {
+            std::lock_guard<std::mutex> lock(s_dbSizeMtx);
+            auto it = s_dbFileSizes.find(fileHandle);
+            if (it != s_dbFileSizes.end()) {
+                fileSize = it->second;
+            } else {
+                fileSize = CHook::CallFunction<int32_t>("_Z11OS_FileSizePv", fileHandle);
+                if (fileSize >= 16) s_dbFileSizes[fileHandle] = fileSize;
+            }
+        }
+        if (fileSize < 16 || off > static_cast<uint32_t>(fileSize - 16)) {
+            return 0;
+        }
+
+        // Pre-validate 16-byte header (8B listing + 4B compSize + 4B rleFlag) before original malloc/fread
+        uint8_t hdr[16]{};
+        CHook::CallFunction<void>("_Z18OS_FileSetPositionPvi", fileHandle, static_cast<int>(off));
+        int readErr = CHook::CallFunction<int>("_Z11OS_FileReadPvS_i", fileHandle, hdr, 16);
+        if (readErr != 0) {
+            return 0;
+        }
+        uint32_t compSize = 0;
+        uint32_t rleVal = 0;
+        memcpy(&compSize, hdr + 8, 4);
+        memcpy(&rleVal, hdr + 12, 4);
+        if (rleVal != 0) {
+            if (compSize < 4u || compSize > 64u * 1024u * 1024u || static_cast<uint64_t>(off) + 16ULL + (compSize - 4u) > fileSize) {
+                return 0;
+            }
+        }
+    }
+#endif
+    return TextureDatabaseRuntime__LoadFullTexture_orig(thiz, index);
+}
+
 void(*CStreaming__Init2)();
 void CStreaming__Init2_hook()
 {
@@ -2147,6 +2204,7 @@ void InstallHooks()
     CHook::InlineHook("_ZN5CDraw6SetFOVEfb", &CDraw__SetFOV_hook, &CDraw__SetFOV);
 
     CHook::InlineHook("_ZN10CStreaming5Init2Ev", &CStreaming__Init2_hook, &CStreaming__Init2);
+    CHook::InlineHook("_ZN22TextureDatabaseRuntime15LoadFullTextureEj", &TextureDatabaseRuntime__LoadFullTexture_hook, &TextureDatabaseRuntime__LoadFullTexture_orig);
 
 /*#if VER_x32
     CHook::InstallPLT( g_libGTASA + 0x66F3D4, &mpg123_param_hook, &mpg123_param);
