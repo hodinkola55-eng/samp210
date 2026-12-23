@@ -1,8 +1,8 @@
 {
-  "version_code": 119,
-  "version_name": "0.8.10.3",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.10.3/app-debug.apk",
-  "changelog": "Обновление GREEN CITY RP v0.8.10.3:\n• Исправлено пропадание частей тела (торса/головы) у скинов персонажей — шейдеры FLAG_BONE3/4 возвращены к 100% оригиналу без модификации GLSL\n• Убрано усиление Out_Spec, контроль бликов идёт безопасно через TimeCycle (HighLightMinIntensity=128 и сбалансированный свет)\n• Fresnel-лак сохранён только для кузовов авто",
+  "version_code": 120,
+  "version_name": "0.8.9.1",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.9.1/app-debug.apk",
+  "changelog": "Откат GREEN CITY RP v0.8.9.1:\n• Полный откат графики до чистого v0.8.9.0 (убраны все правки Timecyc, шейдеров, VisualEnhancer и теней)\n• Карточка «Последнее место выхода» в выборе спавна больше не горит зелёным постоянно — зелёный акцент появляется только при выборе\n• Добавлена поддержка необязательного таймера lastTtlSec в Packet 251 (rpcId 220, mode: spawn)",
   "force_update": true,
   "cache_version": 1,
   "cache_size_mb": 916,
