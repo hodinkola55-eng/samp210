@@ -1,8 +1,8 @@
 {
-  "version_code": 114,
-  "version_name": "0.8.8.1",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.8.1/app-debug.apk",
-  "changelog": "Обновление GREEN CITY RP v0.8.8.1:\n• Подключён приём кастомного пакета 251 (Pawn.RakNet PR_SendPacket): uint8(251), uint32(rpcId), uint16(jsonLen), char[jsonLen] (UTF-8 / CP1251 JSON)\n• rpcId 215 -> ShowHudNotify(title, text, type: 0=success, 1=info, 2=warn, 3=error)\n• rpcId 216 -> ShowHudInteract(keyLabel, text, padKeyId [ePadKeys: 4=F, 10=ALT, 16=Y, 17=N, 18=H], durationMs)\n• rpcId 217 -> SetHudExtras(hunger, fuel, bonusText); fuel == -1 скрывает строку топлива",
+  "version_code": 115,
+  "version_name": "0.8.9.0",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.8.9.0/app-debug.apk",
+  "changelog": "Обновление GREEN CITY RP v0.8.9.0:\n• Нативная авторизация, регистрация и выбор места спавна (Packet 251: 220/221 и 230–233)\n• В регистрации — прозрачное правое окно с реальным 3D-скином из кеша игры (CPlayerPed::SetModelIndex) и свайп-вращением\n• Выбор спавна: Вокзал (всегда активен), Последнее место выхода (зелёная рамка / затемнённая карточка), Мой дом / квартира (#FFD700 / замок)\n• Подъём форм ввода над клавиатурой, скрытие HUD/чата и блокировка Back на экране входа",
   "force_update": true,
   "cache_version": 1,
   "cache_size_mb": 916,
