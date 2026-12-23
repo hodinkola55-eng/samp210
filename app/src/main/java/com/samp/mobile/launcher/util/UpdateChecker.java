@@ -111,6 +111,7 @@ public class UpdateChecker {
             Config.sForceUpdate = obj.optBoolean("force_update", false);
             Config.sCacheVersion = obj.optInt("cache_version", 1);
             Config.sCacheSizeMb = obj.optInt("cache_size_mb", 0);
+            Config.sCachePatchSizeMb = obj.optInt("cache_patch_size_mb", 0);
             Config.sCacheZipUrl = obj.optString("cache_zip_url", "").trim();
             Config.sCacheFilesUrl = obj.optString("cache_files_url", obj.optString("url_cache_files", "")).trim();
             Config.sCacheBaseUrl = obj.optString("cache_base_url", "").trim();

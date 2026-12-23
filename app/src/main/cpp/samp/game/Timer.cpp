@@ -13,6 +13,7 @@ extern CJavaWrapper *pJavaWrapper;
 extern UI *pUI;
 extern CNetGame* pNetGame;
 extern std::atomic<bool> g_bCustomPauseOpen;
+extern std::atomic<bool> g_bCustomMapOpen;
 
 uint8_t* gTimerRunning = nullptr;
 
@@ -101,6 +102,10 @@ void CTimer::Stop()
 // 0x561AF0
 void CTimer::StartUserPause()
 {
+    if (g_bCustomPauseOpen.load() || g_bCustomMapOpen.load())
+    {
+        return;
+    }
     if (pUI) pUI->setVisible(false);
 
     if(pJavaWrapper && pNetGame)

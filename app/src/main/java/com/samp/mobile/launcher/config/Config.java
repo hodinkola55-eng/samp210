@@ -54,6 +54,7 @@ public class Config {
     public static volatile boolean sForceUpdate = false;
     public static volatile int sCacheVersion = 1;
     public static volatile int sCacheSizeMb = 0;
+    public static volatile int sCachePatchSizeMb = 0;
     public static volatile String sCacheZipUrl = "";
     public static volatile String sCacheFilesUrl = "";
     public static volatile String sCacheBaseUrl = "";
@@ -127,10 +128,10 @@ public class Config {
         }
         SharedPreferenceCore prefs = new SharedPreferenceCore();
         int installed = prefs.getInt(context, PREF_CACHE_VERSION, 0);
-        // Existing pre-installed cache (before version tracking): adopt current version silently
+        // Existing pre-installed cache (before version tracking): adopt baseline v1 so delta patches >= v2 apply.
         if (installed == 0) {
-            prefs.setInt(context, PREF_CACHE_VERSION, Math.max(1, sCacheVersion));
-            return false;
+            installed = 1;
+            prefs.setInt(context, PREF_CACHE_VERSION, 1);
         }
         return sCacheVersion > installed;
     }

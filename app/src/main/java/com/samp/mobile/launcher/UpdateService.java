@@ -31,19 +31,25 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -192,16 +198,17 @@ public class UpdateService extends Service {
             return;
         }
 
-        if (!TextUtils.isEmpty(Config.sCacheZipUrl)) {
-            installCacheFromZip(root, Config.sCacheZipUrl);
-        } else if (!TextUtils.isEmpty(Config.sCacheFilesUrl)) {
-            installCacheFromManifest(root, Config.sCacheFilesUrl);
+        // Prefer incremental manifest updater when available so players only download changed/missing files.
+        if (!TextUtils.isEmpty(Config.sCacheFilesUrl)) {
+            installCacheFromManifest(root, Config.sCacheFilesUrl, true);
+        } else if (!TextUtils.isEmpty(Config.sCacheZipUrl)) {
+            installCacheFromZip(root, Config.sCacheZipUrl, true);
         } else {
-            sendError("Ссылка на кэш не указана в version.json (поле cache_zip_url).");
+            sendError("Ссылка на кэш не указана в version.json (поле cache_files_url или cache_zip_url).");
         }
     }
 
-    private void installCacheFromZip(File root, String zipUrl) {
+    private boolean installCacheFromZip(File root, String zipUrl, boolean finishWhenDone) {
         // Check available free space before downloading (~3.3 GB needed for zip + unpacked cache)
         long requiredBytes = 3500L * 1048576L;
         if (Config.sCacheSizeMb > 0) {
@@ -214,14 +221,14 @@ public class UpdateService extends Service {
                 long needMb = requiredBytes / 1048576L;
                 long availMb = avail / 1048576L;
                 sendError("Недостаточно свободного места: нужно ~" + needMb + " МБ, свободно " + availMb + " МБ.");
-                return;
+                return false;
             }
         } catch (Throwable ignored) {}
 
         File dir = new File(root, "download");
         if (!dir.exists() && !dir.mkdirs()) {
             sendError("Не удалось создать временную папку.");
-            return;
+            return false;
         }
         File zipFile = new File(dir, "cache.zip");
         if (zipFile.exists()) {
@@ -237,14 +244,14 @@ public class UpdateService extends Service {
                 "cache.zip",
                 MAX_RETRIES
         );
-        if (mCancelled) return;
+        if (mCancelled) return false;
         if (dlErr != null) {
             sendError("Ошибка загрузки кэша: " + dlErr);
-            return;
+            return false;
         }
         if (!zipFile.exists() || zipFile.length() < 1024) {
             sendError("Архив кэша пуст или повреждён. Проверьте прямую ссылку cache_zip_url.");
-            return;
+            return false;
         }
 
         try {
@@ -252,7 +259,7 @@ public class UpdateService extends Service {
         } catch (IOException e) {
             Log.e(Config.TAG, "Zip extract failed", e);
             sendError("Ошибка распаковки кэша: " + e.getMessage());
-            return;
+            return false;
         } finally {
             if (zipFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
@@ -260,14 +267,16 @@ public class UpdateService extends Service {
             }
         }
 
-        if (mCancelled) return;
+        if (mCancelled) return false;
 
-        ConfigValidator.validateConfigFiles(getApplicationContext());
-        new SharedPreferenceCore().setInt(getApplicationContext(), Config.PREF_CACHE_VERSION, Config.sCacheVersion);
-
-        Bundle data = new Bundle();
-        data.putString("mode", UpdateActivity.UpdateMode.GameDataUpdate.name());
-        sendMessageToActivity(MSG_DONE, data);
+        if (finishWhenDone) {
+            ConfigValidator.validateConfigFiles(getApplicationContext());
+            new SharedPreferenceCore().setInt(getApplicationContext(), Config.PREF_CACHE_VERSION, Config.sCacheVersion);
+            Bundle data = new Bundle();
+            data.putString("mode", UpdateActivity.UpdateMode.GameDataUpdate.name());
+            sendMessageToActivity(MSG_DONE, data);
+        }
+        return true;
     }
 
     private void extractZipSafely(File zipFile, File destRoot) throws IOException {
@@ -433,75 +442,230 @@ public class UpdateService extends Service {
         return n;
     }
 
-    private void installCacheFromManifest(File root, String manifestUrl) {
-        sendProgress(UpdateActivity.UpdateStatus.CheckFiles, "Проверка файлов кэша...", 0, 0, 0, 0);
-        String body = httpGetString(Config.cacheBust(manifestUrl));
+    private String fetchManifestJson(String manifestUrl) {
+        if (manifestUrl.contains("raw.githubusercontent.com/hodinkola55-eng/samp210/main/cache_manifest.json")) {
+            String apiBody = httpGetStringWithHeaders(
+                    Config.cacheBust("https://api.github.com/repos/hodinkola55-eng/samp210/contents/cache_manifest.json?ref=main"),
+                    "application/vnd.github.raw+json"
+            );
+            if (!TextUtils.isEmpty(apiBody)) return apiBody;
+        }
+        return httpGetString(Config.cacheBust(manifestUrl));
+    }
+
+    private boolean isSkippedUserFile(String relPath) {
+        String lower = relPath.toLowerCase();
+        String name = lower.contains("/") ? lower.substring(lower.lastIndexOf('/') + 1) : lower;
+        return name.equals("samp_log.txt") || name.equals("svlog.txt")
+                || name.equals("native_crash.txt") || name.equals("java_crash.txt")
+                || name.equals("gtasatelem.set") || name.equals("gtasamp10.b")
+                || name.equals(".htaccess") || name.equals("gta_sa.set")
+                || name.equals("settings.ini") || name.equals("cache_index.json")
+                || name.equals("crash_log.log");
+    }
+
+    private String computeFileCrc32Hex(File file) throws IOException {
+        CRC32 crc = new CRC32();
+        byte[] buf = new byte[65536];
+        try (FileInputStream fis = new FileInputStream(file)) {
+            int r;
+            while ((r = fis.read(buf)) != -1) {
+                if (mCancelled) return "";
+                crc.update(buf, 0, r);
+            }
+        }
+        return String.format(java.util.Locale.US, "%08x", crc.getValue());
+    }
+
+    private Map<String, String> loadLocalCacheIndex(File root) {
+        Map<String, String> idx = new HashMap<>();
+        File f = new File(root, "cache_index.json");
+        if (!f.exists()) return idx;
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            JSONObject obj = new JSONObject(sb.toString());
+            Iterator<String> it = obj.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                idx.put(k, obj.optString(k, ""));
+            }
+        } catch (Throwable ignored) {}
+        return idx;
+    }
+
+    private void saveLocalCacheIndex(File root, Map<String, String> idx) {
+        try {
+            JSONObject obj = new JSONObject();
+            for (Map.Entry<String, String> e : idx.entrySet()) {
+                obj.put(e.getKey(), e.getValue());
+            }
+            File out = new File(root, "cache_index.json");
+            File tmp = new File(root, "cache_index.json.tmp");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(obj.toString().getBytes(StandardCharsets.UTF_8));
+                fos.flush();
+            }
+            if (out.exists()) //noinspection ResultOfMethodCallIgnored
+                out.delete();
+            //noinspection ResultOfMethodCallIgnored
+            tmp.renameTo(out);
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "Failed saving cache_index.json", t);
+        }
+    }
+
+    private void installCacheFromManifest(File root, String manifestUrl, boolean allowZipFallback) {
+        sendProgress(UpdateActivity.UpdateStatus.CheckFiles, "Загрузка манифеста кэша...", 0, 0, 0, 0);
+        String body = fetchManifestJson(manifestUrl);
         if (TextUtils.isEmpty(body)) {
+            if (allowZipFallback && !TextUtils.isEmpty(Config.sCacheZipUrl) && !new File(root, "texdb/gta3.img").exists()) {
+                installCacheFromZip(root, Config.sCacheZipUrl, true);
+                return;
+            }
             sendError("Не удалось загрузить манифест кэша.");
             return;
         }
 
-        ArrayList<FilesData> toDownload = new ArrayList<>();
-        long totalBytes = 0;
-
+        int manifestVersion = Config.sCacheVersion;
+        String fullZipUrl = Config.sCacheZipUrl;
+        String baseUrl = Config.sCacheBaseUrl;
+        JSONArray arr;
         try {
             JSONObject obj = new JSONObject(body);
-            JSONArray arr = obj.getJSONArray("files");
-            String baseUrl = Config.sCacheBaseUrl;
-            if (!TextUtils.isEmpty(baseUrl) && !baseUrl.endsWith("/")) {
-                baseUrl += "/";
-            }
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject item = arr.getJSONObject(i);
-                String name = item.optString("name", "");
-                long size = item.optLong("size", 0);
-                String relPath = item.optString("path", "").replace('\\', '/');
-                String url = item.optString("url", "");
-                while (relPath.startsWith("/")) relPath = relPath.substring(1);
-
-                if (TextUtils.isEmpty(relPath)) continue;
-                if ("samp_log.txt".equalsIgnoreCase(name) || "svlog.txt".equalsIgnoreCase(name)
-                        || "gtasatelem.set".equalsIgnoreCase(name) || "GTASAMP10.b".equalsIgnoreCase(name)
-                        || ".htaccess".equalsIgnoreCase(name) || "gta_sa.set".equalsIgnoreCase(name)
-                        || "settings.ini".equalsIgnoreCase(name)) {
-                    continue;
-                }
-
-                // GPU texture filter
-                String lowerPath = relPath.toLowerCase();
-                if (!lowerPath.contains("player") && !lowerPath.contains("menu") && !lowerPath.contains("samp")) {
-                    if (lowerPath.contains(".dxt.") && mGpuType != 1) continue;
-                    if (lowerPath.contains(".etc.") && mGpuType != 2) continue;
-                    if (lowerPath.contains(".pvr.") && mGpuType != 3) continue;
-                }
-
-                File local = new File(root, relPath);
-                if (!local.exists() || (size > 0 && local.length() != size)) {
-                    if (TextUtils.isEmpty(url) && !TextUtils.isEmpty(baseUrl)) {
-                        url = baseUrl + relPath;
-                    }
-                    if (TextUtils.isEmpty(url)) {
-                        continue;
-                    }
-                    toDownload.add(new FilesData(
-                            TextUtils.isEmpty(name) ? local.getName() : name,
-                            size,
-                            relPath,
-                            url
-                    ));
-                    totalBytes += Math.max(size, 0);
-                }
-            }
+            manifestVersion = obj.optInt("version", Config.sCacheVersion);
+            String mZip = obj.optString("full_zip_url", "").trim();
+            if (!TextUtils.isEmpty(mZip)) fullZipUrl = mZip;
+            String mBase = obj.optString("base_url", "").trim();
+            if (!TextUtils.isEmpty(mBase)) baseUrl = mBase;
+            arr = obj.getJSONArray("files");
         } catch (Exception e) {
             Log.e(Config.TAG, "Manifest parse error", e);
             sendError("Ошибка чтения манифеста кэша: " + e.getMessage());
             return;
         }
 
+        if (!TextUtils.isEmpty(baseUrl) && !baseUrl.endsWith("/")) {
+            baseUrl += "/";
+        }
+
+        // Fresh install path: if core archive is missing, grab full cache.zip ONCE, then apply delta patches on top.
+        File coreImg = new File(root, "texdb/gta3.img");
+        if (allowZipFallback && (!coreImg.exists() || coreImg.length() < 10_000_000L) && !TextUtils.isEmpty(fullZipUrl)) {
+            if (!installCacheFromZip(root, fullZipUrl, false)) {
+                return;
+            }
+            installCacheFromManifest(root, manifestUrl, false);
+            return;
+        }
+
+        Map<String, String> localIndex = loadLocalCacheIndex(root);
+        ArrayList<FilesData> toDownload = new ArrayList<>();
+        ArrayList<String> missingWithoutUrl = new ArrayList<>();
+        long totalBytes = 0;
+        int totalEntries = arr.length();
+        long lastNotify = 0;
+        String rootCanonical;
+        try {
+            rootCanonical = root.getCanonicalPath();
+        } catch (IOException e) {
+            sendError("Ошибка доступа к папке кэша.");
+            return;
+        }
+
+        for (int i = 0; i < totalEntries; i++) {
+            if (mCancelled) return;
+            JSONObject item = arr.optJSONObject(i);
+            if (item == null) continue;
+
+            String relPath = item.optString("path", "").replace('\\', '/');
+            while (relPath.startsWith("/")) relPath = relPath.substring(1);
+            if (TextUtils.isEmpty(relPath) || relPath.contains("..")) continue;
+            if (isSkippedUserFile(relPath)) continue;
+
+            // Optional explicit GPU tag (only skip when manifest explicitly marks texture format).
+            String gpuTag = item.optString("gpu", "").trim().toLowerCase();
+            if (!gpuTag.isEmpty()) {
+                if (gpuTag.equals("dxt") && mGpuType != 1) continue;
+                if (gpuTag.equals("etc") && mGpuType != 2) continue;
+                if (gpuTag.equals("pvr") && mGpuType != 3) continue;
+            }
+
+            long size = item.optLong("size", 0);
+            String crc32 = item.optString("crc32", "").trim().toLowerCase();
+            String name = item.optString("name", "");
+            String url = item.optString("url", "").trim();
+
+            File local = new File(root, relPath);
+            try {
+                String outCanonical = local.getCanonicalPath();
+                if (!outCanonical.startsWith(rootCanonical + File.separator)) continue;
+            } catch (IOException ignored) {
+                continue;
+            }
+
+            long now = System.currentTimeMillis();
+            if (now - lastNotify > 120 || i == totalEntries - 1) {
+                lastNotify = now;
+                sendProgress(UpdateActivity.UpdateStatus.CheckFiles, local.getName(), i + 1, totalEntries, i + 1, totalEntries);
+            }
+
+            boolean needsUpdate = false;
+            if (!local.exists()) {
+                needsUpdate = true;
+            } else if (size > 0 && local.length() != size) {
+                needsUpdate = true;
+            } else if (!crc32.isEmpty()) {
+                String fastKey = local.length() + ":" + local.lastModified() + ":" + crc32;
+                String cached = localIndex.get(relPath);
+                if (!fastKey.equals(cached)) {
+                    try {
+                        String actualCrc = computeFileCrc32Hex(local);
+                        if (mCancelled) return;
+                        if (crc32.equals(actualCrc)) {
+                            localIndex.put(relPath, fastKey);
+                        } else {
+                            needsUpdate = true;
+                        }
+                    } catch (IOException e) {
+                        needsUpdate = true;
+                    }
+                }
+            }
+
+            if (needsUpdate) {
+                if (TextUtils.isEmpty(url) && !TextUtils.isEmpty(baseUrl)) {
+                    url = baseUrl + relPath;
+                }
+                if (TextUtils.isEmpty(url)) {
+                    missingWithoutUrl.add(relPath);
+                    continue;
+                }
+                toDownload.add(new FilesData(
+                        TextUtils.isEmpty(name) ? local.getName() : name,
+                        size,
+                        relPath,
+                        url,
+                        crc32
+                ));
+                totalBytes += Math.max(size, 0);
+            }
+        }
+
+        if (!missingWithoutUrl.isEmpty() && allowZipFallback && !TextUtils.isEmpty(fullZipUrl)) {
+            Log.w(Config.TAG, "Missing " + missingWithoutUrl.size() + " base files without patch URLs; restoring base cache.zip");
+            if (!installCacheFromZip(root, fullZipUrl, false)) {
+                return;
+            }
+            installCacheFromManifest(root, manifestUrl, false);
+            return;
+        }
+
         if (toDownload.isEmpty()) {
+            saveLocalCacheIndex(root, localIndex);
             ConfigValidator.validateConfigFiles(getApplicationContext());
-            new SharedPreferenceCore().setInt(getApplicationContext(), Config.PREF_CACHE_VERSION, Config.sCacheVersion);
+            new SharedPreferenceCore().setInt(getApplicationContext(), Config.PREF_CACHE_VERSION, Math.max(Config.sCacheVersion, manifestVersion));
             Bundle data = new Bundle();
             data.putString("mode", UpdateActivity.UpdateMode.GameDataUpdate.name());
             sendMessageToActivity(MSG_DONE, data);
@@ -518,9 +682,11 @@ public class UpdateService extends Service {
                 //noinspection ResultOfMethodCallIgnored
                 parent.mkdirs();
             }
-            if (target.exists()) {
+            String tmpName = target.getName() + ".gctmp";
+            File tmpFile = new File(parent != null ? parent : root, tmpName);
+            if (tmpFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
-                target.delete();
+                tmpFile.delete();
             }
 
             final long baseCompleted = completedBytes;
@@ -531,8 +697,8 @@ public class UpdateService extends Service {
             String err = downloadSingleWithCallback(
                     fd.getUrl(),
                     parent != null ? parent.getAbsolutePath() : root.getAbsolutePath(),
-                    target.getName(),
-                    2,
+                    tmpName,
+                    MAX_RETRIES,
                     (cur, tot) -> sendProgress(
                             UpdateActivity.UpdateStatus.DownloadGameData,
                             fd.getName(),
@@ -542,16 +708,55 @@ public class UpdateService extends Service {
                             fileCount
                     )
             );
-            if (mCancelled) return;
+            if (mCancelled) {
+                if (tmpFile.exists()) //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
+                return;
+            }
             if (err != null) {
+                if (tmpFile.exists()) //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
                 sendError("Не удалось скачать " + fd.getName() + ": " + err);
                 return;
+            }
+            if (fd.getSize() > 0 && tmpFile.length() != fd.getSize()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmpFile.delete();
+                sendError("Размер файла не совпал: " + fd.getName());
+                return;
+            }
+            if (!fd.getCrc32().isEmpty()) {
+                try {
+                    String dlCrc = computeFileCrc32Hex(tmpFile);
+                    if (!fd.getCrc32().equals(dlCrc)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmpFile.delete();
+                        sendError("Контрольная сумма не совпала: " + fd.getName());
+                        return;
+                    }
+                } catch (IOException e) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
+                    sendError("Ошибка проверки файла " + fd.getName());
+                    return;
+                }
+            }
+            if (target.exists() && !target.delete()) {
+                Log.w(Config.TAG, "Could not remove old file before replace: " + target);
+            }
+            if (!tmpFile.renameTo(target)) {
+                sendError("Не удалось сохранить файл " + fd.getName());
+                return;
+            }
+            if (!fd.getCrc32().isEmpty()) {
+                localIndex.put(fd.getPath(), target.length() + ":" + target.lastModified() + ":" + fd.getCrc32());
             }
             completedBytes += fd.getSize() > 0 ? fd.getSize() : target.length();
         }
 
+        saveLocalCacheIndex(root, localIndex);
         ConfigValidator.validateConfigFiles(getApplicationContext());
-        new SharedPreferenceCore().setInt(getApplicationContext(), Config.PREF_CACHE_VERSION, Config.sCacheVersion);
+        new SharedPreferenceCore().setInt(getApplicationContext(), Config.PREF_CACHE_VERSION, Math.max(Config.sCacheVersion, manifestVersion));
         Bundle data = new Bundle();
         data.putString("mode", UpdateActivity.UpdateMode.GameDataUpdate.name());
         sendMessageToActivity(MSG_DONE, data);
@@ -653,6 +858,10 @@ public class UpdateService extends Service {
     }
 
     private String httpGetString(String urlStr) {
+        return httpGetStringWithHeaders(urlStr, null);
+    }
+
+    private String httpGetStringWithHeaders(String urlStr, String acceptHeader) {
         HttpURLConnection conn = null;
         BufferedReader reader = null;
         try {
@@ -661,6 +870,9 @@ public class UpdateService extends Service {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);
             conn.setUseCaches(false);
+            if (!TextUtils.isEmpty(acceptHeader)) {
+                conn.setRequestProperty("Accept", acceptHeader);
+            }
             conn.connect();
             if (conn.getResponseCode() >= 400) {
                 return null;

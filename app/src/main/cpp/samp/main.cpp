@@ -447,7 +447,9 @@ static void UnloadMapAssetsOnly() {
 			*reinterpret_cast<uintptr_t*>(gMobileMenu + off) = 0;
 		}
 	}
-	CHook::CallFunction<void>("_ZN22TextureDatabaseRuntime15UpdateStreamingEfb", 1.0f, true);
+	// Do NOT call TextureDatabaseRuntime::UpdateStreaming(1.0f, true) here!
+	// Passing force=true sweeps & evicts textures from EVERY database (world, HUD, radar)
+	// down to the tiny 45 MB limit, causing the minimap and world to vanish on return.
 	g_bMapAssetsLoaded = false;
 #endif
 }
@@ -1273,6 +1275,8 @@ void SetCustomMapOpen(bool open) {
 			*reinterpret_cast<float*>(gMobileMenu + 0x78) = 280.0f;
 		}
 		CHook::CallFunction<void>(g_libGTASA + 0x368994); // Menu_MapInitPause
+		// Set flag BEFORE MobileMenu::Load so CTimer::StartUserPause() inside it is ignored.
+		g_bCustomMapOpen.store(true);
 		if (!g_bMapAssetsLoaded) {
 			CHook::CallFunction<void>(g_libGTASA + 0x35729C, gMobileMenu); // MobileMenu::Load
 			g_bMapAssetsLoaded = true;
@@ -1281,7 +1285,6 @@ void SetCustomMapOpen(bool open) {
 		g_bMapTouchMulti = false;
 		g_bMapTouchMoved = false;
 		g_pendingMapTap.store(false);
-		g_bCustomMapOpen.store(true);
 	} else if (!open && g_bCustomMapOpen.load()) {
 		g_bCustomMapOpen.store(false);
 		g_pendingMapTap.store(false);
@@ -1306,11 +1309,17 @@ void ResumeFromCustomPause() {
 	if (g_bCustomPauseOpen.load()) {
 		g_bCustomPauseOpen.store(false);
 		RestorePadControls();
-		if (pUI && pUI->chat() && !g_authOverlayOpen.load()) pUI->chat()->setVisible(true);
+	}
+	// Guarantee game timer & UI are never stuck paused after closing Map/Tablet.
+	CTimer::m_UserPause = false;
+	if (pUI) {
+		pUI->setVisible(true);
+		if (pUI->chat() && !g_authOverlayOpen.load()) pUI->chat()->setVisible(true);
 	}
 	if (pJavaWrapper) {
 		pJavaWrapper->ShowCleanMap(false);
 		pJavaWrapper->ShowPauseMenu(false, "", 0);
+		pJavaWrapper->SetPauseState(false);
 	}
 }
 

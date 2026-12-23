@@ -134,12 +134,20 @@ public class SplashActivity extends AppCompatActivity {
         }
         if (Config.isCacheUpdateNeeded(this)) {
             boolean hasCache = Config.hasGameCache(this);
+            boolean isDelta = hasCache && !TextUtils.isEmpty(Config.sCacheFilesUrl);
             String title = hasCache ? "Обновление кэша" : "Установка кэша";
-            String sizeNote = Config.sCacheSizeMb > 0
-                    ? "\nПримерный размер: ~" + Config.sCacheSizeMb + " МБ."
-                    : "";
+            String sizeNote;
+            if (isDelta) {
+                sizeNote = Config.sCachePatchSizeMb > 0
+                        ? "\nДокачка: ~" + Config.sCachePatchSizeMb + " МБ (только изменённые файлы)."
+                        : "\nСкачаются только изменённые или отсутствующие файлы.";
+            } else {
+                sizeNote = Config.sCacheSizeMb > 0
+                        ? "\nПримерный размер: ~" + Config.sCacheSizeMb + " МБ."
+                        : "";
+            }
             String body = (hasCache
-                    ? "Доступна новая версия игровых файлов GREEN CITY RP."
+                    ? "Доступны исправления игровых файлов GREEN CITY RP."
                     : "Игровой кэш не найден. Лаунчер автоматически скачает и распакует его.") + sizeNote;
 
             UpdateChecker.showObsidianDialog(

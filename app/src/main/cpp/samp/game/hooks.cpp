@@ -1,6 +1,7 @@
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
 #include <atomic>
+#include <unistd.h>
 #include "../main.h"
 
 extern bool bGameInited;
@@ -220,6 +221,10 @@ void Render2dStuff()
         CHook::CallFunction<void>(g_libGTASA + 0x368A58, 0.016f); // Menu_MapUpdate(dt)
         CHook::CallFunction<void>(g_libGTASA + 0x3699C0);         // Menu_MapRender()
         DrawCustomMapOverlay();
+        RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(rwBLENDSRCALPHA));
+        RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(rwBLENDINVSRCALPHA));
+        RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(TRUE));
+        RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, RWRSTATE(rwFILTERLINEAR));
 #endif
         return;
     }
@@ -1796,11 +1801,47 @@ float CDraw__SetFOV_hook(float thiz, float a2)
     return thiz;
 }
 
+static uint32_t GetDeviceTotalRamMB()
+{
+    long pages = sysconf(_SC_PHYS_PAGES);
+    long pageSize = sysconf(_SC_PAGE_SIZE);
+    if (pages <= 0 || pageSize <= 0) return 3072;
+    return static_cast<uint32_t>((static_cast<uint64_t>(pages) * static_cast<uint64_t>(pageSize)) / (1024ULL * 1024ULL));
+}
+
+static void PatchTextureDatabaseBudget()
+{
+#if !VER_x32
+    uint32_t ramMb = GetDeviceTotalRamMB();
+    uint32_t texMb = (ramMb >= 5000) ? 192u : (ramMb >= 3200) ? 160u : (ramMb >= 2200) ? 112u : 64u;
+    uint32_t posImm = (texMb * 16u) & 0xFFFFu;
+    uint32_t negImm = (static_cast<uint32_t>(-static_cast<int32_t>(texMb * 16u))) & 0xFFFFu;
+    auto encMovzShift16 = [](uint32_t imm16, uint32_t rd) -> uint32_t {
+        return 0x52A00000u | (imm16 << 5) | (rd & 0x1Fu);
+    };
+    uint32_t iGetMax   = encMovzShift16(posImm, 0);  // GetMaxStorage: mov w0, #texMb
+    uint32_t iUpdPos   = encMovzShift16(posImm, 24); // UpdateStreaming: mov w24, #texMb
+    uint32_t iUpdNeg   = encMovzShift16(negImm, 11); // UpdateStreaming: mov w11, #-texMb
+    uint32_t iTexUpd   = encMovzShift16(posImm, 25); // UpdateTextureStreaming: mov w25, #texMb
+    uint32_t iDtor     = encMovzShift16(posImm, 1);  // ~TextureDatabaseRuntime: mov w1, #texMb
+
+    CHook::WriteMemory(g_libGTASA + 0x285138, (uintptr_t)&iGetMax, 4);
+    CHook::WriteMemory(g_libGTASA + 0x285de4, (uintptr_t)&iUpdPos, 4);
+    CHook::WriteMemory(g_libGTASA + 0x285e50, (uintptr_t)&iUpdNeg, 4);
+    CHook::WriteMemory(g_libGTASA + 0x2861ac, (uintptr_t)&iTexUpd, 4);
+    CHook::WriteMemory(g_libGTASA + 0x2875f0, (uintptr_t)&iDtor, 4);
+    FLog("TextureDatabaseRuntime budget patched to %u MB (RAM: %u MB)", texMb, ramMb);
+#endif
+}
+
 void(*CStreaming__Init2)();
 void CStreaming__Init2_hook()
 {
     CStreaming__Init2();
-    *(uint32_t*)(g_libGTASA+(VER_x32 ? 0x00685FA0:0x85EBD8)) = 536870912;
+    uint32_t ramMb = GetDeviceTotalRamMB();
+    uint32_t streamMb = (ramMb >= 5000) ? 384u : (ramMb >= 3200) ? 256u : (ramMb >= 2200) ? 192u : 128u;
+    *(uint32_t*)(g_libGTASA+(VER_x32 ? 0x00685FA0:0x85EBD8)) = streamMb * 1024u * 1024u;
+    FLog("CStreaming::ms_memoryAvailable set to %u MB (RAM: %u MB)", streamMb, ramMb);
     if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(68, "Подготовка карты и моделей");
 }
 
@@ -1817,6 +1858,7 @@ int mpg123_param_hook(void* mh, int key, long val, int ZERO, double fval)
 void InjectHooks()
 {
     FLog("InjectHooks");
+    PatchTextureDatabaseBudget();
     CHook::Write(g_libGTASA + (VER_x32 ? 0x678954 : 0x84F2D0), &Scene);
 
 #if !VER_x32 // mb all.. wtf crash x64?
