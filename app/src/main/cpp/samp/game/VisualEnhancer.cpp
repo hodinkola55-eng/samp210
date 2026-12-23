@@ -119,24 +119,24 @@ const MoscowKeyframe kMoscow24h[] = {
              0.95f, 1.20f, 1.15f, 190.0f, 172.0f, 162.0f, 700.0f, 190.0f, 0.92f },
     // 10:30 — Clean late morning
     { 10.5f, { 64, 74, 88}, { 56, 62, 70}, {132,126,118},
-             { 58, 94,136}, {152,164,178}, {152,160,170}, {206,210,214}, { 48, 76,102},
-             0.95f, 1.00f, 0.85f, 198.0f, 180.0f, 166.0f, 740.0f, 210.0f, 0.94f },
+             { 54, 88,128}, {142,154,168}, {142,150,160}, {198,204,210}, { 46, 72, 98},
+             0.95f, 1.00f, 0.85f, 198.0f, 180.0f, 166.0f, 860.0f, 260.0f, 0.90f },
     // 13:30 — Realistic midday (cool slate shadows + neutral-warm sun, ZERO ped blowout)
     { 13.5f, { 66, 76, 90}, { 58, 64, 72}, {136,130,122},
-             { 56, 96,140}, {154,168,184}, {158,166,176}, {212,214,218}, { 46, 78,104},
-             0.95f, 0.95f, 0.80f, 202.0f, 184.0f, 170.0f, 760.0f, 220.0f, 0.94f },
+             { 52, 90,132}, {146,158,174}, {146,154,166}, {204,208,214}, { 44, 74,100},
+             0.95f, 0.95f, 0.80f, 202.0f, 184.0f, 170.0f, 880.0f, 275.0f, 0.90f },
     // 16:30 — Late afternoon clarity
-    { 16.5f, { 58, 68, 82}, { 52, 58, 66}, {126,108, 92},
-             { 56, 86,122}, {144,144,152}, {138,136,142}, {192,178,168}, { 44, 68, 90},
-             1.05f, 1.25f, 1.15f, 198.0f, 178.0f, 166.0f, 720.0f, 195.0f, 0.92f },
+    { 16.5f, { 58, 68, 82}, { 52, 58, 66}, {122,106, 92},
+             { 50, 78,112}, {132,136,146}, {126,128,136}, {178,168,164}, { 42, 64, 86},
+             1.00f, 1.25f, 1.15f, 198.0f, 178.0f, 166.0f, 840.0f, 240.0f, 0.88f },
     // 18:15 — Golden hour dusk
-    { 18.25f,{ 52, 62, 78}, { 48, 54, 64}, {108, 84, 68},
-             { 48, 70, 98}, {132,122,124}, {104,100,106}, {166,142,132}, { 38, 56, 74},
-             1.10f, 1.65f, 1.85f, 192.0f, 170.0f, 160.0f, 670.0f, 165.0f, 0.90f },
+    { 18.25f,{ 52, 62, 78}, { 48, 54, 64}, {102, 82, 68},
+             { 45, 65, 92}, {120,114,118}, { 98, 96,104}, {154,136,128}, { 36, 52, 70},
+             1.00f, 1.65f, 1.85f, 192.0f, 170.0f, 160.0f, 790.0f, 205.0f, 0.87f },
     // 19:45 — EXACT gc_auth_bg.jpg Moscow blue-hour evening
-    { 19.75f,{ 44, 52, 66}, { 44, 50, 60}, { 64, 56, 52},
-             { 45, 63, 85}, {106,106,114}, { 68, 74, 86}, {114,110,114}, { 30, 44, 60},
-             0.75f, 2.15f, 2.65f, 184.0f, 168.0f, 156.0f, 640.0f, 140.0f, 0.89f },
+    { 19.75f,{ 44, 52, 66}, { 44, 50, 60}, { 60, 54, 50},
+             { 42, 59, 80}, {102,104,112}, { 64, 72, 84}, {110,108,114}, { 28, 42, 58},
+             0.75f, 2.15f, 2.65f, 184.0f, 168.0f, 156.0f, 760.0f, 185.0f, 0.86f },
     // 21:30 — Deep evening with bright lamps & crisp asphalt
     { 21.5f, { 38, 46, 62}, { 40, 46, 58}, { 40, 44, 54},
              { 22, 32, 48}, { 54, 62, 78}, { 40, 48, 62}, { 62, 70, 86}, { 22, 34, 50},
@@ -252,9 +252,9 @@ void ApplyKeyframeToColourSet(CColourSet& c, const MoscowKeyframe& k, float briM
     c.m_nLightShadowStrength = ClampU16(k.lightShadowStr * (1.0f - 0.20f * weatherWet));
     c.m_nPoleShadowStrength = ClampU16(k.poleShadowStr * (1.0f - 0.20f * weatherWet));
 
-    // Car/world highlight clarity (capped <= 1.0 to avoid blowing out dynamic ped skins)
-    c.m_fIllumination = ClampF(k.illumination, 0.78f, 0.98f);
-    c.m_nHighLightMinIntensity = isSunnyGta5 ? 10 : 6;
+    // High highlight threshold stops cloth/hair/skin from glowing like chrome
+    c.m_fIllumination = ClampF(k.illumination, 0.78f, 0.92f);
+    c.m_nHighLightMinIntensity = 128;
 
     // Subtle balanced color grading (cool shadows, clean neutral-warm highlights)
     c.m_vRedGrade.x = ClampF(0.99f + (isSunnyGta5 ? 0.05f : 0.02f) * boost, 0.85f, 1.25f);
@@ -269,6 +269,9 @@ void ApplyKeyframeToColourSet(CColourSet& c, const MoscowKeyframe& k, float briM
 // ======================= Safe GLSL ES 1.00 Realism Shader Hook =======================
 
 constexpr uint32_t kFlagEnvMap       = 0x0000040u;
+constexpr uint32_t kFlagBone3        = 0x0000080u;
+constexpr uint32_t kFlagBone4        = 0x0000100u;
+constexpr uint32_t kFlagBoneMask     = kFlagBone3 | kFlagBone4;
 constexpr uint32_t kFlagFog          = 0x0000400u;
 constexpr uint32_t kFlagWater        = 0x0080000u;
 constexpr uint32_t kFlagSphereEnvMap = 0x1000000u;
@@ -279,6 +282,7 @@ std::mutex g_shaderCacheMtx;
 std::unordered_map<uint32_t, std::string> g_patchedPxlCache;
 std::atomic<bool> g_loggedSpherePatch{false};
 std::atomic<bool> g_loggedWorldPatch{false};
+std::atomic<bool> g_loggedPedSanitize{false};
 
 bool HasBalancedBraces(const std::string& s) {
     int depth = 0;
@@ -310,21 +314,82 @@ bool InjectBeforeAnchor(std::string& s, const char* snippet) {
     return true;
 }
 
+bool ReplaceAll(std::string& s, const char* target, const char* replacement) {
+    const size_t tlen = std::char_traits<char>::length(target);
+    const size_t rlen = std::char_traits<char>::length(replacement);
+    bool any = false;
+    size_t pos = 0;
+    while ((pos = s.find(target, pos)) != std::string::npos) {
+        s.replace(pos, tlen, replacement);
+        pos += rlen;
+        any = true;
+    }
+    return any;
+}
+
+bool IsIdentChar(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+bool ReplaceTokenAfterMain(std::string& s, const char* token, const char* replacement) {
+    size_t mainPos = s.find("void main()");
+    if (mainPos == std::string::npos) mainPos = s.find("void main(");
+    if (mainPos == std::string::npos) return false;
+    const size_t tlen = std::char_traits<char>::length(token);
+    const size_t rlen = std::char_traits<char>::length(replacement);
+    bool any = false;
+    size_t pos = mainPos;
+    while ((pos = s.find(token, pos)) != std::string::npos) {
+        bool leftOk = (pos == 0) || !IsIdentChar(s[pos - 1]);
+        bool rightOk = (pos + tlen >= s.size()) || !IsIdentChar(s[pos + tlen]);
+        if (leftOk && rightOk) {
+            s.replace(pos, tlen, replacement);
+            pos += rlen;
+            any = true;
+        } else {
+            pos += tlen;
+        }
+    }
+    return any;
+}
+
 std::string PatchPixelShader(uint32_t flags, const char* origPxl) {
     std::string src(origPxl);
     bool modified = false;
+
+    const bool isSkinnedPed = (flags & kFlagBoneMask) != 0;
+
+    // 0. Skinned characters (FLAG_BONE3 | FLAG_BONE4):
+    // Custom CRMP ped .dff skins frequently export broken specular / MatFX envmap flags that turn
+    // black hair, black pants, and hoodie shoulders pure white #FFFFFF.
+    // Inside void main(), Out_Spec (varying) and EnvMapCoefficient (uniform) are strictly read-only,
+    // so replacing them token-safely kills ALL ped specular/envmap blowouts regardless of spacing.
+    if (isSkinnedPed) {
+        bool killedSpec = ReplaceTokenAfterMain(src, "Out_Spec", "vec3(0.0)");
+        bool killedEnv = ReplaceTokenAfterMain(src, "EnvMapCoefficient", "0.0");
+        killedEnv |= ReplaceAll(src, ", newEnvMapCoef);", ", 0.0);");
+
+        modified = killedSpec || killedEnv;
+        if (!g_loggedPedSanitize.exchange(true)) {
+            FLog("[RealismShader] Ped sanitized flags=0x%x spec=%d env=%d", flags, killedSpec ? 1 : 0, killedEnv ? 1 : 0);
+        }
+        if (!modified || !HasBalancedBraces(src)) return "";
+        return src;
+    }
 
     const bool hasFragFcolor = (src.find("gl_FragColor = fcolor;") != std::string::npos) ||
                                (src.find("gl_FragColor=fcolor;") != std::string::npos);
     if (!hasFragFcolor) return "";
 
-    // 1. Subtle metallic sun/streetlamp specular highlight (won't clip light clothing)
-    if (ReplaceFirst(src, "fcolor.xyz += Out_Spec;", "fcolor.xyz += Out_Spec * 1.20;") ||
-        ReplaceFirst(src, "fcolor.xyz+=Out_Spec;", "fcolor.xyz += Out_Spec * 1.20;")) {
+    // 1. Subtle metallic sun/streetlamp specular highlight on NON-ped objects/vehicles only
+    if (ReplaceFirst(src, "fcolor.xyz += Out_Spec;", "fcolor.xyz += Out_Spec * 1.15;") ||
+        ReplaceFirst(src, "fcolor.xyz+=Out_Spec;", "fcolor.xyz += Out_Spec * 1.15;")) {
         modified = true;
     }
 
-    // 2. Car paint & glass Fresnel clearcoat (real-time sphere envmap)
+    // 2. Car paint & glass Fresnel clearcoat (STRICTLY sphere-envmap non-ped materials;
+    // static FLAG_ENVMAP is skipped so poorly exported CRMP props/signs/accessories don't turn white)
     if ((flags & kFlagSphereEnvMap) != 0 &&
         src.find("Out_Refl") != std::string::npos &&
         src.find("EnvMap") != std::string::npos &&
@@ -340,10 +405,10 @@ std::string PatchPixelShader(uint32_t flags, const char* origPxl) {
             "  mediump vec2 gcEp = (gcRn.xy / gcXyL) * (gcRn.z * 0.5 + 0.5);\n"
             "  gcEp = clamp(gcEp * 0.5 + vec2(0.5, 0.5), 0.002, 0.998);\n"
             "  mediump vec3 gcEnv = texture2D(EnvMap, gcEp).rgb;\n"
-            "  mediump float gcL = clamp(dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)) + 0.18, 0.18, 0.92);\n"
-            "  mediump vec3 gcSky = mix(vec3(0.15, 0.19, 0.25), vec3(0.38, 0.48, 0.60), clamp(gcRn.z * 0.5 + 0.5, 0.0, 1.0)) * gcL;\n"
+            "  mediump float gcL = clamp(dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)) + 0.18, 0.18, 0.90);\n"
+            "  mediump vec3 gcSky = mix(vec3(0.15, 0.19, 0.25), vec3(0.36, 0.46, 0.58), clamp(gcRn.z * 0.5 + 0.5, 0.0, 1.0)) * gcL;\n"
             "  mediump vec3 gcCoat = max(gcEnv, gcSky);\n"
-            "  mediump float gcReflAmt = clamp(EnvMapCoefficient * 0.45 + gcFr3 * 0.34, 0.0, 0.48);\n"
+            "  mediump float gcReflAmt = clamp(EnvMapCoefficient * 0.45 + gcFr3 * 0.34, 0.0, 0.46);\n"
             "  fcolor.rgb = mix(fcolor.rgb, gcCoat, gcReflAmt);\n"
             "  fcolor.rgb += gcSky * (gcFr2 * gcFr2 * 0.12);\n"
             "}\n";
@@ -352,20 +417,6 @@ std::string PatchPixelShader(uint32_t flags, const char* origPxl) {
             if (!g_loggedSpherePatch.exchange(true)) {
                 FLog("[RealismShader] Patched sphere envmap car clearcoat (flags=0x%x)", flags);
             }
-        }
-    } else if ((flags & kFlagEnvMap) != 0 &&
-               src.find("Out_Tex1") != std::string::npos &&
-               src.find("EnvMap") != std::string::npos &&
-               src.find("EnvMapCoefficient") != std::string::npos) {
-        // Static envmap car finish enhancement
-        static const char* kCarStaticEnv =
-            "{\n"
-            "  mediump vec3 gcEnvS = texture2D(EnvMap, Out_Tex1).rgb;\n"
-            "  mediump float gcLS = clamp(dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)) + 0.20, 0.22, 1.0);\n"
-            "  fcolor.rgb = mix(fcolor.rgb, max(fcolor.rgb, gcEnvS * gcLS * 1.25), clamp(EnvMapCoefficient * 0.45, 0.0, 0.32));\n"
-            "}\n";
-        if (InjectBeforeAnchor(src, kCarStaticEnv)) {
-            modified = true;
         }
     }
 
@@ -407,8 +458,8 @@ int RQShader_BuildSource_hook(uint32_t flags, const char** pxlsrc, const char** 
     int res = g_origBuildSource(flags, pxlsrc, vtxsrc);
     if (!res || !pxlsrc || !*pxlsrc) return res;
 
-    // Fast path: skip 2D UI / untagged shaders
-    if ((flags & (kFlagFog | kFlagEnvMap | kFlagSphereEnvMap)) == 0) {
+    // Fast path: skip 2D UI / untagged shaders (still process skinned peds to kill white specular/envmap!)
+    if ((flags & (kFlagFog | kFlagEnvMap | kFlagSphereEnvMap | kFlagBoneMask)) == 0) {
         return res;
     }
 
@@ -509,13 +560,13 @@ void ApplyVisualEnhancer() {
         }
     }
 
-    // Mobile-friendly draw distance & atmospheric fog pushback (prevents Mali-G52 FPS drops)
+    // Balanced render radius & smooth atmospheric haze (keeps FPS high on Mali-G52 without harsh road cutoff)
     if (!inInterior) {
-        float farScale = 0.58f + ddNorm * 0.52f;
-        c.m_fFarClip = ClampF(c.m_fFarClip * farScale, 280.0f, 820.0f);
-        float fogScale = 0.55f + ddNorm * 0.65f;
-        c.m_fFogStart = ClampF(c.m_fFogStart * fogScale, 40.0f, c.m_fFarClip * 0.68f);
-        c.m_fLodDistMult = ClampF(0.70f + ddNorm * 0.55f, 0.70f, 1.25f);
+        float farScale = 0.68f + ddNorm * 0.52f;
+        c.m_fFarClip = ClampF(c.m_fFarClip * farScale, 480.0f, 980.0f);
+        float fogScale = 0.58f + ddNorm * 0.58f;
+        c.m_fFogStart = ClampF(c.m_fFogStart * fogScale, 120.0f, c.m_fFarClip * 0.54f);
+        c.m_fLodDistMult = ClampF(0.72f + ddNorm * 0.46f, 0.72f, 1.18f);
     }
 
     // Realistic shadow strength tuning
