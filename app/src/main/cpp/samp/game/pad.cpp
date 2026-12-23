@@ -1,6 +1,8 @@
 #include <atomic>
+#include <cmath>
 #include "../main.h"
 #include "game.h"
+#include "Timer.h"
 #include "../net/netgame.h"
 #include "../gui/gui.h"
 #include "../vendor/armhook/patch.h"
@@ -106,7 +108,7 @@ uint32_t CPad__GetJump_hook(uintptr_t thiz)
 	}
 	else
 	{
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_JUMP] = CPad__JumpJustDown(thiz);
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_JUMP] = CPad__GetJump(thiz);
 		return LocalPlayerKeys.bKeys[ePadKeys::KEY_JUMP];
 	}
 }
@@ -134,7 +136,7 @@ uint32_t CPad__GetAbortClimb_hook(uintptr_t thiz)
 	}
 	else
 	{
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_SECONDARY_ATTACK] = CPad__GetAutoClimb(thiz);
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_SECONDARY_ATTACK] = CPad__GetAbortClimb(thiz);
 		return LocalPlayerKeys.bKeys[ePadKeys::KEY_SECONDARY_ATTACK];
 	}
 }
@@ -239,14 +241,49 @@ int16_t CPad__GetSteeringLeftRight_hook(uintptr_t thiz)
 {
 	if (CWorld::PlayerInFocus)
 	{
-		// remote player
 		return (int16_t)RemotePlayerKeys[byteCurPlayer].wKeyLR;
 	}
 	else
 	{
-		// local player
-		LocalPlayerKeys.wKeyLR = CPad__GetSteeringLeftRight(thiz);
-		return LocalPlayerKeys.wKeyLR;
+		int16_t raw = CPad__GetSteeringLeftRight(thiz);
+		// Smooth progressive, speed-sensitive steering so cars feel responsive & planted instead of stiff/twitchy
+		static float s_smoothSteer = 0.0f;
+		float target = static_cast<float>(raw);
+		CPlayerPed* pPlayerPed = pGame ? pGame->FindPlayerPed() : nullptr;
+		if (pPlayerPed && pPlayerPed->IsInVehicle() && !pPlayerPed->IsAPassenger())
+		{
+			CVehicleGTA* pVeh = pPlayerPed->GetGtaVehicle();
+			float speedKmh = 0.0f;
+			if (pVeh) {
+				CVector& v = pVeh->GetMoveSpeed();
+				speedKmh = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z) * 180.0f;
+			}
+			// Keep 100% lock below 50 km/h; smoothly ease max lock at highway speeds (min 72%)
+			float speedScale = 1.0f;
+			if (speedKmh > 50.0f) {
+				float t = (speedKmh - 50.0f) / 140.0f;
+				if (t > 1.0f) t = 1.0f;
+				speedScale = 1.0f - 0.28f * t;
+			}
+			target *= speedScale;
+
+			float dt = CTimer::ms_fTimeStep * 0.02f;
+			if (dt < 0.005f) dt = 0.005f;
+			if (dt > 0.05f) dt = 0.05f;
+			// Faster return-to-center / counter-steer than turn-in for crisp drift recovery
+			bool centering = (fabsf(target) < fabsf(s_smoothSteer)) || (target * s_smoothSteer < 0.0f);
+			float rate = centering ? 18.0f : 11.5f;
+			float alpha = 1.0f - expf(-rate * dt);
+			s_smoothSteer += (target - s_smoothSteer) * alpha;
+			if (fabsf(raw) == 0 && fabsf(s_smoothSteer) < 2.0f) s_smoothSteer = 0.0f;
+
+			int16_t out = static_cast<int16_t>(s_smoothSteer);
+			LocalPlayerKeys.wKeyLR = static_cast<uint16_t>(out);
+			return out;
+		}
+		s_smoothSteer = 0.0f;
+		LocalPlayerKeys.wKeyLR = static_cast<uint16_t>(raw);
+		return raw;
 	}
 }
 
@@ -331,10 +368,12 @@ uint16_t CPad__GetBrake_hook(uintptr_t thiz)
             if (pPlayerPed)
             {
                 CVehicleGTA* pGtaVehicle = pPlayerPed->GetGtaVehicle();
-                if (pGtaVehicle)
+                if (pGtaVehicle && pGtaVehicle->m_nVehicleFlags.bEngineOn == 0)
                 {
-                    if (pGtaVehicle->m_nVehicleFlags.bEngineOn == 0)
-                    {
+                    // Allow braking while rolling forward with engine off; only block reverse throttle at rest
+                    CVector& v = pGtaVehicle->GetMoveSpeed();
+                    float spd = sqrtf(v.x * v.x + v.y * v.y);
+                    if (spd < 0.04f) {
                         wBrake = 0;
                     }
                 }

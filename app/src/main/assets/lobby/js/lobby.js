@@ -8,7 +8,7 @@
   const state = {
     nickname: '',
     uid: '',
-    version: 'v0.8.7.0',
+    version: 'v0.9.0.0',
     hasCache: true,
     cacheSizeMb: 0,
     telegramUrl: DEFAULT_TG,
@@ -92,8 +92,6 @@
     btnExit: $('btnExit'),
 
     serversGrid: $('serversGrid'),
-    addFavForm: $('addFavForm'),
-    favIpInput: $('favIpInput'),
     btnRefreshServers: $('btnRefreshServers'),
     storiesGrid: $('storiesGrid'),
 
@@ -251,17 +249,13 @@
   }
 
   function renderServersModal() {
-    const isFav = state.serverTab === 'favorites';
-    el.addFavForm.classList.toggle('hidden', !isFav);
-    const list = isFav ? state.favoriteServers : state.officialServers;
+    const list = state.officialServers;
 
     el.serversGrid.innerHTML = '';
     if (!list.length) {
       const note = document.createElement('div');
       note.className = 'empty-note';
-      note.textContent = isFav
-        ? 'Избранных серверов пока нет. Добавьте IP:PORT ниже.'
-        : 'Список серверов пока пуст.';
+      note.textContent = 'Список серверов пока пуст.';
       el.serversGrid.appendChild(note);
       return;
     }
@@ -277,7 +271,7 @@
 
       const tagLeft = document.createElement('span');
       tagLeft.className = 'srv-tag';
-      tagLeft.textContent = isFav ? `ИЗБР. #${idx + 1}` : `#${srv.id || idx + 1} · ${srv.queried ? 'ОНЛАЙН' : 'ОФЛАЙН'}`;
+      tagLeft.textContent = `#${srv.id || idx + 1} · ${srv.queried ? 'ОНЛАЙН' : 'ОФЛАЙН'}`;
       badges.appendChild(tagLeft);
 
       if (srv.badge) {
@@ -327,18 +321,6 @@
         copyText(`${srv.ip}:${srv.port}`, 'IP скопирован');
       });
       rightBtns.appendChild(ipBtn);
-
-      if (isFav) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'srv-del-btn';
-        delBtn.textContent = '×';
-        delBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          bridgeCall('removeFavoriteServer', srv.ip, srv.port);
-        });
-        rightBtns.appendChild(delBtn);
-      }
 
       footer.append(countEl, rightBtns);
       body.append(titleRow, bar, footer);
@@ -597,25 +579,8 @@
 
   document.querySelectorAll('#serverTabs .filter-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
-      state.serverTab = chip.dataset.srvTab;
-      document.querySelectorAll('#serverTabs .filter-chip').forEach((c) => c.classList.toggle('is-active', c === chip));
-      renderServersModal();
+      state.serverTab = 'official';
     });
-  });
-
-  el.addFavForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const raw = el.favIpInput.value.trim();
-    if (!raw) return;
-    const parts = raw.split(':');
-    const host = parts[0].trim();
-    const port = parts.length > 1 ? parseInt(parts[1].trim(), 10) : 7777;
-    if (!host || !port || port < 1 || port > 65535) {
-      toast('Введите адрес в формате IP:PORT', 'error');
-      return;
-    }
-    bridgeCall('addFavoriteServer', host, port);
-    el.favIpInput.value = '';
   });
 
   // Настройки -> немедленная запись в SAMP/settings.ini
@@ -706,7 +671,7 @@
         state.selectedKey = payload.selectedKey;
       }
       if (Array.isArray(payload.servers)) state.officialServers = payload.servers;
-      if (Array.isArray(payload.favorites)) state.favoriteServers = payload.favorites;
+      state.favoriteServers = [];
       if (Array.isArray(payload.stories)) state.stories = payload.stories;
       if (payload.settings && typeof payload.settings === 'object') {
         state.settings = { ...state.settings, ...payload.settings };
@@ -725,7 +690,7 @@
 
     setServers(official, favorites) {
       if (Array.isArray(official)) state.officialServers = official;
-      if (Array.isArray(favorites)) state.favoriteServers = favorites;
+      state.favoriteServers = [];
       renderCurrentServer();
       if ($('serversModal').classList.contains('is-open')) renderServersModal();
     },

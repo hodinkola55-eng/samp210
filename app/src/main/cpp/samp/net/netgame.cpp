@@ -19,8 +19,8 @@ extern CAudioStream* pAudioStream;
 //extern CVoice* pVoice;
 
 int iNetModeNormalOnFootSendRate = 30;
-int iNetModeNormalInCarSendRate = 30;
-int iNetModeFiringSendRate = 30;
+int iNetModeNormalInCarSendRate = 25;
+int iNetModeFiringSendRate = 25;
 int iNetModeSendMultiplier = 2;
 
 void RegisterRPCs(RakClientInterface *pRakClient);
@@ -205,14 +205,8 @@ void CNetGame::UninitializePools()
 
 void CNetGame::Process()
 {
-	static uint32_t time = GetTickCount();
-	bool bProcess = false;
-	if (GetTickCount() - time >= 1000 / 30)
-	{
-		UpdateNetwork();
-		time = GetTickCount();
-		bProcess = true;
-	}
+	// Drain incoming network packets every frame (no artificial 30 Hz stall) for smoother sync
+	UpdateNetwork();
 	if (m_pNetSet->byteHoldTime) {
 		pGame->SetWorldTime(m_pNetSet->byteWorldTime_Hour, m_pNetSet->byteWorldTime_Minute);
 	}

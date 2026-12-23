@@ -73,7 +73,8 @@ public:
         bool lightsOn,
         bool locked,
         int mileage,
-        bool aimActive);
+        bool aimActive,
+        bool nearVehicle);
     void ShowHudNotify(const char* title, const char* text, int type);
     void ShowHudInteract(const char* keyLabel, const char* text, int padKeyId, int durationMs);
     void SetHudExtras(int hunger, int fuel, const char* bonusText);

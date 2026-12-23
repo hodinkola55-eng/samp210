@@ -51,6 +51,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     public native void sendDialogResponse(int i, int i2, int i3, byte[] str);
     private native void nativeSetAimState(boolean enabled);
     private native void nativeCycleWeapon();
+    private native void nativeEnterPassenger();
     private native void nativeToggleEngine();
     private native void nativeToggleLights();
     private native void nativeToggleLock();
@@ -168,13 +169,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             boolean lightsOn,
             boolean locked,
             int mileage,
-            boolean aimActive
+            boolean aimActive,
+            boolean nearVehicle
     ) {
         runOnUiThread(() -> {
             if (mHud != null) {
                 mHud.update(hp, armour, money, wanted, weaponId, ammoClip, ammoTotal,
                         online, playerId, ping, inVehicle, speed, gear, carHp,
-                        engineOn, lightsOn, locked, mileage, aimActive);
+                        engineOn, lightsOn, locked, mileage, aimActive, nearVehicle);
             }
         });
     }
@@ -560,6 +562,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onOpenTablet() {
                 try {
                     nativeOpenPause();
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+
+            @Override
+            public void onEnterPassenger() {
+                try {
+                    nativeEnterPassenger();
                 } catch (UnsatisfiedLinkError ignored) {
                 }
             }

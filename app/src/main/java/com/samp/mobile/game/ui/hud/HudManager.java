@@ -31,6 +31,7 @@ public class HudManager {
         void onToggleLock();
         void onTriggerPadKey(int padKeyId);
         void onOpenTablet();
+        void onEnterPassenger();
     }
 
     private final Callbacks mCallbacks;
@@ -72,6 +73,7 @@ public class HudManager {
 
     private final FrameLayout mAimButton;
     private final ImageView mAimIcon;
+    private final FrameLayout mPassengerButton;
 
     private final LinearLayout mSpeedoPanel;
     private final SpeedometerView mSpeedoArc;
@@ -194,6 +196,13 @@ public class HudManager {
 
         mAimButton = mRoot.findViewById(R.id.hud_aim_button);
         mAimIcon = mRoot.findViewById(R.id.hud_aim_icon);
+        mPassengerButton = mRoot.findViewById(R.id.hud_passenger_button);
+        if (mPassengerButton != null) {
+            mPassengerButton.setOnClickListener(v -> {
+                animateTap(v);
+                if (mCallbacks != null) mCallbacks.onEnterPassenger();
+            });
+        }
 
         mSpeedoPanel = mRoot.findViewById(R.id.hud_speedo_panel);
         mSpeedoArc = mRoot.findViewById(R.id.hud_speedo_arc);
@@ -336,7 +345,8 @@ public class HudManager {
             boolean lightsOn,
             boolean locked,
             int mileage,
-            boolean aimActive
+            boolean aimActive,
+            boolean nearVehicle
     ) {
         if (!mVisible) {
             return;
@@ -391,6 +401,7 @@ public class HudManager {
         if (inVehicle) {
             mSpeedoPanel.setVisibility(View.VISIBLE);
             mAimButton.setVisibility(View.GONE);
+            if (mPassengerButton != null) mPassengerButton.setVisibility(View.GONE);
             setAimUi(false);
 
             int spd = Math.max(0, speed);
@@ -446,6 +457,9 @@ public class HudManager {
             }
         } else {
             mSpeedoPanel.setVisibility(View.GONE);
+            if (mPassengerButton != null) {
+                mPassengerButton.setVisibility(nearVehicle ? View.VISIBLE : View.GONE);
+            }
             if (isAimableWeapon(weaponId)) {
                 mAimButton.setVisibility(View.VISIBLE);
                 if (aimActive != mAimActive) {

@@ -235,7 +235,7 @@ public class MainActivity extends AppCompatActivity {
             SAMPServerInfo sel = Config.getSelectedServer(this);
             payload.put("selectedKey", sel.getAddress() + ":" + sel.getPort());
             payload.put("servers", buildServersJson(mServersList, false));
-            payload.put("favorites", buildServersJson(mFavoriteServersList, true));
+            payload.put("favorites", new JSONArray());
             payload.put("stories", buildStoriesJson());
             payload.put("settings", readSettingsJson());
             if (mLatestStats != null) {
@@ -254,7 +254,7 @@ public class MainActivity extends AppCompatActivity {
     private void pushServersToWeb() {
         try {
             JSONArray off = buildServersJson(mServersList, false);
-            JSONArray fav = buildServersJson(mFavoriteServersList, true);
+            JSONArray fav = new JSONArray();
             evalJs("if (window.GCLobby) window.GCLobby.setServers(" + off + ", " + fav + ");");
         } catch (Exception ignored) {}
     }
@@ -450,40 +450,17 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void addFavoriteServer(String ip, int port) {
-            mMainHandler.post(() -> {
-                if (TextUtils.isEmpty(ip) || port < 1 || port > 65535) {
-                    showWebToast("Некорректный IP:PORT", "error");
-                    return;
-                }
-                int nextId = mFavoriteServersList.size() + 1;
-                boolean added = FavoritesInfo.AddServer(MainActivity.this, nextId, nextId, ip.trim(), port);
-                if (added) {
-                    FavoritesInfo.Save(MainActivity.this);
-                    getFavoriteServersInfo();
-                    showWebToast("Сервер добавлен в избранное", "ok");
-                } else {
-                    showWebToast("Этот сервер уже в избранном", "warn");
-                }
-            });
+            // Closed project client: foreign servers are disabled.
         }
 
         @JavascriptInterface
         public void removeFavoriteServer(String ip, int port) {
-            mMainHandler.post(() -> {
-                if (FavoritesInfo.RemoveServer(MainActivity.this, ip, port)) {
-                    FavoritesInfo.Save(MainActivity.this);
-                    getFavoriteServersInfo();
-                    showWebToast("Удалено из избранного", "ok");
-                }
-            });
+            // Closed project client: foreign servers are disabled.
         }
 
         @JavascriptInterface
         public void refreshServers() {
-            mMainHandler.post(() -> {
-                getServersInfo();
-                getFavoriteServersInfo();
-            });
+            mMainHandler.post(MainActivity.this::getServersInfo);
         }
 
         @JavascriptInterface

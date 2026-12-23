@@ -1,5 +1,7 @@
+#include <cmath>
 #include "../main.h"
 #include "../game/game.h"
+#include "../game/Timer.h"
 #include "netgame.h"
 #include "remoteplayer.h"
 #include "../gui/gui.h"
@@ -29,6 +31,10 @@ CRemotePlayer::CRemotePlayer()
 	// field_1E1 = GetTickCount();
 	// field_1E5 = GetTickCount();
 	m_dwLastRecvTick = GetTickCount();
+	m_dwInCarRecvMs = GetTickCount();
+	m_dwOnFootRecvMs = GetTickCount();
+	m_bHasInCarTarget = false;
+	m_bHasOnFootTarget = false;
 	m_bWasAnimSettedFlag = false;
 	m_dwPlayingAnimIndex = 0;
 }
@@ -191,21 +197,19 @@ void CRemotePlayer::Process()
 
             if (m_byteWeaponShotID != 0xFF)
             {
-                //weapon sync
-                //RwMatrix localMat;
-                //pPool->GetLocalPlayer()->GetPlayerPed()->GetMatrix(&localMat);
-
                 m_ofSync.byteCurrentWeapon = m_byteWeaponShotID;
                 m_pPlayerPed->SetCurrentWeapon(m_byteWeaponShotID);
-                //ScriptCommand(&task_shoot_at_coord, m_pPlayerPed->m_dwGTAId, localMat.pos.x, localMat.pos.y, localMat.pos.z, 10);
-                m_pPlayerPed->SetCurrentAim(pGame->FindPlayerPed()->GetCurrentAim());
+                // Do NOT overwrite remote player's aim with the local player's aim!
                 m_pPlayerPed->SetKeys(m_ofSync.lrAnalog, m_ofSync.udAnalog, (uint16_t)4);
-
-                //unknown weapon
                 m_byteWeaponShotID = 0xFF;
             }
             else
                 m_pPlayerPed->SetKeys(m_ofSync.lrAnalog, m_ofSync.udAnalog, m_ofSync.wKeys);
+
+			// Smooth per-frame on-foot dead-reckoning & correction (not only on packet arrival)
+			if (m_bHasOnFootTarget && !SurfingOnObject() && !SurfingOnVehicle()) {
+				UpdateOnFootTargetPosition();
+			}
 
 			if (m_ofSync.vecMoveSpeed.x == 0.0f &&
 				m_ofSync.vecMoveSpeed.y == 0.0f &&
@@ -214,11 +218,10 @@ void CRemotePlayer::Process()
 				m_pPlayerPed->m_pPed->SetVelocity(m_ofSync.vecMoveSpeed);
 			}
 
-			if ((GetTickCount() - m_dwLastRecvTick) > 3500) {
-				m_bIsAFK = true;
-			}
+			uint32_t idleMs = GetTickCount() - m_dwLastRecvTick;
+			m_bIsAFK = (idleMs > 6500);
 
-			if (m_bIsAFK && ((GetTickCount() - m_dwLastRecvTick) > 5000))
+			if (m_bIsAFK && idleMs > 7500)
 			{
 				m_ofSync.lrAnalog = 0;
 				m_ofSync.udAnalog = 0;
@@ -273,6 +276,9 @@ void CRemotePlayer::Process()
 				m_pCurrentVehicle->m_pVehicle->GetModelId() != 537 &&
 				m_pCurrentVehicle->m_pVehicle->GetModelId() != 449)
 			{
+				if (m_bHasInCarTarget) {
+					UpdateInCarTargetPosition();
+				}
 				UpdateVehicleRotation();
 			}
 
@@ -298,28 +304,12 @@ void CRemotePlayer::Process()
 			m_pPlayerPed->SetKeys(m_icSync.lrAnalog, m_icSync.udAnalog, m_icSync.wKeys);
 			m_pPlayerPed->ProcessVehicleHorn();
 
-			if (m_icSync.vecMoveSpeed.x != 0.0f ||
-				m_icSync.vecMoveSpeed.y != 0.0f ||
-				m_icSync.vecMoveSpeed.z != 0.0f)
-			{
-				if (!m_bIsAFK)
-				{
-					if ((GetTickCount() - m_dwLastRecvTick) > 3500)
-						m_bIsAFK = true;
-				}
-			}
-			else if (!m_bIsAFK)
-			{
-				if ((GetTickCount() - m_dwLastRecvTick) > 5000)
-					m_bIsAFK = true;
-			}
+			m_bIsAFK = ((GetTickCount() - m_dwLastRecvTick) > 6500);
 		}
 		else if (GetState() == PLAYER_STATE_PASSENGER && m_pPlayerPed->IsInVehicle())
 		{
-			if((GetTickCount() - m_dwLastRecvTick) > 5000)
-				m_bIsAFK = true;
-
-			m_pPlayerPed->SetKeys(m_psSync.wKeys,0,0);
+			m_bIsAFK = ((GetTickCount() - m_dwLastRecvTick) > 6500);
+			m_pPlayerPed->SetKeys(m_psSync.lrAnalog, m_psSync.udAnalog, m_psSync.wKeys);
 		}
 		else
 		{
@@ -334,10 +324,6 @@ void CRemotePlayer::Process()
 		if (GetState() != PLAYER_STATE_WASTED) {
 			m_pPlayerPed->SetHealth(1000.0f);
 		}
-
-		if ((GetTickCount() - m_dwLastRecvTick) < 5000) {
-			m_bIsAFK = false;
-		}
 	}
 	else
 	{
@@ -351,20 +337,29 @@ void CRemotePlayer::Process()
 // 0.3.7
 void CRemotePlayer::InterpolateAndRotate()
 {
-	if(m_pPlayerPed)
+	if(m_pPlayerPed && m_pPlayerPed->m_pPed)
 	{
-		RwMatrix matPlayer = m_pPlayerPed->m_pPed->GetMatrix().ToRwMatrix();
+		float dt = CTimer::ms_fTimeStep * 0.02f;
+		if (dt < 0.005f) dt = 0.005f;
+		if (dt > 0.05f) dt = 0.05f;
+		float keepOld = expf(-14.0f * dt);
 
+		RwMatrix matPlayer = m_pPlayerPed->m_pPed->GetMatrix().ToRwMatrix();
 		CQuaternion quatPlayer;
 		quatPlayer.SetFromMatrix(&matPlayer);
+		quatPlayer.Normalize();
+
+		CQuaternion quatTarget = m_ofSync.quat;
+		quatTarget.Normalize();
 
 		CQuaternion quatResult;
-		quatResult.Slerp(&m_ofSync.quat, &quatPlayer, 0.75f);
+		quatResult.Slerp(&quatTarget, &quatPlayer, keepOld);
+		quatResult.Normalize();
 		quatResult.GetMatrix(&matPlayer);
 
 		m_pPlayerPed->m_pPed->SetMatrix((CMatrix&)matPlayer);
 
-		float fZ = atan2(-matPlayer.up.x, matPlayer.up.y) * 57.295776f; /* rad to deg */
+		float fZ = atan2(-matPlayer.up.x, matPlayer.up.y) * 57.295776f;
 		if(fZ > 360.0f) fZ -= 360.0f;
 		else if(fZ < 0.0f) fZ += 360.0f;
 
@@ -374,38 +369,46 @@ void CRemotePlayer::InterpolateAndRotate()
 // 0.3.7
 void CRemotePlayer::UpdateOnFootTargetPosition()
 {
-	if(!m_pPlayerPed) return;
+	if(!m_pPlayerPed || !m_pPlayerPed->m_pPed) return;
 
 	RwMatrix matPlayer = m_pPlayerPed->m_pPed->GetMatrix().ToRwMatrix();
 
+	float dt = CTimer::ms_fTimeStep * 0.02f;
+	if (dt < 0.005f) dt = 0.005f;
+	if (dt > 0.05f) dt = 0.05f;
+
+	float ageSec = (GetTickCount() - m_dwOnFootRecvMs) * 0.001f;
+	if (ageSec < 0.0f) ageSec = 0.0f;
+	if (ageSec > 0.16f) ageSec = 0.16f;
+
+	float predX = m_vecOnFootTargetPos.x + m_vecOnFootTargetSpeed.x * (ageSec * 50.0f);
+	float predY = m_vecOnFootTargetPos.y + m_vecOnFootTargetSpeed.y * (ageSec * 50.0f);
+	float predZ = m_vecOnFootTargetPos.z + m_vecOnFootTargetSpeed.z * (ageSec * 50.0f);
+
 	if(m_pPlayerPed->m_pPed->IsAdded())
 	{
-		m_vecPosOffset.x = FloatOffset(m_vecOnFootTargetPos.x, matPlayer.pos.x);
-		m_vecPosOffset.y = FloatOffset(m_vecOnFootTargetPos.y, matPlayer.pos.y);
-		m_vecPosOffset.z = FloatOffset(m_vecOnFootTargetPos.z, matPlayer.pos.z);
+		float ex = predX - matPlayer.pos.x;
+		float ey = predY - matPlayer.pos.y;
+		float ez = predZ - matPlayer.pos.z;
+		m_vecPosOffset.x = fabsf(ex);
+		m_vecPosOffset.y = fabsf(ey);
+		m_vecPosOffset.z = fabsf(ez);
 
-		if(m_vecPosOffset.x > 0.00001f || m_vecPosOffset.y > 0.00001f || m_vecPosOffset.z > 0.00001f)
+		if(m_vecPosOffset.x > 4.0f || m_vecPosOffset.y > 4.0f || m_vecPosOffset.z > 2.5f)
 		{
-			if(m_vecPosOffset.x > 2.0f || m_vecPosOffset.y > 2.0f || m_vecPosOffset.z > 1.0f)
-			{
-				matPlayer.pos.x = m_vecOnFootTargetPos.x;
-				matPlayer.pos.y = m_vecOnFootTargetPos.y;
-				matPlayer.pos.z = m_vecOnFootTargetPos.z;
-
-				m_pPlayerPed->m_pPed->SetMatrix((CMatrix&)matPlayer);
-			}
-			else
-			{
-				CVector vecMoveSpeed = m_pPlayerPed->m_pPed->GetMoveSpeed();
-				if(m_vecPosOffset.x > 0.00001f)
-					vecMoveSpeed.x += (m_vecOnFootTargetPos.x - matPlayer.pos.x) * 0.1f;
-				if(m_vecPosOffset.y > 0.00001f)
-					vecMoveSpeed.y += (m_vecOnFootTargetPos.y - matPlayer.pos.y) * 0.1f;
-				if(m_vecPosOffset.z > 0.00001f)
-					vecMoveSpeed.z += (m_vecOnFootTargetPos.z - matPlayer.pos.z) * 0.1f;
-
-				m_pPlayerPed->m_pPed->SetVelocity(vecMoveSpeed);
-			}
+			matPlayer.pos.x = m_vecOnFootTargetPos.x;
+			matPlayer.pos.y = m_vecOnFootTargetPos.y;
+			matPlayer.pos.z = m_vecOnFootTargetPos.z;
+			m_pPlayerPed->m_pPed->SetMatrix((CMatrix&)matPlayer);
+			m_pPlayerPed->m_pPed->SetVelocity(m_vecOnFootTargetSpeed);
+		}
+		else if (m_vecPosOffset.x > 0.01f || m_vecPosOffset.y > 0.01f || m_vecPosOffset.z > 0.01f)
+		{
+			float alpha = 1.0f - expf(-12.0f * dt);
+			matPlayer.pos.x += ex * alpha;
+			matPlayer.pos.y += ey * alpha;
+			matPlayer.pos.z += ez * alpha;
+			m_pPlayerPed->m_pPed->SetMatrix((CMatrix&)matPlayer);
 		}
 	}
 	else
@@ -413,7 +416,6 @@ void CRemotePlayer::UpdateOnFootTargetPosition()
 		matPlayer.pos.x = m_vecOnFootTargetPos.x;
 		matPlayer.pos.y = m_vecOnFootTargetPos.y;
 		matPlayer.pos.z = m_vecOnFootTargetPos.z;
-
 		m_pPlayerPed->m_pPed->SetMatrix((CMatrix&)matPlayer);
 	}
 }
@@ -427,6 +429,9 @@ void CRemotePlayer::UpdateOnFootPositionAndSpeed(CVector* vecPos, CVector* vecMo
 	m_vecOnFootTargetSpeed.x = vecMove->x;
 	m_vecOnFootTargetSpeed.y = vecMove->y;
 	m_vecOnFootTargetSpeed.z = vecMove->z;
+
+	m_dwOnFootRecvMs = GetTickCount();
+	m_bHasOnFootTarget = true;
 
 	m_pPlayerPed->m_pPed->SetVelocity(m_vecOnFootTargetSpeed);
 }
@@ -468,7 +473,12 @@ void CRemotePlayer::ResetAllSyncAttributes()
 	// field_1F5 = 0;
 	m_byteSpecialAction = SPECIAL_ACTION_NONE;
 	m_dwAnimation = 0;
-	m_bIsAFK = true;
+	m_bIsAFK = false;
+	m_dwLastRecvTick = GetTickCount();
+	m_dwInCarRecvMs = GetTickCount();
+	m_dwOnFootRecvMs = GetTickCount();
+	m_bHasInCarTarget = false;
+	m_bHasOnFootTarget = false;
 	memset(&m_ofSync, 0, sizeof(ONFOOT_SYNC_DATA));
 	memset(&m_icSync, 0, sizeof(INCAR_SYNC_DATA));
 	memset(&m_psSync, 0, sizeof(PASSENGER_SYNC_DATA));
@@ -730,7 +740,7 @@ void CRemotePlayer::StorePassengerFullSyncData(PASSENGER_SYNC_DATA* psSync)
     }
 
     if(!m_pPlayerPed->m_pPed->IsInVehicle()){
-        m_byteSeatID--;
+        if (m_byteSeatID > 0) m_byteSeatID--;
         ScriptCommand(&put_actor_in_car2, m_pPlayerPed->m_dwGTAId, m_pCurrentVehicle->m_dwGTAId, m_byteSeatID);
 //		m_byteSeatID = CCarEnterExit::ComputeTargetDoorToEnterAsPassenger(m_pCurrentVehicle->m_pVehicle, m_byteSeatID);
 //		CCarEnterExit::SetPedInCarDirect(m_pPlayerPed->m_pPed, m_pCurrentVehicle->m_pVehicle, m_byteSeatID);
@@ -779,7 +789,7 @@ void CRemotePlayer::StoreBulletFullSyncData(BULLET_SYNC_DATA* btSync)
 			{
 				if (btSync->PlayerID == pPlayerPool->GetLocalPlayerID())
 				{
-					pEntity = reinterpret_cast<CEntityGTA *>(&pGame->FindPlayerPed()->m_pPed);
+					pEntity = reinterpret_cast<CEntityGTA*>(pGame->FindPlayerPed()->m_pPed);
 				}
 				else if (btSync->PlayerID == m_PlayerID)
 				{
@@ -789,7 +799,7 @@ void CRemotePlayer::StoreBulletFullSyncData(BULLET_SYNC_DATA* btSync)
 				{
 					CPlayerPed* pPlayerPed = pPlayerPool->GetAt(btSync->PlayerID)->GetPlayerPed();
 					if (pPlayerPed) {
-						pEntity = reinterpret_cast<CEntityGTA *>(&pPlayerPed->m_pPed);
+						pEntity = reinterpret_cast<CEntityGTA*>(pPlayerPed->m_pPed);
 					}
 				}
 			}
@@ -801,8 +811,7 @@ void CRemotePlayer::StoreBulletFullSyncData(BULLET_SYNC_DATA* btSync)
 			{
 				if (pVehiclePool->GetSlotState(btSync->PlayerID))
 				{
-					pEntity = reinterpret_cast<CEntityGTA *>(&pVehiclePool->GetAt(
-                            btSync->PlayerID)->m_pVehicle);
+					pEntity = reinterpret_cast<CEntityGTA*>(pVehiclePool->GetAt(btSync->PlayerID)->m_pVehicle);
 				}
 			}
 		}
@@ -846,7 +855,8 @@ void CRemotePlayer::RemoveFromVehicle()
 // 0.3.7
 void CRemotePlayer::UpdateInCarMatrixAndSpeed(RwMatrix* pMatrix, CVector* pVecPos, CVector* pVecMoveSpeed)
 {
-	m_quat.SetFromMatrix(*&pMatrix);
+	m_quat.SetFromMatrix(pMatrix);
+	m_quat.Normalize();
 	m_vecInCarTargetPos.x = pVecPos->x;
 	m_vecInCarTargetPos.y = pVecPos->y;
 	m_vecInCarTargetPos.z = pVecPos->z;
@@ -855,61 +865,71 @@ void CRemotePlayer::UpdateInCarMatrixAndSpeed(RwMatrix* pMatrix, CVector* pVecPo
 	m_vecInCarTargetSpeed.y = pVecMoveSpeed->y;
 	m_vecInCarTargetSpeed.z = pVecMoveSpeed->z;
 
-	m_pCurrentVehicle->m_pVehicle->SetVelocity(m_vecInCarTargetSpeed);
+	m_dwInCarRecvMs = GetTickCount();
+	m_bHasInCarTarget = true;
+
+	if (m_pCurrentVehicle && m_pCurrentVehicle->m_pVehicle) {
+		m_pCurrentVehicle->m_pVehicle->SetVelocity(m_vecInCarTargetSpeed);
+	}
 }
-// 0.3.7
+// 0.3.7 — Per-frame dead-reckoning + symmetric position interpolation (fixes West/South/slow car teleports!)
 void CRemotePlayer::UpdateInCarTargetPosition()
 {
-	if (!m_pCurrentVehicle) return;
+	if (!m_pCurrentVehicle || !m_pCurrentVehicle->m_pVehicle) return;
 
 	RwMatrix matEnt = m_pCurrentVehicle->m_pVehicle->GetMatrix().ToRwMatrix();
 
+	float dt = CTimer::ms_fTimeStep * 0.02f;
+	if (dt < 0.005f) dt = 0.005f;
+	if (dt > 0.05f) dt = 0.05f;
+
+	float ageSec = (GetTickCount() - m_dwInCarRecvMs) * 0.001f;
+	if (ageSec < 0.0f) ageSec = 0.0f;
+	if (ageSec > 0.18f) ageSec = 0.18f;
+
+	float predX = m_vecInCarTargetPos.x + m_vecInCarTargetSpeed.x * (ageSec * 50.0f);
+	float predY = m_vecInCarTargetPos.y + m_vecInCarTargetSpeed.y * (ageSec * 50.0f);
+	float predZ = m_vecInCarTargetPos.z + m_vecInCarTargetSpeed.z * (ageSec * 50.0f);
+
 	if (m_pCurrentVehicle->m_pVehicle->IsAdded())
 	{
-		m_vecPositionInaccuracy.x = FloatOffset(m_vecInCarTargetPos.x, matEnt.pos.x);
-		m_vecPositionInaccuracy.y = FloatOffset(m_vecInCarTargetPos.y, matEnt.pos.y);
-		m_vecPositionInaccuracy.z = FloatOffset(m_vecInCarTargetPos.z, matEnt.pos.z);
+		float ex = predX - matEnt.pos.x;
+		float ey = predY - matEnt.pos.y;
+		float ez = predZ - matEnt.pos.z;
+		m_vecPositionInaccuracy.x = fabsf(ex);
+		m_vecPositionInaccuracy.y = fabsf(ey);
+		m_vecPositionInaccuracy.z = fabsf(ez);
 
-		if (m_vecPositionInaccuracy.x > 0.05f ||
-			m_vecPositionInaccuracy.y > 0.05f ||
-			m_vecPositionInaccuracy.z > 0.05f)
+		float maxZ = 1.6f;
+		int sub = m_pCurrentVehicle->GetVehicleSubtype();
+		if (sub == VEHICLE_SUBTYPE_BOAT || sub == VEHICLE_SUBTYPE_PLANE || sub == VEHICLE_SUBTYPE_HELI) {
+			maxZ = 3.0f;
+		}
+
+		if (m_vecPositionInaccuracy.x > 10.0f || m_vecPositionInaccuracy.y > 10.0f || m_vecPositionInaccuracy.z > maxZ * 2.5f)
 		{
-			float fTestZInaccuracy = 0.5f;
-			if (m_pCurrentVehicle->GetVehicleSubtype() == VEHICLE_SUBTYPE_BOAT ||
-				m_pCurrentVehicle->GetVehicleSubtype() == VEHICLE_SUBTYPE_PLANE ||
-				m_pCurrentVehicle->GetVehicleSubtype() == VEHICLE_SUBTYPE_HELI)
-			{
-				fTestZInaccuracy = 2.0f;
-			}
+			matEnt.pos.x = m_vecInCarTargetPos.x;
+			matEnt.pos.y = m_vecInCarTargetPos.y;
+			matEnt.pos.z = m_vecInCarTargetPos.z;
+			m_pCurrentVehicle->m_pVehicle->SetMatrix((CMatrix&)matEnt);
+			m_pCurrentVehicle->m_pVehicle->SetVelocity(m_vecInCarTargetSpeed);
+		}
+		else if (m_vecPositionInaccuracy.x > 0.02f || m_vecPositionInaccuracy.y > 0.02f || m_vecPositionInaccuracy.z > 0.02f)
+		{
+			// Smooth frame-rate-independent blend in ALL directions (+X/-X/+Y/-Y/+Z/-Z)
+			float alpha = 1.0f - expf(-11.0f * dt);
+			matEnt.pos.x += ex * alpha;
+			matEnt.pos.y += ey * alpha;
+			matEnt.pos.z += ez * alpha;
+			m_pCurrentVehicle->m_pVehicle->SetMatrix((CMatrix&)matEnt);
 
-			if (m_vecPositionInaccuracy.x > 8.0f ||
-				m_vecPositionInaccuracy.y > 8.0f ||
-				m_vecPositionInaccuracy.z > fTestZInaccuracy)
-			{
-				matEnt.pos.x = m_vecInCarTargetPos.x;
-				matEnt.pos.y = m_vecInCarTargetPos.y;
-				matEnt.pos.z = m_vecInCarTargetPos.z;
-				m_pCurrentVehicle->m_pVehicle->SetMatrix((CMatrix&)matEnt);
-				m_pCurrentVehicle->m_pVehicle->SetVelocity(m_vecInCarTargetSpeed);
-			}
-			else
-			{
-				CVector vecMoveSpeed = m_pCurrentVehicle->m_pVehicle->GetMoveSpeed();
-
-				if (vecMoveSpeed.x > 0.05f) {
-					vecMoveSpeed.x += (m_vecInCarTargetPos.x - matEnt.pos.x) * 0.05f;
-				}
-
-				if (vecMoveSpeed.y > 0.05f) {
-					vecMoveSpeed.y += (m_vecInCarTargetPos.y - matEnt.pos.y) * 0.05f;
-				}
-
-				if (vecMoveSpeed.z > 0.05f) {
-					vecMoveSpeed.z += (m_vecInCarTargetPos.z - matEnt.pos.z) * 0.05f;
-				}
-
-				m_pCurrentVehicle->m_pVehicle->SetVelocity(vecMoveSpeed);
-			}
+			// Keep wheels/physics moving smoothly along synced velocity
+			CVector v = m_pCurrentVehicle->m_pVehicle->GetMoveSpeed();
+			float va = 1.0f - expf(-10.0f * dt);
+			v.x += (m_vecInCarTargetSpeed.x - v.x) * va;
+			v.y += (m_vecInCarTargetSpeed.y - v.y) * va;
+			v.z += (m_vecInCarTargetSpeed.z - v.z) * va;
+			m_pCurrentVehicle->m_pVehicle->SetVelocity(v);
 		}
 	}
 	else
@@ -923,37 +943,29 @@ void CRemotePlayer::UpdateInCarTargetPosition()
 // 0.3.7
 void CRemotePlayer::UpdateVehicleRotation()
 {
-	CQuaternion quat, qresult;
-	RwMatrix matEnt;
-	CVector vec = { 0.0f, 0.0f, 0.0f };
+	if (!m_pCurrentVehicle || !m_pCurrentVehicle->m_pVehicle) return;
 
+	float dt = CTimer::ms_fTimeStep * 0.02f;
+	if (dt < 0.005f) dt = 0.005f;
+	if (dt > 0.05f) dt = 0.05f;
+	float keepOld = expf(-13.0f * dt);
+	if (keepOld < 0.15f) keepOld = 0.15f;
+	if (keepOld > 0.88f) keepOld = 0.88f;
 
-	if (!m_pCurrentVehicle) return;
-
-	vec = m_pCurrentVehicle->m_pVehicle->GetTurnSpeed();
-	if (vec.x <= 0.02f)
-	{
-		if (vec.x < -0.02f) vec.x = -0.02f;
-	}
-	else vec.x = 0.02f;
-
-	if (vec.y <= 0.02f)
-	{
-		if (vec.y < -0.02f) vec.y = -0.02f;
-	}
-	else vec.y = 0.02f;
-
-	if (vec.z <= 0.02f)
-	{
-		if (vec.z < -0.02f) vec.z = -0.02f;
-	}
-	else vec.z = 0.02f;
-
+	CVector vec = m_pCurrentVehicle->m_pVehicle->GetTurnSpeed();
+	const float maxTurn = 0.08f;
+	if (vec.x > maxTurn) vec.x = maxTurn; else if (vec.x < -maxTurn) vec.x = -maxTurn;
+	if (vec.y > maxTurn) vec.y = maxTurn; else if (vec.y < -maxTurn) vec.y = -maxTurn;
+	if (vec.z > maxTurn) vec.z = maxTurn; else if (vec.z < -maxTurn) vec.z = -maxTurn;
 	m_pCurrentVehicle->m_pVehicle->SetTurnSpeed(vec);
 
-	matEnt = m_pCurrentVehicle->m_pVehicle->GetMatrix().ToRwMatrix();
+	RwMatrix matEnt = m_pCurrentVehicle->m_pVehicle->GetMatrix().ToRwMatrix();
+	CQuaternion quat, qresult;
 	quat.SetFromMatrix(&matEnt);
-	qresult.Slerp(&m_quat, &quat, 0.75f);
+	quat.Normalize();
+	CQuaternion qTarget = m_quat;
+	qTarget.Normalize();
+	qresult.Slerp(&qTarget, &quat, keepOld);
 	qresult.Normalize();
 	qresult.GetMatrix(&matEnt);
 	m_pCurrentVehicle->m_pVehicle->SetMatrix((CMatrix&)matEnt);
@@ -1132,50 +1144,18 @@ void CRemotePlayer::ProcessSurfing()
 	if(pVehicleSurfing )
 	{
 		RwMatrix matEntity, matPlayer;
-		CVector vecMoveSpeed, vecTurnSpeed;
-
         matEntity = pVehicleSurfing->m_pVehicle->GetMatrix().ToRwMatrix();
-
-		/* unused ? */
-		vecMoveSpeed = m_pCurrentVehicle->m_pVehicle->GetMoveSpeed();
-		vecTurnSpeed = m_pCurrentVehicle->m_pVehicle->GetTurnSpeed();
-		/* unused ? */
-
         matPlayer = m_pPlayerPed->m_pPed->GetMatrix().ToRwMatrix();
-
 		ProjectMatrix((CVector*)&matPlayer.pos, (CMatrix*)&matEntity, (CVector*)&m_ofSync.vecSurfOffsets);
-
-		/*matPlayer.pos.x = matEntity.pos.x + m_ofSync.vecSurfOffsets.x;
-		matPlayer.pos.y = matEntity.pos.y + m_ofSync.vecSurfOffsets.y;
-		matPlayer.pos.z = matEntity.pos.z + m_ofSync.vecSurfOffsets.z;*/
-
 		m_pPlayerPed->m_pPed->SetMatrix((CMatrix&)matPlayer);
-		//m_pPlayerPed->SetVelocity(vecMoveSpeed);
-		//m_pPlayerPed->SetTurnSpeedVector(vecTurnSpeed);
 	}
 	else if(pObjectSurfing)
 	{
 		RwMatrix matEntity, matPlayer;
-		CVector vecMoveSpeed, vecTurnSpeed;
-
         matEntity = pObjectSurfing->m_pEntity->GetMatrix().ToRwMatrix();
-
-		/* unused ? */
-		vecMoveSpeed = m_pCurrentVehicle->m_pVehicle->GetMoveSpeed();
-		vecTurnSpeed = m_pCurrentVehicle->m_pVehicle->GetTurnSpeed();
-		/* unused ? */
-
 		matPlayer = m_pPlayerPed->m_pPed->GetMatrix().ToRwMatrix();
-
 		ProjectMatrix((CVector*)&matPlayer.pos, (CMatrix*)&matEntity, (CVector*)&m_ofSync.vecSurfOffsets);
-
-		/*matPlayer.pos.x = matEntity.pos.x + m_ofSync.vecSurfOffsets.x;
-		matPlayer.pos.y = matEntity.pos.y + m_ofSync.vecSurfOffsets.y;
-		matPlayer.pos.z = matEntity.pos.z + m_ofSync.vecSurfOffsets.z;*/
-
 		m_pPlayerPed->m_pPed->SetMatrix((CMatrix&)matPlayer);
-		//m_pPlayerPed->SetVelocity(vecMoveSpeed);
-		//m_pPlayerPed->SetTurnSpeedVector(vecTurnSpeed);
 	}
 }
 
@@ -1478,7 +1458,7 @@ void CRemotePlayer::ProcessSpecialActions(uint8_t byteSpecialAction)
 		m_pPlayerPed->StopPissing();
 
 	// dancing:start
-	if(!m_pPlayerPed->GetDanceStyle() == -1)
+	if(m_pPlayerPed->GetDanceStyle() == -1)
 	{
 		if(byteSpecialAction == SPECIAL_ACTION_DANCE1)
 			m_pPlayerPed->StartDancing(0);
@@ -1493,9 +1473,9 @@ void CRemotePlayer::ProcessSpecialActions(uint8_t byteSpecialAction)
 	// dancing:stop
 	if(m_pPlayerPed->GetDanceStyle() != -1)
 	{
-		if(byteSpecialAction != SPECIAL_ACTION_DANCE1 && 
-			byteSpecialAction != SPECIAL_ACTION_DANCE2 && 
-			byteSpecialAction != SPECIAL_ACTION_DANCE3 && 
+		if(byteSpecialAction != SPECIAL_ACTION_DANCE1 &&
+			byteSpecialAction != SPECIAL_ACTION_DANCE2 &&
+			byteSpecialAction != SPECIAL_ACTION_DANCE3 &&
 			byteSpecialAction != SPECIAL_ACTION_DANCE4)
 		{
 			m_pPlayerPed->StopDancing();
@@ -1519,11 +1499,11 @@ void CRemotePlayer::ProcessSpecialActions(uint8_t byteSpecialAction)
 	}
 
 	// stuff:process and stop
-	if(m_pPlayerPed->GetStuff() != eStuffType::STUFF_TYPE_NONE) 
+	if(m_pPlayerPed->GetStuff() != eStuffType::STUFF_TYPE_NONE)
 	{
-		if(byteSpecialAction != SPECIAL_ACTION_DRINK_BEER ||
-			byteSpecialAction != SPECIAL_ACTION_SMOKE_CIGGY ||
-			byteSpecialAction != SPECIAL_ACTION_DRINK_WINE ||
+		if(byteSpecialAction != SPECIAL_ACTION_DRINK_BEER &&
+			byteSpecialAction != SPECIAL_ACTION_SMOKE_CIGGY &&
+			byteSpecialAction != SPECIAL_ACTION_DRINK_WINE &&
 			byteSpecialAction != SPECIAL_ACTION_DRINK_SPRUNK)
 		{
 			m_pPlayerPed->DropStuff();

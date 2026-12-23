@@ -147,6 +147,10 @@ private:
 
 	uint32_t		m_dwLastRecvTick;
 	uint32_t		m_dwLastStoredSyncDataTime;
+	uint32_t		m_dwInCarRecvMs;
+	uint32_t		m_dwOnFootRecvMs;
+	bool			m_bHasInCarTarget;
+	bool			m_bHasOnFootTarget;
 
 	CPlayerPed*		m_pPlayerPed;
 	uint32_t		m_dwMarker;

@@ -530,6 +530,28 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- ==================== ON-FOOT (NEAR VEHICLE): PASSENGER SEAT BUTTON ==================== -->
+    <FrameLayout
+        android:id="@+id/hud_passenger_button"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
+        android:layout_marginEnd="106dp"
+        android:layout_marginBottom="150dp"
+        android:background="@drawable/hud_circle_btn"
+        android:clickable="true"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="center"
+            android:scaleType="fitCenter"
+            android:src="@drawable/gc_hud_passenger" />
+    </FrameLayout>
+
     <!-- ==================== ON-FOOT (FIREARM ONLY): AIM TOGGLE BUTTON ==================== -->
     <FrameLayout
         android:id="@+id/hud_aim_button"

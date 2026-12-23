@@ -23,7 +23,7 @@
           <div class="brand-name">GREEN CITY RP</div>
           <div class="brand-sub">CRMP MOBILE · МОСКВА</div>
         </div>
-        <button class="version-pill" id="btnVersionCheck" type="button" title="Проверить обновления">v0.8.7.0</button>
+        <button class="version-pill" id="btnVersionCheck" type="button" title="Проверить обновления">v0.9.0.0</button>
         <button class="cache-chip" id="btnCacheChip" type="button" title="Статус игрового кэша">
           <span class="chip-dot"></span>
           <span id="cacheChipText">Кэш готов</span>
@@ -228,7 +228,7 @@
       <div class="modal-head">
         <div>
           <h2 id="serversTitle">Выбор сервера</h2>
-          <p class="modal-sub">Официальные серверы GREEN CITY RP и избранные IP</p>
+          <p class="modal-sub">Официальные серверы GREEN CITY RP</p>
         </div>
         <button class="modal-close" type="button" data-close-modal="serversModal" aria-label="Закрыть">&times;</button>
       </div>
@@ -237,17 +237,11 @@
         <div class="servers-toolbar">
           <div class="filter-row" id="serverTabs">
             <button type="button" class="filter-chip is-active" data-srv-tab="official">Официальные</button>
-            <button type="button" class="filter-chip" data-srv-tab="favorites">Избранные</button>
           </div>
           <button type="button" class="btn-secondary btn-xs" id="btnRefreshServers">Обновить</button>
         </div>
 
         <div class="servers-grid" id="serversGrid"></div>
-
-        <form class="add-fav-row hidden" id="addFavForm">
-          <input type="text" id="favIpInput" class="gc-input" placeholder="188.127.241.74:3428" autocomplete="off" />
-          <button type="submit" class="btn-emerald-sm btn-xs">Добавить IP</button>
-        </form>
       </div>
     </div>
   </div>

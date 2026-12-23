@@ -95,7 +95,7 @@ bool CLocalPlayer::Process()
 	if (m_bIsActive && m_pPlayerPed != nullptr)
 	{
 		// local player is dead
-		if (!m_bIsWasted && m_pPlayerPed->GetActionTrigger() == ACTION_DEATH || m_pPlayerPed->IsDead())
+		if (!m_bIsWasted && (m_pPlayerPed->GetActionTrigger() == ACTION_DEATH || m_pPlayerPed->IsDead()))
 		{
 			ToggleSpectating(false);
 			if(m_pPlayerPed->GetDanceStyle() != -1) m_pPlayerPed->StopDancing();
@@ -694,6 +694,7 @@ void CLocalPlayer::SendOnFootFullSyncData()
 	uint16_t wKeys = m_pPlayerPed->GetKeys(&lrAnalog, &udAnalog);
 
 	ONFOOT_SYNC_DATA ofSync;
+	memset(&ofSync, 0, sizeof(ONFOOT_SYNC_DATA));
 
     matPlayer = m_pPlayerPed->m_pPed->GetMatrix().ToRwMatrix();
     vecMoveSpeed = m_pPlayerPed->m_pPed->GetMoveSpeed();
@@ -743,7 +744,7 @@ void CLocalPlayer::SendOnFootFullSyncData()
 	ofSync.dwAnimation = 0;
 	//_this->field_104 = 1;
 
-	if (/*(GetTickCount() - m_dwLastUpdateOnFootData) > 500 || */memcmp(&m_ofSync, &ofSync, sizeof(ONFOOT_SYNC_DATA)))
+	if ((GetTickCount() - m_dwLastUpdateOnFootData) > 250 || memcmp(&m_ofSync, &ofSync, sizeof(ONFOOT_SYNC_DATA)))
 	{
 		m_dwLastUpdateOnFootData = GetTickCount();
 
@@ -852,8 +853,9 @@ void CLocalPlayer::SendInCarFullSyncData()
         SendTrailerData(icSync.TrailerID);
 
 	//if (IsNeedSyncDataSend(&m_icSync, &icSync, sizeof(INCAR_SYNC_DATA)))
-	if( (GetTickCount() - m_dwLastUpdateInCarData) > 500 || memcmp(&m_icSync, &icSync, sizeof(INCAR_SYNC_DATA)))
+	if ((GetTickCount() - m_dwLastUpdateInCarData) > 250 || memcmp(&m_icSync, &icSync, sizeof(INCAR_SYNC_DATA)))
 	{
+		m_dwLastUpdateInCarData = GetTickCount();
 		RakNet::BitStream bsVehicleSync;
 		bsVehicleSync.Write((uint8_t) ID_VEHICLE_SYNC);
 		bsVehicleSync.Write((char *) &icSync, sizeof(INCAR_SYNC_DATA));
@@ -1390,7 +1392,10 @@ int CLocalPlayer::GetOptimumOnFootSendRate()
 		for(int i = 2; i < 120; i++)
 			if(bUsedPlayerSlots[i]) iNumPlayersInRange++;
 
-		return (iNetModeNormalOnFootSendRate + iNumPlayersInRange);
+		int rate = iNetModeNormalOnFootSendRate + iNumPlayersInRange;
+		if (rate < 25) rate = 25;
+		if (rate > 75) rate = 75;
+		return rate;
 	}
 }
 // 0.3.7
@@ -1405,7 +1410,10 @@ int CLocalPlayer::GetOptimumInCarSendRate()
 		for(int i = 0; i < 120; i++)
 			if(bUsedPlayerSlots[i]) iNumPlayersInRange++;
 
-		return (iNetModeNormalInCarSendRate + iNumPlayersInRange);
+		int rate = iNetModeNormalInCarSendRate + iNumPlayersInRange;
+		if (rate < 25) rate = 25;
+		if (rate > 65) rate = 65;
+		return rate;
 	}
 }
 
@@ -1481,10 +1489,10 @@ void CLocalPlayer::ApplySpecialAction(uint8_t byteSpecialAction)
 		m_pPlayerPed->TogglePlayerControllable(true);
 	if(m_pPlayerPed->GetDanceStyle() != -1)
 	{
-		if((byteSpecialAction != SPECIAL_ACTION_DANCE1 ||
-			byteSpecialAction != SPECIAL_ACTION_DANCE2 ||
-			byteSpecialAction != SPECIAL_ACTION_DANCE3 ||
-			byteSpecialAction != SPECIAL_ACTION_DANCE4))
+		if(byteSpecialAction != SPECIAL_ACTION_DANCE1 &&
+			byteSpecialAction != SPECIAL_ACTION_DANCE2 &&
+			byteSpecialAction != SPECIAL_ACTION_DANCE3 &&
+			byteSpecialAction != SPECIAL_ACTION_DANCE4)
 		{
 			m_pPlayerPed->StopDancing();
 		}
@@ -1493,9 +1501,9 @@ void CLocalPlayer::ApplySpecialAction(uint8_t byteSpecialAction)
 		m_pPlayerPed->StopPissing();
 	if(m_pPlayerPed->GetStuff() != eStuffType::STUFF_TYPE_NONE)
 	{
-		if(byteSpecialAction != SPECIAL_ACTION_DRINK_BEER ||
-			byteSpecialAction != SPECIAL_ACTION_SMOKE_CIGGY ||
-			byteSpecialAction != SPECIAL_ACTION_DRINK_WINE ||
+		if(byteSpecialAction != SPECIAL_ACTION_DRINK_BEER &&
+			byteSpecialAction != SPECIAL_ACTION_SMOKE_CIGGY &&
+			byteSpecialAction != SPECIAL_ACTION_DRINK_WINE &&
 			byteSpecialAction != SPECIAL_ACTION_DRINK_SPRUNK)
 		{
 			m_pPlayerPed->DropStuff();

@@ -185,6 +185,7 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 
 static std::atomic<int> g_pendingCarCmds{0};
 static std::atomic<bool> g_pendingCycleWeapon{false};
+static std::atomic<bool> g_pendingEnterPassenger{false};
 static std::atomic<int> g_pendingPadKey{-1};
 static std::atomic<bool> g_pendingApplySettings{false};
 static std::atomic<int> g_pendingPauseAction{0}; // 1=open_tablet, 2=resume, 3=map_open, 4=map_close, 5=exit
@@ -1235,7 +1236,9 @@ void OpenCustomPauseMenu() {
 	g_bCustomMapOpen.store(false);
 	ResetMobileMenuMapFlags();
 	SaveAndLockPadControls();
-	CTimer::StartUserPause();
+	// Keep game loop, network sync, and incoming damage LIVE while Tablet is open!
+	// (Do NOT call CTimer::StartUserPause() — that froze player & flagged AFK 24/7.)
+	if (pUI && pUI->chat()) pUI->chat()->setVisible(false);
 
 	int playerId = 0;
 	const char* nick = pSettings ? pSettings->Get().szNickName : "";
@@ -1258,7 +1261,7 @@ void SetCustomMapOpen(bool open) {
 		if (!g_bCustomPauseOpen.load()) {
 			g_bCustomPauseOpen.store(true);
 			SaveAndLockPadControls();
-			CTimer::StartUserPause();
+			if (pUI && pUI->chat()) pUI->chat()->setVisible(false);
 		}
 		if (widgetMap && !g_bHasSavedMapRect) {
 			memcpy(g_savedMapRect, reinterpret_cast<const void*>(widgetMap + 0x2C), sizeof(g_savedMapRect));
@@ -1283,8 +1286,6 @@ void SetCustomMapOpen(bool open) {
 		g_bCustomMapOpen.store(false);
 		g_pendingMapTap.store(false);
 		g_bMapTouchActive = false;
-		// CRITICAL: NEVER call MobileMenu::Unload or Menu_SwitchOffToGame here —
-		// both invoke CTimer::EndUserPause(), hiding PauseMenu while leaving g_bCustomPauseOpen=true!
 		UnloadMapAssetsOnly();
 		ResetMobileMenuMapFlags();
 		if (widgetMap && g_bHasSavedMapRect) {
@@ -1305,7 +1306,7 @@ void ResumeFromCustomPause() {
 	if (g_bCustomPauseOpen.load()) {
 		g_bCustomPauseOpen.store(false);
 		RestorePadControls();
-		CTimer::EndUserPause();
+		if (pUI && pUI->chat() && !g_authOverlayOpen.load()) pUI->chat()->setVisible(true);
 	}
 	if (pJavaWrapper) {
 		pJavaWrapper->ShowCleanMap(false);
@@ -1417,6 +1418,10 @@ extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeCycleWeapon(JNIEnv* pEnv, jobject thiz)
 	{
 		g_pendingCycleWeapon.store(true);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeEnterPassenger(JNIEnv* pEnv, jobject thiz)
+	{
+		g_pendingEnterPassenger.store(true);
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleEngine(JNIEnv* pEnv, jobject thiz)
 	{
@@ -1690,6 +1695,16 @@ static void UpdateHudTelemetry()
 
 	bool aimActive = IsAimToggleActive();
 
+	bool nearVehicle = false;
+	if (!inVehicle && pNetGame && pNetGame->GetVehiclePool()) {
+		CVehiclePool* vPool = pNetGame->GetVehiclePool();
+		VEHICLEID nearest = vPool->FindNearestToLocalPlayerPed();
+		CVehicle* veh = vPool->GetAt(nearest);
+		if (veh && veh->m_pVehicle && veh->m_pVehicle->GetDistanceFromLocalPlayerPed() <= 8.0f) {
+			nearVehicle = true;
+		}
+	}
+
 	struct HudSnapshot {
 		int hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online, playerId, ping;
 		bool inVehicle;
@@ -1697,12 +1712,13 @@ static void UpdateHudTelemetry()
 		bool engineOn, lightsOn, locked;
 		int mileage;
 		bool aimActive;
+		bool nearVehicle;
 		bool operator==(const HudSnapshot&) const = default;
 	};
 	static HudSnapshot s_prev{};
 	HudSnapshot cur{
 		hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online, playerId, ping,
-		inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive
+		inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive, nearVehicle
 	};
 
 	if (!s_hasSent || !(cur == s_prev))
@@ -1711,7 +1727,7 @@ static void UpdateHudTelemetry()
 		s_hasSent = true;
 		pJavaWrapper->UpdateHud(
 			hp, armour, money, wanted, weaponId, ammoClip, ammoTotal, online, playerId, ping,
-			inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive);
+			inVehicle, speed, gear, carHp, engineOn, lightsOn, locked, mileage, aimActive, nearVehicle);
 	}
 }
 
@@ -1738,10 +1754,29 @@ static void ProcessPendingHudActions()
 		}
 	}
 
+	if (g_pendingEnterPassenger.exchange(false) && pGame && pNetGame)
+	{
+		CPlayerPed* pPed = pGame->FindPlayerPed();
+		CVehiclePool* vPool = pNetGame->GetVehiclePool();
+		CLocalPlayer* lp = pNetGame->GetPlayerPool() ? pNetGame->GetPlayerPool()->GetLocalPlayer() : nullptr;
+		if (pPed && pPed->m_pPed && vPool && lp && !pPed->IsInVehicle())
+		{
+			VEHICLEID nearest = vPool->FindNearestToLocalPlayerPed();
+			CVehicle* veh = vPool->GetAt(nearest);
+			if (veh && veh->m_pVehicle && veh->m_pVehicle->GetDistanceFromLocalPlayerPed() <= 8.5f)
+			{
+				if (pPed->GetCurrentWeapon() == WEAPON_PARACHUTE)
+					pPed->SetArmedWeapon(0, false);
+				pPed->EnterVehicle(veh->m_dwGTAId, true);
+				lp->SendEnterVehicleNotification(nearest, true);
+			}
+		}
+	}
+
 	int cmds = g_pendingCarCmds.exchange(0);
 	if (cmds && pNetGame)
 	{
-		if (cmds & 1) pNetGame->SendChatCommand("/en");
+		if (cmds & 1) pNetGame->SendChatCommand("/e");
 		if (cmds & 2) pNetGame->SendChatCommand("/light");
 		if (cmds & 4) pNetGame->SendChatCommand("/lk");
 	}

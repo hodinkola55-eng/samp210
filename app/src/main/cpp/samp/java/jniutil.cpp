@@ -91,7 +91,7 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
     s_updateMapStatus = env->GetMethodID(clas, "updateMapStatus", "(ZIIZ)V");
     s_positionTabletBar = env->GetMethodID(clas, "positionTabletBar", "(III)V");
     s_updateTabletProfile = env->GetMethodID(clas, "updateTabletProfile", "(IIILjava/lang/String;)V");
-    s_updateHud = env->GetMethodID(clas, "updateHud", "(IIIIIIIIIIZIIIZZZIZ)V");
+    s_updateHud = env->GetMethodID(clas, "updateHud", "(IIIIIIIIIIZIIIZZZIZZ)V");
     s_showHudNotify = env->GetMethodID(clas, "showHudNotify", "(Ljava/lang/String;Ljava/lang/String;I)V");
     s_showHudInteract = env->GetMethodID(clas, "showHudInteract", "(Ljava/lang/String;Ljava/lang/String;II)V");
     s_setHudExtras = env->GetMethodID(clas, "setHudExtras", "(IILjava/lang/String;)V");
@@ -343,7 +343,8 @@ void CJavaWrapper::UpdateHud(
     bool lightsOn,
     bool locked,
     int mileage,
-    bool aimActive)
+    bool aimActive,
+    bool nearVehicle)
 {
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_updateHud) return;
@@ -359,7 +360,8 @@ void CJavaWrapper::UpdateHud(
         lightsOn ? JNI_TRUE : JNI_FALSE,
         locked ? JNI_TRUE : JNI_FALSE,
         mileage,
-        aimActive ? JNI_TRUE : JNI_FALSE);
+        aimActive ? JNI_TRUE : JNI_FALSE,
+        nearVehicle ? JNI_TRUE : JNI_FALSE);
 }
 
 void CJavaWrapper::ShowHudNotify(const char* title, const char* text, int type)
