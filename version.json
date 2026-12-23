@@ -1,8 +1,8 @@
 {
-  "version_code": 124,
-  "version_name": "0.9.1.0",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.1.0/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.1.0:\n• Исправлено исчезновение миникарты, HUD и мира после закрытия карты (убраны зависание StartUserPause внутри MobileMenu::Load и принудительная выгрузка текстур UpdateStreaming(force=true))\n• Лимит памяти текстурной базы увеличен с 45 МБ до 64–192 МБ по ОЗУ устройства, CStreaming масштабируется до 128–384 МБ — меньше дыр и быстрее прогрузка интерьеров\n• Внедрено инкрементальное обновление кэша (cache_manifest.json + CRC32): скачиваются только изменённые файлы вместо повторной загрузки 916 МБ\n• Выпущен патч кэша cache-patch-v2 (132 КБ): исправлен gta3.dxt.toc (заголовок + 301 OOB-запись), путь SCRIPTV1.IMG в gta.dat и конфликт ID 17476 в SAMP.ide",
+  "version_code": 125,
+  "version_name": "0.9.1.1",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.1.1/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.1.1 (хотфикс краша):\n• Исправлен краш SIGABRT (__read_chk) в TextureDatabaseRuntime::LoadFullTexture при обращении к отсутствующим (0xFFFFFFFF) или битым записям текстур\n• Включены все правки v0.9.1.0: фикс пропадания миникарты/HUD после закрытия карты, расширенный лимит памяти текстур 64–192 МБ и инкрементальный кэш",
   "force_update": true,
   "cache_version": 2,
   "cache_size_mb": 916,
