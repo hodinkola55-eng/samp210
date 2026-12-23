@@ -323,7 +323,7 @@ public class MainActivity extends AppCompatActivity {
             if (file.exists()) {
                 Wini wini = new Wini(file);
                 preset = parseIniInt(wini.get("graphics", "preset"), 2);
-                atmo = parseIniInt(wini.get("graphics", "atmosphere"), 2);
+                atmo = parseIniInt(wini.get("graphics", "atmosphere"), 1);
                 drawDist = parseIniInt(wini.get("graphics", "draw_distance"), 85);
                 fpsLimit = parseIniInt(wini.get("gui", "FPSLimit"), 60);
                 chatLines = parseIniInt(wini.get("gui", "ChatMaxMessages"), 9);
@@ -359,9 +359,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyGfxPreset(int preset) {
-        int res = 90, dd = 85, sh = 2, cr = 2, fx = 2, bri = 62, atmo = 2, boost = 55;
-        if (preset == 0) { res = 60; dd = 45; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 35; }
-        else if (preset == 1) { res = 80; dd = 65; sh = 1; cr = 1; fx = 1; bri = 60; atmo = 2; boost = 45; }
+        int res = 90, dd = 85, sh = 2, cr = 3, fx = 2, bri = 62, atmo = 1, boost = 60;
+        if (preset == 0) { res = 65; dd = 50; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 40; }
+        else if (preset == 1) { res = 80; dd = 70; sh = 2; cr = 2; fx = 1; bri = 62; atmo = 1; boost = 55; }
         else if (preset == 3) { res = 100; dd = 100; sh = 2; cr = 3; fx = 3; bri = 64; atmo = 1; boost = 75; }
         try {
             ConfigValidator.validateConfigFiles(this);

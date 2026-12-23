@@ -168,9 +168,9 @@ public class SettingsFragment extends Fragment {
 
     private void applyGfxPreset(int preset) {
         mGfxPreset = preset;
-        int res = 90, dd = 85, sh = 2, cr = 2, fx = 2, bri = 62, atmo = 2, boost = 55;
-        if (preset == 0) { res = 60; dd = 45; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 35; }
-        else if (preset == 1) { res = 80; dd = 65; sh = 1; cr = 1; fx = 1; bri = 60; atmo = 2; boost = 45; }
+        int res = 90, dd = 85, sh = 2, cr = 3, fx = 2, bri = 62, atmo = 1, boost = 60;
+        if (preset == 0) { res = 65; dd = 50; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 40; }
+        else if (preset == 1) { res = 80; dd = 70; sh = 2; cr = 2; fx = 1; bri = 62; atmo = 1; boost = 55; }
         else if (preset == 3) { res = 100; dd = 100; sh = 2; cr = 3; fx = 3; bri = 64; atmo = 1; boost = 75; }
         mAtmo = atmo;
         try {
@@ -245,7 +245,7 @@ public class SettingsFragment extends Fragment {
                 fps = parseIniInt(wini.get("gui", "FPSLimit"), 60);
                 msgCount = parseIniInt(wini.get("gui", "ChatMaxMessages"), 9);
                 mGfxPreset = parseIniInt(wini.get("graphics", "preset"), 2);
-                mAtmo = parseIniInt(wini.get("graphics", "atmosphere"), 2);
+                mAtmo = parseIniInt(wini.get("graphics", "atmosphere"), 1);
             }
         } catch (Exception ignored) {}
 

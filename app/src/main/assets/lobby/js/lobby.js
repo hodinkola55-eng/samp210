@@ -33,7 +33,7 @@
     stats: { connected: false },
     settings: {
       preset: 2,
-      atmosphere: 2,
+      atmosphere: 1,
       drawDistance: 85,
       fpsLimit: 60,
       chatLines: 9,
@@ -623,8 +623,8 @@
     btn.addEventListener('click', () => {
       const p = Number(btn.dataset.preset);
       state.settings.preset = p;
-      const presetDd = p === 0 ? 45 : p === 1 ? 65 : p === 3 ? 100 : 85;
-      const presetAtmo = p === 0 ? 0 : p === 3 ? 1 : 2;
+      const presetDd = p === 0 ? 50 : p === 1 ? 70 : p === 3 ? 100 : 85;
+      const presetAtmo = p === 0 ? 0 : 1;
       state.settings.drawDistance = presetDd;
       state.settings.atmosphere = presetAtmo;
       renderSettings();
