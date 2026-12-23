@@ -75,6 +75,17 @@ public:
 	void SetMapIcon(uint8_t byteIconID, float fPosX, float fPosY, float fPosZ, uint8_t byteType, uint32_t dwColor, uint8_t byteStyle);
 	void DisableMapIcon(uint8_t byteIconID);
 
+	struct stMapIconInfo {
+		bool active;
+		float x;
+		float y;
+		float z;
+		uint8_t type;
+		uint32_t color;
+		uint8_t style;
+	};
+	const stMapIconInfo* GetMapIcons() const { return m_MapIconInfo; }
+
 
 	char	m_szHostName[256 + 1];
 	char	m_szHostOrIp[256 + 1];
@@ -175,16 +186,6 @@ private:
 	int			m_iGameState;
 	int			m_dwLastConnectAttempt;
 	uint32_t	m_dwMapIcon[MAX_MAP_ICONS];
-
-	struct stMapIconInfo {
-		bool active;
-		float x;
-		float y;
-		float z;
-		uint8_t type;
-		uint32_t color;
-		uint8_t style;
-	};
 	stMapIconInfo m_MapIconInfo[MAX_MAP_ICONS];
 
 	struct NET_POOLS

@@ -1000,8 +1000,9 @@ void DrawCustomMapOverlay() {
 	std::vector<std::pair<float, float>> drawnPts;
 	drawnPts.reserve(128);
 	if (pNetGame) {
+		const auto* mapIcons = pNetGame->GetMapIcons();
 		for (int i = 0; i < MAX_MAP_ICONS; i++) {
-			const auto& ic = pNetGame->m_MapIconInfo[i];
+			const auto& ic = mapIcons[i];
 			if (!ic.active) continue;
 			if (!showHouses && (ic.type == 31 || ic.type == 32)) continue;
 			float sx, sy;
@@ -1207,6 +1208,8 @@ void DrawMinimapGpsOverlay() {
 	}
 #endif
 }
+
+void SetCustomMapOpen(bool open);
 
 void OpenCleanMap() {
 	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
