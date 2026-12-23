@@ -227,7 +227,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     String lastDesc = obj.optString("lastDesc", "");
                     boolean hasHome = obj.optBoolean("hasHome", false);
                     String homeDesc = obj.optString("homeDesc", "");
-                    mAuthOverlay.showSpawn(nick, hasLast, lastDesc, hasHome, homeDesc, error);
+                    int lastTtlSec = obj.has("lastTtlSec") ? obj.optInt("lastTtlSec", -1) : -1;
+                    mAuthOverlay.showSpawn(nick, hasLast, lastDesc, hasHome, homeDesc, error, lastTtlSec);
                 }
             } catch (Throwable t) {
                 Log.e(TAG, "showAuthUI parse error", t);
@@ -715,6 +716,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         }
         if (mLoadingScreen != null) {
             mLoadingScreen.destroy();
+        }
+        if (mAuthOverlay != null) {
+            mAuthOverlay.destroy();
         }
         if (mHeightProvider != null) {
             try {

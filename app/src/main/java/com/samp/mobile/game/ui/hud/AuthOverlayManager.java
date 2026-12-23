@@ -3,6 +3,9 @@ package com.samp.mobile.game.ui.hud;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.MotionEvent;
@@ -16,6 +19,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.samp.mobile.R;
+
+import java.util.Locale;
 
 public class AuthOverlayManager {
 
@@ -81,10 +86,31 @@ public class AuthOverlayManager {
     private float mLastTouchX = 0f;
 
     private boolean mHasLastSpawn = false;
+    private boolean mLastExpired = false;
+    private long mLastExpireAtMs = 0L;
     private String mLastDesc = "";
     private boolean mHasHome = false;
     private String mHomeDesc = "";
     private int mSelectedSpawn = 0; // 0=station, 1=last, 2=home
+
+    private final Handler mTimerHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mLastTtlTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!mVisible || !"spawn".equals(mMode) || mLastExpireAtMs <= 0L) return;
+            long remSec = (mLastExpireAtMs - SystemClock.elapsedRealtime() + 999L) / 1000L;
+            if (remSec <= 0L) {
+                mLastExpireAtMs = 0L;
+                mHasLastSpawn = false;
+                mLastExpired = true;
+                if (mSelectedSpawn == 1) mSelectedSpawn = 0;
+                renderSpawnCards();
+                return;
+            }
+            renderSpawnCards();
+            mTimerHandler.postDelayed(this, 1000L);
+        }
+    };
 
     public AuthOverlayManager(Activity activity, Callbacks callbacks) {
         mActivity = activity;
@@ -207,7 +233,7 @@ public class AuthOverlayManager {
         mCardStation.setOnClickListener(v -> selectSpawn(0));
         mCardLast.setOnClickListener(v -> {
             if (!mHasLastSpawn) {
-                showError("Ещё нет точки выхода");
+                showError(mLastExpired ? "Время последней точки выхода истекло" : "Ещё нет точки выхода");
                 return;
             }
             setErrorText(mSpawnError, "");
@@ -272,8 +298,17 @@ public class AuthOverlayManager {
     }
 
     public void showSpawn(String nick, boolean hasLastSpawn, String lastDesc, boolean hasHome, String homeDesc, String error) {
+        showSpawn(nick, hasLastSpawn, lastDesc, hasHome, homeDesc, error, -1);
+    }
+
+    public void showSpawn(String nick, boolean hasLastSpawn, String lastDesc, boolean hasHome, String homeDesc, String error, int lastTtlSec) {
+        stopLastTimer();
         applyNick(nick);
-        mHasLastSpawn = hasLastSpawn;
+        mLastExpired = (lastTtlSec == 0);
+        mHasLastSpawn = hasLastSpawn && (lastTtlSec != 0);
+        mLastExpireAtMs = (mHasLastSpawn && lastTtlSec > 0)
+                ? (SystemClock.elapsedRealtime() + lastTtlSec * 1000L)
+                : 0L;
         mLastDesc = lastDesc == null ? "" : lastDesc.trim();
         mHasHome = hasHome;
         mHomeDesc = homeDesc == null ? "" : homeDesc.trim();
@@ -293,7 +328,18 @@ public class AuthOverlayManager {
         if (mSelectedSpawn == 1 && !mHasLastSpawn) mSelectedSpawn = 0;
         if (mSelectedSpawn == 2 && !mHasHome) mSelectedSpawn = 0;
         renderSpawnCards();
+        if (mLastExpireAtMs > 0L) {
+            mTimerHandler.postDelayed(mLastTtlTick, 1000L);
+        }
         if (mCallbacks != null) mCallbacks.onVisibilityChanged(true);
+    }
+
+    private void stopLastTimer() {
+        mTimerHandler.removeCallbacks(mLastTtlTick);
+    }
+
+    public void destroy() {
+        stopLastTimer();
     }
 
     public void showError(String error) {
@@ -319,6 +365,7 @@ public class AuthOverlayManager {
     }
 
     public void hide() {
+        stopLastTimer();
         hideKeyboard();
         onHeightChanged(0);
         mMode = "hide";
@@ -387,30 +434,42 @@ public class AuthOverlayManager {
                 ? R.drawable.gc_spawn_card_station_sel
                 : R.drawable.gc_spawn_card_station);
 
-        // 2. Последнее место выхода — зелёная рамка при hasLastSpawn == true, иначе затемнена
+        // 2. Последнее место выхода — зелёный акцент ТОЛЬКО когда карточка выбрана;
+        // если просто доступна — спокойная тёмная карточка без постоянного зелёного свечения.
         if (mHasLastSpawn) {
+            boolean sel = (mSelectedSpawn == 1);
             mCardLast.setAlpha(1f);
-            mCardLast.setBackgroundResource(mSelectedSpawn == 1
+            mCardLast.setBackgroundResource(sel
                     ? R.drawable.gc_spawn_card_last_sel
                     : R.drawable.gc_spawn_card_last);
             mLastIcon.setImageResource(R.drawable.ic_auth_pin);
-            mLastIcon.setBackgroundResource(R.drawable.gc_auth_pill_green);
-            mLastBadge.setText("АКТИВНО");
-            mLastBadge.setBackgroundResource(R.drawable.gc_auth_pill_green);
-            mLastBadge.setTextColor(Color.parseColor("#FF82F0B1"));
+            mLastIcon.setBackgroundResource(sel
+                    ? R.drawable.gc_auth_pill_green
+                    : R.drawable.gc_auth_pill_muted);
+
+            String badge = sel ? "ВЫБРАНО" : "ДОСТУПНО";
+            if (mLastExpireAtMs > 0L) {
+                long rem = Math.max(0L, (mLastExpireAtMs - SystemClock.elapsedRealtime() + 999L) / 1000L);
+                badge = String.format(Locale.US, "%02d:%02d", rem / 60L, rem % 60L);
+            }
+            mLastBadge.setText(badge);
+            mLastBadge.setBackgroundResource(sel
+                    ? R.drawable.gc_auth_pill_green
+                    : R.drawable.gc_auth_pill_muted);
+            mLastBadge.setTextColor(Color.parseColor(sel ? "#FF82F0B1" : "#FFDCE8F2"));
             mLastTitle.setTextColor(Color.WHITE);
             mLastSub.setText(TextUtils.isEmpty(mLastDesc) ? "Точка последнего выхода" : mLastDesc);
-            mLastSub.setTextColor(Color.parseColor("#FF7EE8A9"));
+            mLastSub.setTextColor(Color.parseColor(sel ? "#FF82F0B1" : "#FFB8C8D8"));
         } else {
             mCardLast.setAlpha(0.55f);
             mCardLast.setBackgroundResource(R.drawable.gc_spawn_card_locked);
             mLastIcon.setImageResource(R.drawable.ic_auth_pin);
             mLastIcon.setBackgroundResource(R.drawable.gc_auth_pill_muted);
-            mLastBadge.setText("НЕТ ТОЧКИ");
+            mLastBadge.setText(mLastExpired ? "ИСТЕКЛО" : "НЕТ ТОЧКИ");
             mLastBadge.setBackgroundResource(R.drawable.gc_auth_pill_muted);
             mLastBadge.setTextColor(Color.parseColor("#FF9AA5B4"));
             mLastTitle.setTextColor(Color.parseColor("#FF9AA5B4"));
-            mLastSub.setText("Ещё нет точки выхода");
+            mLastSub.setText(mLastExpired ? "Время выхода истекло" : "Ещё нет точки выхода");
             mLastSub.setTextColor(Color.parseColor("#FF8B99AA"));
         }
 

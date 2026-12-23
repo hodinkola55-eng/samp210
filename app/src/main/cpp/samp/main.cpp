@@ -182,7 +182,6 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 
 #include "game/TimeCycle.h"
 #include "game/Timer.h"
-#include "game/VisualEnhancer.h"
 
 static std::atomic<int> g_pendingCarCmds{0};
 static std::atomic<bool> g_pendingCycleWeapon{false};
@@ -203,6 +202,12 @@ static std::vector<std::pair<uint32_t, std::string>> g_pendingAuthPackets;
 std::atomic<bool> g_bCustomPauseOpen{false};
 std::atomic<bool> g_bCustomMapOpen{false};
 static bool g_bMapAssetsLoaded = false;
+
+static inline uint16_t ClampU16Color(float v) {
+	if (v < 0.0f) return 0;
+	if (v > 255.0f) return 255;
+	return static_cast<uint16_t>(v + 0.5f);
+}
 
 static inline float ClampFloat(float v, float lo, float hi) {
 	if (v < lo) return lo;
@@ -287,6 +292,103 @@ void ApplyAllEngineSettings() {
 	ApplyFPSPatch(static_cast<uint8_t>(fps));
 	FLog("Engine settings applied: preset=%d res=%d dd=%d sh=%d carRef=%d fx=%d atmo=%d sens=%d sfx=%d mus=%d mute=%d fps=%d",
 		s.iGfxPreset, res, dd, sh, carRef, fx, s.iAtmosphere, sens, sfx, mus, s.bMute ? 1 : 0, fps);
+}
+
+void ApplyVisualEnhancer() {
+	if (!pSettings || g_bCustomMapOpen.load()) return;
+	const stSettings& s = pSettings->Get();
+	CColourSet& c = CTimeCycle::m_CurrentColours;
+
+	// Draw distance & fog pushback (always applied)
+	float ddNorm = ClampFloat(static_cast<float>(s.iDrawDistance) / 100.0f, 0.30f, 1.0f);
+	float farScale = 0.55f + ddNorm * 0.90f; // 0.82x..1.45x
+	c.m_fFarClip = ClampFloat(c.m_fFarClip * farScale, 280.0f, 1900.0f);
+	float fogScale = 0.50f + ddNorm * 1.15f; // push muddy fog cleanly back
+	c.m_fFogStart = ClampFloat(c.m_fFogStart * fogScale, 20.0f, c.m_fFarClip * 0.88f);
+	c.m_fLodDistMult = ClampFloat(c.m_fLodDistMult * (0.75f + ddNorm * 0.55f), 0.7f, 2.2f);
+
+	// Shadow contrast
+	if (s.iShadows <= 0) {
+		c.m_nShadowStrength = 0;
+		c.m_nLightShadowStrength = 0;
+		c.m_nPoleShadowStrength = 0;
+	} else if (s.iShadows == 2) {
+		c.m_nShadowStrength = ClampU16Color(c.m_nShadowStrength * 1.32f);
+		c.m_nLightShadowStrength = ClampU16Color(c.m_nLightShadowStrength * 1.25f);
+	}
+
+	// Brightness nudge
+	float briMult = 0.78f + (ClampFloat(static_cast<float>(s.iBrightness), 20.0f, 100.0f) / 100.0f) * 0.44f;
+	float boost = ClampFloat(static_cast<float>(s.iColorBoost) / 100.0f, 0.0f, 1.0f);
+
+	if (s.iAtmosphere == 1) {
+		// Cinema: deeper contrast, warm sun highlights, crisp cool-blue zenith sky
+		float amb = 0.90f * briMult;
+		float dir = (1.10f + 0.22f * boost) * briMult;
+		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 1.02f, 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 0.98f, 0.0f, 255.0f);
+		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 0.94f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed = ClampFloat(c.m_fAmbientBeforeBrightnessRed * dir * 1.08f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dir * 1.01f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue = ClampFloat(c.m_fAmbientBeforeBrightnessBlue * dir * 0.90f, 0.0f, 255.0f);
+
+		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * (0.78f - 0.10f * boost));
+		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * (0.94f + 0.04f * boost));
+		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * (1.14f + 0.16f * boost) + 10.0f * boost);
+		c.m_nSkyBottomRed = ClampU16Color(c.m_nSkyBottomRed * 1.06f + 6.0f * boost);
+		c.m_nSkyBottomBlue = ClampU16Color(c.m_nSkyBottomBlue * 0.98f);
+
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.15f + 0.20f * boost), 0.1f, 3.0f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.18f + 0.22f * boost), 0.1f, 3.5f);
+		c.m_fWaterGreen = ClampFloat(c.m_fWaterGreen * 1.08f, 0.0f, 255.0f);
+		c.m_fWaterBlue = ClampFloat(c.m_fWaterBlue * (1.12f + 0.10f * boost), 0.0f, 255.0f);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.06f + 0.12f * boost), 0.5f, 2.0f);
+		c.m_vRedGrade.x = ClampFloat(c.m_vRedGrade.x + 0.06f * boost, 0.5f, 1.6f);
+		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.04f * boost, 0.5f, 1.6f);
+	} else if (s.iAtmosphere == 2) {
+		// Vibrant (BR-style crisp daylight): clean skies, clear shadows, punchy greens/blues, less mud
+		float amb = (1.03f + 0.08f * boost) * briMult;
+		float dir = (1.12f + 0.18f * boost) * briMult;
+		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 0.99f, 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 1.03f, 0.0f, 255.0f);
+		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 1.04f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed = ClampFloat(c.m_fAmbientBeforeBrightnessRed * dir, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dir * 1.02f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue = ClampFloat(c.m_fAmbientBeforeBrightnessBlue * dir * 1.03f, 0.0f, 255.0f);
+
+		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * 0.85f);
+		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * (1.05f + 0.08f * boost));
+		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * (1.18f + 0.18f * boost) + 12.0f * boost);
+		c.m_nSkyBottomBlue = ClampU16Color(c.m_nSkyBottomBlue * (1.06f + 0.08f * boost));
+		c.m_fWaterGreen = ClampFloat(c.m_fWaterGreen * (1.10f + 0.12f * boost), 0.0f, 255.0f);
+		c.m_fWaterBlue = ClampFloat(c.m_fWaterBlue * (1.15f + 0.15f * boost), 0.0f, 255.0f);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.12f + 0.18f * boost), 0.1f, 3.0f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.12f + 0.15f * boost), 0.1f, 3.5f);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.10f + 0.15f * boost), 0.5f, 2.2f);
+		c.m_fFogStart = ClampFloat(c.m_fFogStart * 1.15f, 20.0f, c.m_fFarClip * 0.90f);
+		c.m_vGreenGrade.y = ClampFloat(c.m_vGreenGrade.y + 0.05f * boost, 0.5f, 1.6f);
+		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.06f * boost, 0.5f, 1.6f);
+	} else if (s.iAtmosphere == 3) {
+		// Clean Emerald-Night: crisp cool tones, glowing headlights & lamps
+		float amb = 0.84f * briMult;
+		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 0.86f, 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 1.04f, 0.0f, 255.0f);
+		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 1.14f, 0.0f, 255.0f);
+		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * 0.72f);
+		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * 0.96f);
+		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * 1.22f + 10.0f * boost);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.30f + 0.30f * boost), 0.1f, 3.5f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.35f + 0.30f * boost), 0.1f, 4.0f);
+		c.m_vGreenGrade.y = ClampFloat(c.m_vGreenGrade.y + 0.05f * boost, 0.5f, 1.6f);
+		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.10f * boost, 0.5f, 1.6f);
+	} else {
+		// Vanilla + user brightness only
+		if (fabsf(briMult - 1.0f) > 0.02f) {
+			c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * briMult, 0.0f, 255.0f);
+			c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * briMult, 0.0f, 255.0f);
+			c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * briMult, 0.0f, 255.0f);
+		}
+	}
 }
 
 static bool g_bHasSavedPadControls = false;
@@ -1310,7 +1412,6 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved)
 	CHook::InitHookStuff();
 	InstallSpecialHooks();
 	ApplyPatches_level0();
-	InstallRealismShaderHook();
     //SetUpGLHooks();
     InitRenderWareFunctions();
     MultiTouch::initialize();

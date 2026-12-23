@@ -85,11 +85,11 @@ public class PauseMenuManager {
     private int mRes = 90;
     private int mDd = 85;
     private int mShadows = 2;
-    private int mCarRef = 3;
+    private int mCarRef = 2;
     private int mFx = 2;
     private int mBri = 62;
-    private int mAtmo = 1;
-    private int mBoost = 60;
+    private int mAtmo = 2;
+    private int mBoost = 55;
     private int mSens = 50;
     private boolean mInvertY = false;
     private int mSteer = 1;
@@ -333,16 +333,16 @@ public class PauseMenuManager {
         mPreset = preset;
         switch (preset) {
             case 0: // Низкая
-                mRes = 60; mDd = 45; mShadows = 0; mCarRef = 0; mFx = 0; mBri = 58; mAtmo = 0; mBoost = 35; mFps = 60;
+                mRes = 60; mDd = 45; mShadows = 0; mCarRef = 0; mFx = 0; mBri = 60; mAtmo = 0; mBoost = 35; mFps = 60;
                 break;
             case 1: // Средняя
-                mRes = 75; mDd = 60; mShadows = 1; mCarRef = 1; mFx = 1; mBri = 60; mAtmo = 1; mBoost = 50; mFps = 60;
+                mRes = 80; mDd = 65; mShadows = 1; mCarRef = 1; mFx = 1; mBri = 60; mAtmo = 2; mBoost = 45; mFps = 60;
                 break;
             case 2: // Высокая
-                mRes = 85; mDd = 75; mShadows = 1; mCarRef = 2; mFx = 2; mBri = 60; mAtmo = 1; mBoost = 55; mFps = 60;
+                mRes = 90; mDd = 85; mShadows = 2; mCarRef = 2; mFx = 2; mBri = 62; mAtmo = 2; mBoost = 55; mFps = 60;
                 break;
             case 3: // Ультра
-                mRes = 95; mDd = 90; mShadows = 2; mCarRef = 3; mFx = 2; mBri = 62; mAtmo = 1; mBoost = 68; mFps = 60;
+                mRes = 100; mDd = 100; mShadows = 2; mCarRef = 3; mFx = 3; mBri = 64; mAtmo = 1; mBoost = 75; mFps = 60;
                 break;
         }
         syncUiFromState();
@@ -421,11 +421,11 @@ public class PauseMenuManager {
             mRes = getInt(wini, "graphics", "resolution", 90);
             mDd = getInt(wini, "graphics", "draw_distance", 85);
             mShadows = getInt(wini, "graphics", "shadows", 2);
-            mCarRef = getInt(wini, "graphics", "car_reflections", 3);
+            mCarRef = getInt(wini, "graphics", "car_reflections", 2);
             mFx = getInt(wini, "graphics", "fx_quality", 2);
             mBri = getInt(wini, "graphics", "brightness", 62);
-            mAtmo = getInt(wini, "graphics", "atmosphere", 1);
-            mBoost = getInt(wini, "graphics", "color_boost", 60);
+            mAtmo = getInt(wini, "graphics", "atmosphere", 2);
+            mBoost = getInt(wini, "graphics", "color_boost", 55);
 
             mSens = getInt(wini, "controls", "sensitivity", 50);
             mInvertY = getInt(wini, "controls", "invert_y", 0) != 0;
