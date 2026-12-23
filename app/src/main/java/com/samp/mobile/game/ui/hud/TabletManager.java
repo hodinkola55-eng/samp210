@@ -18,8 +18,11 @@ import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.res.ResourcesCompat;
+import androidx.viewpager.widget.PagerAdapter;
+import androidx.viewpager.widget.ViewPager;
 
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.util.ConfigValidator;
@@ -123,8 +126,9 @@ public class TabletManager {
     private final TextView mXpText;
     private final TextView mVersionText;
 
-    private final LinearLayout mTilesContainer;
+    private final ViewPager mTilesPager;
     private final View mDot0, mDot1;
+    private final View mDotHit0, mDotHit1;
     private final LinearLayout mNotifList;
     private final View mDockNotifDot;
 
@@ -221,9 +225,11 @@ public class TabletManager {
         mXpText = mRoot.findViewById(R.id.tab_xp_text);
         mVersionText = mRoot.findViewById(R.id.tab_version_text);
 
-        mTilesContainer = mRoot.findViewById(R.id.tab_tiles_container);
+        mTilesPager = mRoot.findViewById(R.id.tab_tiles_pager);
         mDot0 = mRoot.findViewById(R.id.tab_dot_0);
         mDot1 = mRoot.findViewById(R.id.tab_dot_1);
+        mDotHit0 = mRoot.findViewById(R.id.tab_dot_hit_0);
+        mDotHit1 = mRoot.findViewById(R.id.tab_dot_hit_1);
         mNotifList = mRoot.findViewById(R.id.tab_notif_list);
         mDockNotifDot = mRoot.findViewById(R.id.tab_dock_notif_dot);
 
@@ -300,7 +306,7 @@ public class TabletManager {
         } catch (Throwable ignored) {}
 
         bindActions();
-        renderTilesPage(0);
+        setupTilesPager();
         loadFromIni();
         syncUiFromState();
         renderNotifications();
@@ -339,8 +345,8 @@ public class TabletManager {
             mDockBtns[i].setOnClickListener(v -> selectDock(idx));
         }
 
-        mDot0.setOnClickListener(v -> renderTilesPage(0));
-        mDot1.setOnClickListener(v -> renderTilesPage(1));
+        mDotHit0.setOnClickListener(v -> mTilesPager.setCurrentItem(0, true));
+        mDotHit1.setOnClickListener(v -> mTilesPager.setCurrentItem(1, true));
 
         mRoot.findViewById(R.id.tab_btn_mark_read).setOnClickListener(v -> {
             for (NotifItem item : mNotifications) item.unread = false;
@@ -392,9 +398,64 @@ public class TabletManager {
         mSwitchMute.setOnCheckedChangeListener((b, ch) -> { if (!mSuppressUi) { mMute = ch; applyAndSave(); } });
     }
 
-    private void renderTilesPage(int pageIdx) {
+    private void setupTilesPager() {
+        final View[] pageViews = new View[PAGES.length];
+        for (int i = 0; i < PAGES.length; i++) {
+            pageViews[i] = buildTilesPageView(i);
+        }
+        mTilesPager.setAdapter(new PagerAdapter() {
+            @Override
+            public int getCount() {
+                return pageViews.length;
+            }
+
+            @Override
+            public boolean isViewFromObject(@NonNull View view, @NonNull Object object) {
+                return view == object;
+            }
+
+            @NonNull
+            @Override
+            public Object instantiateItem(@NonNull ViewGroup container, int position) {
+                View v = pageViews[position];
+                if (v.getParent() != null) {
+                    ((ViewGroup) v.getParent()).removeView(v);
+                }
+                container.addView(v, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                return v;
+            }
+
+            @Override
+            public void destroyItem(@NonNull ViewGroup container, int position, @NonNull Object object) {
+                container.removeView((View) object);
+            }
+        });
+        mTilesPager.setOffscreenPageLimit(PAGES.length);
+        mTilesPager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
+            @Override
+            public void onPageSelected(int position) {
+                updatePagerDots(position);
+            }
+        });
+        updatePagerDots(0);
+    }
+
+    private void updatePagerDots(int pageIdx) {
         mCurrentPage = pageIdx;
-        mTilesContainer.removeAllViews();
+        ViewGroup.LayoutParams p0 = mDot0.getLayoutParams();
+        ViewGroup.LayoutParams p1 = mDot1.getLayoutParams();
+        p0.width = dp(pageIdx == 0 ? 22 : 7);
+        p1.width = dp(pageIdx == 1 ? 22 : 7);
+        mDot0.setLayoutParams(p0);
+        mDot1.setLayoutParams(p1);
+        mDot0.setBackgroundResource(pageIdx == 0 ? R.drawable.gc_tablet_dot_active : R.drawable.gc_tablet_dot_idle);
+        mDot1.setBackgroundResource(pageIdx == 1 ? R.drawable.gc_tablet_dot_active : R.drawable.gc_tablet_dot_idle);
+    }
+
+    private View buildTilesPageView(int pageIdx) {
+        LinearLayout page = new LinearLayout(mActivity);
+        page.setOrientation(LinearLayout.VERTICAL);
         TileDef[] items = PAGES[pageIdx];
         int gap = dp(8);
 
@@ -426,7 +487,7 @@ public class TabletManager {
                 tile.setGravity(Gravity.CENTER);
                 tile.setBackgroundResource(R.drawable.gc_tablet_tile);
                 tile.setClickable(true);
-                tile.setFocusable(true);
+                tile.setFocusable(false);
                 tile.setPadding(dp(4), dp(4), dp(4), dp(4));
 
                 ImageView ico = new ImageView(mActivity);
@@ -465,18 +526,9 @@ public class TabletManager {
 
                 row.addView(tile);
             }
-            mTilesContainer.addView(row);
+            page.addView(row);
         }
-
-        // Update pill pager dots
-        ViewGroup.LayoutParams p0 = mDot0.getLayoutParams();
-        ViewGroup.LayoutParams p1 = mDot1.getLayoutParams();
-        p0.width = dp(pageIdx == 0 ? 22 : 7);
-        p1.width = dp(pageIdx == 1 ? 22 : 7);
-        mDot0.setLayoutParams(p0);
-        mDot1.setLayoutParams(p1);
-        mDot0.setBackgroundResource(pageIdx == 0 ? R.drawable.gc_tablet_dot_active : R.drawable.gc_tablet_dot_idle);
-        mDot1.setBackgroundResource(pageIdx == 1 ? R.drawable.gc_tablet_dot_active : R.drawable.gc_tablet_dot_idle);
+        return page;
     }
 
     private void selectDock(int idx) {
@@ -623,7 +675,8 @@ public class TabletManager {
         loadFromIni();
         syncUiFromState();
         selectDock(0);
-        renderTilesPage(mCurrentPage);
+        mTilesPager.setCurrentItem(mCurrentPage, false);
+        updatePagerDots(mCurrentPage);
         renderNotifications();
         mRoot.setVisibility(View.VISIBLE);
         mHandler.removeCallbacks(mClockTick);

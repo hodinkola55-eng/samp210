@@ -267,37 +267,50 @@
                     android:textColor="#FFF3F7F8"
                     android:textSize="16sp" />
 
-                <LinearLayout
-                    android:id="@+id/tab_tiles_container"
+                <androidx.viewpager.widget.ViewPager
+                    android:id="@+id/tab_tiles_pager"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1"
-                    android:orientation="vertical" />
+                    android:overScrollMode="never" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="2dp"
                     android:gravity="center"
                     android:orientation="horizontal">
 
-                    <View
-                        android:id="@+id/tab_dot_0"
-                        android:layout_width="22dp"
-                        android:layout_height="7dp"
-                        android:background="@drawable/gc_tablet_dot_active"
+                    <FrameLayout
+                        android:id="@+id/tab_dot_hit_0"
+                        android:layout_width="38dp"
+                        android:layout_height="22dp"
                         android:clickable="true"
-                        android:focusable="true" />
+                        android:focusable="true">
 
-                    <View
-                        android:id="@+id/tab_dot_1"
-                        android:layout_width="7dp"
-                        android:layout_height="7dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/gc_tablet_dot_idle"
+                        <View
+                            android:id="@+id/tab_dot_0"
+                            android:layout_width="22dp"
+                            android:layout_height="7dp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/gc_tablet_dot_active" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/tab_dot_hit_1"
+                        android:layout_width="38dp"
+                        android:layout_height="22dp"
                         android:clickable="true"
-                        android:focusable="true" />
+                        android:focusable="true">
+
+                        <View
+                            android:id="@+id/tab_dot_1"
+                            android:layout_width="7dp"
+                            android:layout_height="7dp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/gc_tablet_dot_idle" />
+                    </FrameLayout>
                 </LinearLayout>
             </LinearLayout>
 

@@ -962,21 +962,16 @@ void DrawCustomMapOverlay() {
 	float tx = 0.0f, ty = 0.0f;
 	int targetKind = 0;
 	bool hasTarget = GetActiveGpsTarget(tx, ty, targetKind);
-	if (hasTarget && hasPlayer) {
-		float sx0, sy0, sx1, sy1;
-		w2s(px, py, sx0, sy0);
-		w2s(tx, ty, sx1, sy1);
-		DrawDashedRoute2D(sx0, sy0, sx1, sy1, ClampFloat(sh * 0.006f, 3.2f, 5.5f),
-		                  34, 212, 113, 14.0f, 9.0f, true);
-		// If race checkpoint has a next leg, show faint dashed preview leg
-		if (targetKind == 2 && pGame) {
-			const CVector& np = pGame->GetRaceCheckpointNextPos();
-			if (fabsf(np.x) > 1.0f || fabsf(np.y) > 1.0f) {
-				float sx2, sy2;
-				w2s(np.x, np.y, sx2, sy2);
-				DrawDashedRoute2D(sx1, sy1, sx2, sy2, ClampFloat(sh * 0.004f, 2.2f, 3.6f),
-				                  251, 191, 36, 9.0f, 10.0f, false);
-			}
+	// No fake straight line cutting across buildings/water!
+	// If race checkpoint has a next leg, show a very subtle dotted indicator between consecutive race checkpoints only.
+	if (hasTarget && targetKind == 2 && pGame) {
+		const CVector& np = pGame->GetRaceCheckpointNextPos();
+		if (fabsf(np.x) > 1.0f || fabsf(np.y) > 1.0f) {
+			float sx1, sy1, sx2, sy2;
+			w2s(tx, ty, sx1, sy1);
+			w2s(np.x, np.y, sx2, sy2);
+			DrawDashedRoute2D(sx1, sy1, sx2, sy2, ClampFloat(sh * 0.0032f, 2.0f, 3.0f),
+			                  251, 191, 36, 8.0f, 12.0f, false);
 		}
 	}
 
@@ -1159,7 +1154,7 @@ void DrawMinimapGpsOverlay() {
 		}
 	}
 
-	// Draw live glowing emerald GPS route on the minimap whenever /gps, race checkpoint, or waypoint is active!
+	// Draw clean directional rim pointer on minimap edge when active target is off-radar (no ugly line cutting through map)
 	float tx = 0.0f, ty = 0.0f;
 	int targetKind = 0;
 	if (!GetActiveGpsTarget(tx, ty, targetKind)) return;
@@ -1172,22 +1167,28 @@ void DrawMinimapGpsOverlay() {
 	fnWorldToRadar(&rs, &wStart);
 	fnWorldToRadar(&re, &wEnd);
 
-	// Clip segment inside radar circle (r <= 0.90)
 	float dx = re.x - rs.x;
 	float dy = re.y - rs.y;
 	float distR = sqrtf(dx * dx + dy * dy);
-	if (distR < 0.04f) return;
-	bool clipped = false;
-	if (distR > 0.90f) {
-		float scale = 0.90f / distR;
-		re.x = rs.x + dx * scale;
-		re.y = rs.y + dy * scale;
-		clipped = true;
-	}
+	if (distR <= 0.90f) return; // Target is already inside the circular minimap
 
+	float scale = 0.96f / distR;
+	CVector2D edgeR{rs.x + dx * scale, rs.y + dy * scale};
 	CVector2D p0{}, p1{};
 	fnRadarToScreen(&p0, &rs);
-	fnRadarToScreen(&p1, &re);
+	fnRadarToScreen(&p1, &edgeR);
+
+	float sdx = p1.x - p0.x;
+	float sdy = p1.y - p0.y;
+	float slen = sqrtf(sdx * sdx + sdy * sdy);
+	if (slen < 1.0f) return;
+	float ux = sdx / slen, uy = sdy / slen;
+	float pxn = -uy, pyn = ux;
+	float arrowSz = ClampFloat(radPx * 0.14f, 7.0f, 13.0f);
+
+	uint8_t cr = (targetKind == 2) ? 251 : (targetKind == 1 ? 255 : 34);
+	uint8_t cg = (targetKind == 2) ? 191 : (targetKind == 1 ? 77  : 212);
+	uint8_t cb = (targetKind == 2) ? 36  : (targetKind == 1 ? 94  : 113);
 
 	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
 	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
@@ -1197,15 +1198,19 @@ void DrawMinimapGpsOverlay() {
 	RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(NULL));
 
-	DrawDashedRoute2D(p0.x, p0.y, p1.x, p1.y, ClampFloat(radPx * 0.055f, 3.0f, 5.0f),
-	                  34, 212, 113, 9.0f, 6.0f, false);
-	if (clipped) {
-		uint8_t cr = (targetKind == 2) ? 251 : 255;
-		uint8_t cg = (targetKind == 2) ? 191 : 82;
-		uint8_t cb = (targetKind == 2) ? 36 : 94;
-		DrawSolidDisc2D(p1.x, p1.y, ClampFloat(radPx * 0.095f, 5.0f, 8.0f), 8, 12, 16, 235, 12);
-		DrawSolidDisc2D(p1.x, p1.y, ClampFloat(radPx * 0.068f, 3.5f, 6.0f), cr, cg, cb, 255, 12);
-	}
+	// Dark outline triangle pointing outward toward the destination
+	RwIm2DVertex vOut[3];
+	SetIm2DVert(vOut[0], p1.x + ux * (arrowSz * 0.72f + 2.0f), p1.y + uy * (arrowSz * 0.72f + 2.0f), 8, 12, 16, 240);
+	SetIm2DVert(vOut[1], p1.x - ux * (arrowSz * 0.55f + 1.5f) - pxn * (arrowSz * 0.72f + 2.0f), p1.y - uy * (arrowSz * 0.55f + 1.5f) - pyn * (arrowSz * 0.72f + 2.0f), 8, 12, 16, 240);
+	SetIm2DVert(vOut[2], p1.x - ux * (arrowSz * 0.55f + 1.5f) + pxn * (arrowSz * 0.72f + 2.0f), p1.y - uy * (arrowSz * 0.55f + 1.5f) + pyn * (arrowSz * 0.72f + 2.0f), 8, 12, 16, 240);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, vOut, 3);
+
+	// Crisp colored directional pointer fill
+	RwIm2DVertex vIn[3];
+	SetIm2DVert(vIn[0], p1.x + ux * (arrowSz * 0.72f), p1.y + uy * (arrowSz * 0.72f), cr, cg, cb, 255);
+	SetIm2DVert(vIn[1], p1.x - ux * (arrowSz * 0.52f) - pxn * (arrowSz * 0.66f), p1.y - uy * (arrowSz * 0.52f) - pyn * (arrowSz * 0.66f), cr, cg, cb, 255);
+	SetIm2DVert(vIn[2], p1.x - ux * (arrowSz * 0.52f) + pxn * (arrowSz * 0.66f), p1.y - uy * (arrowSz * 0.52f) + pyn * (arrowSz * 0.66f), cr, cg, cb, 255);
+	RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, vIn, 3);
 #endif
 }
 
