@@ -335,13 +335,184 @@ void CNetGame::UpdateNetwork()
 	}
 }
 
+namespace {
+
+bool IsValidUtf8String(const std::string& s) {
+    size_t i = 0;
+    const size_t n = s.size();
+    while (i < n) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) {
+            ++i;
+        } else if ((c & 0xE0) == 0xC0) {
+            if (i + 1 >= n || (static_cast<unsigned char>(s[i + 1]) & 0xC0) != 0x80 || c < 0xC2) return false;
+            i += 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            if (i + 2 >= n || (static_cast<unsigned char>(s[i + 1]) & 0xC0) != 0x80 ||
+                (static_cast<unsigned char>(s[i + 2]) & 0xC0) != 0x80) return false;
+            i += 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            if (i + 3 >= n || (static_cast<unsigned char>(s[i + 1]) & 0xC0) != 0x80 ||
+                (static_cast<unsigned char>(s[i + 2]) & 0xC0) != 0x80 ||
+                (static_cast<unsigned char>(s[i + 3]) & 0xC0) != 0x80 || c > 0xF4) return false;
+            i += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+void AppendUtf8Codepoint(std::string& out, uint32_t cp) {
+    if (cp <= 0x7F) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0x10FFFF) {
+        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+}
+
+int HexVal(char ch) {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+}
+
+bool ParseHex4(const std::string& json, size_t pos, uint32_t& out) {
+    if (pos + 4 > json.size()) return false;
+    uint32_t v = 0;
+    for (int k = 0; k < 4; ++k) {
+        int h = HexVal(json[pos + k]);
+        if (h < 0) return false;
+        v = (v << 4) | static_cast<uint32_t>(h);
+    }
+    out = v;
+    return true;
+}
+
+size_t FindJsonValuePos(const std::string& json, const char* key) {
+    std::string needle = std::string("\"") + key + "\"";
+    size_t pos = 0;
+    while (pos < json.size()) {
+        if (json[pos] == '"') {
+            if (json.compare(pos, needle.size(), needle) == 0) {
+                size_t cur = pos + needle.size();
+                while (cur < json.size() && (json[cur] == ' ' || json[cur] == '\t' || json[cur] == '\r' || json[cur] == '\n')) ++cur;
+                if (cur < json.size() && json[cur] == ':') {
+                    ++cur;
+                    while (cur < json.size() && (json[cur] == ' ' || json[cur] == '\t' || json[cur] == '\r' || json[cur] == '\n')) ++cur;
+                    return cur;
+                }
+            }
+            // Skip quoted string properly
+            ++pos;
+            while (pos < json.size()) {
+                if (json[pos] == '\\' && pos + 1 < json.size()) pos += 2;
+                else if (json[pos] == '"') { ++pos; break; }
+                else ++pos;
+            }
+            continue;
+        }
+        ++pos;
+    }
+    return std::string::npos;
+}
+
+bool JsonGetString(const std::string& json, const char* key, std::string& out) {
+    size_t pos = FindJsonValuePos(json, key);
+    if (pos == std::string::npos || pos >= json.size() || json[pos] != '"') return false;
+    ++pos;
+    out.clear();
+    while (pos < json.size()) {
+        char ch = json[pos++];
+        if (ch == '"') return true;
+        if (ch == '\\' && pos < json.size()) {
+            char esc = json[pos++];
+            switch (esc) {
+                case '"':  out.push_back('"'); break;
+                case '\\': out.push_back('\\'); break;
+                case '/':  out.push_back('/'); break;
+                case 'b':  out.push_back('\b'); break;
+                case 'f':  out.push_back('\f'); break;
+                case 'n':  out.push_back('\n'); break;
+                case 'r':  out.push_back('\r'); break;
+                case 't':  out.push_back('\t'); break;
+                case 'u': {
+                    uint32_t cp = 0;
+                    if (ParseHex4(json, pos, cp)) {
+                        pos += 4;
+                        if (cp >= 0xD800 && cp <= 0xDBFF && pos + 6 <= json.size() &&
+                            json[pos] == '\\' && json[pos + 1] == 'u') {
+                            uint32_t lo = 0;
+                            if (ParseHex4(json, pos + 2, lo) && lo >= 0xDC00 && lo <= 0xDFFF) {
+                                cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
+                                pos += 6;
+                            }
+                        }
+                        AppendUtf8Codepoint(out, cp);
+                    }
+                    break;
+                }
+                default: out.push_back(esc); break;
+            }
+        } else {
+            out.push_back(ch);
+        }
+    }
+    return false;
+}
+
+bool JsonGetInt(const std::string& json, const char* key, int& out) {
+    size_t pos = FindJsonValuePos(json, key);
+    if (pos == std::string::npos || pos >= json.size()) return false;
+    const char* start = json.c_str() + pos;
+    char* end = nullptr;
+    long val = strtol(start, &end, 10);
+    if (end == start) return false;
+    out = static_cast<int>(val);
+    return true;
+}
+
+bool ReadCustomJsonPayload(RakNet::BitStream& bs, std::string& outUtf8) {
+    uint16_t jsonLen = 0;
+    if (!bs.Read(jsonLen)) return false;
+    if (jsonLen == 0 || jsonLen > 4096) return false;
+    if (bs.GetNumberOfUnreadBits() < static_cast<uint32_t>(jsonLen) * 8u) return false;
+
+    std::string raw(jsonLen, '\0');
+    if (!bs.Read(&raw[0], jsonLen)) return false;
+
+    // Strip trailing NULs just in case a sender included one
+    while (!raw.empty() && raw.back() == '\0') raw.pop_back();
+    if (raw.empty()) return false;
+
+    if (IsValidUtf8String(raw)) {
+        outUtf8 = std::move(raw);
+    } else {
+        outUtf8 = Encoding::cp2utf(raw);
+    }
+    return IsValidUtf8String(outUtf8);
+}
+
+} // namespace
+
 void CNetGame::Packet_CustomRPC(Packet *p) {
 
     RakNet::BitStream bs((unsigned char *) p->data, p->length, false);
     bs.IgnoreBits(8); // skip packet id
 
-    uint32_t rpcID;
-    bs.Read(rpcID);
+    uint32_t rpcID = 0;
+    if (!bs.Read(rpcID)) return;
 
     switch (rpcID) {
         case 99: {
@@ -388,6 +559,51 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
 
 //			bsParams.Write(iVersion);
 //			m_pRakClient->RPC(&RPC_CustomHash, &bsParams, HIGH_PRIORITY, RELIABLE, 0, false, UNASSIGNED_NETWORK_ID, NULL);
+            break;
+        }
+
+        case 215: { // ShowHudNotify(title, text, type: 0=success, 1=info, 2=warn, 3=error)
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json)) break;
+            std::string title, text;
+            int type = 0;
+            JsonGetString(json, "title", title);
+            JsonGetString(json, "text", text);
+            JsonGetInt(json, "type", type);
+            if (type < 0) type = 0;
+            if (type > 3) type = 3;
+            pJavaWrapper->ShowHudNotify(title.c_str(), text.c_str(), type);
+            break;
+        }
+
+        case 216: { // ShowHudInteract(keyLabel, text, padKeyId [ePadKeys index], durationMs)
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json)) break;
+            std::string keyLabel, text;
+            int padKeyId = -1;
+            int durationMs = 3000;
+            JsonGetString(json, "keyLabel", keyLabel);
+            JsonGetString(json, "text", text);
+            JsonGetInt(json, "padKeyId", padKeyId);
+            JsonGetInt(json, "durationMs", durationMs);
+            if (durationMs < 0) durationMs = 0;
+            pJavaWrapper->ShowHudInteract(keyLabel.c_str(), text.c_str(), padKeyId, durationMs);
+            break;
+        }
+
+        case 217: { // SetHudExtras(hunger, fuel, bonusText); fuel == -1 hides fuel row
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json)) break;
+            int hunger = -1;
+            int fuel = -2; // -2 = unchanged, -1 = hide fuel row, 0..100 = show percentage
+            std::string bonusText;
+            JsonGetInt(json, "hunger", hunger);
+            JsonGetInt(json, "fuel", fuel);
+            bool hasBonus = JsonGetString(json, "bonusText", bonusText);
+            pJavaWrapper->SetHudExtras(hunger, fuel, hasBonus ? bonusText.c_str() : nullptr);
             break;
         }
     }

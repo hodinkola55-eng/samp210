@@ -356,8 +356,8 @@ void CJavaWrapper::SetHudExtras(int hunger, int fuel, const char* bonusText)
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_setHudExtras) return;
     JNIEnv* env = jni.get();
-    jstring jb = env->NewStringUTF(bonusText ? bonusText : "");
-    if (jb && !env->ExceptionCheck())
+    jstring jb = bonusText ? env->NewStringUTF(bonusText) : nullptr;
+    if (!env->ExceptionCheck())
     {
         env->CallVoidMethod(this->activity, this->s_setHudExtras, hunger, fuel, jb);
     }

@@ -73,6 +73,7 @@ public class HudManager {
     private final TextView mSpeedVal;
     private final TextView mGearBadge;
     private final TextView mMileageVal;
+    private final LinearLayout mFuelRow;
     private final ImageView mFuelIcon;
     private final ProgressBar mFuelBar;
     private final TextView mFuelText;
@@ -185,6 +186,7 @@ public class HudManager {
         mSpeedVal = mRoot.findViewById(R.id.hud_speed_val);
         mGearBadge = mRoot.findViewById(R.id.hud_gear_badge);
         mMileageVal = mRoot.findViewById(R.id.hud_mileage_val);
+        mFuelRow = mRoot.findViewById(R.id.hud_fuel_row);
         mFuelIcon = mRoot.findViewById(R.id.hud_fuel_icon);
         mFuelBar = mRoot.findViewById(R.id.hud_fuel_bar);
         mFuelText = mRoot.findViewById(R.id.hud_fuel_text);
@@ -462,13 +464,13 @@ public class HudManager {
             mHungerBar.setProgress(h);
             mHungerText.setText(String.valueOf(h));
         }
-        if (fuel >= 0) {
+        if (fuel == -1) {
+            if (mFuelRow != null) mFuelRow.setVisibility(View.GONE);
+        } else if (fuel >= 0) {
             int f = Math.max(0, Math.min(100, fuel));
+            if (mFuelRow != null) mFuelRow.setVisibility(View.VISIBLE);
             mFuelBar.setProgress(f);
             mFuelText.setText(f + "%");
-        } else {
-            mFuelBar.setProgress(100);
-            mFuelText.setText("—");
         }
         if (bonusText != null) {
             String trimmed = bonusText.trim();

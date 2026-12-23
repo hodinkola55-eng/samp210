@@ -652,6 +652,7 @@
 
             <!-- Fuel -->
             <LinearLayout
+                android:id="@+id/hud_fuel_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
