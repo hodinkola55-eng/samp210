@@ -571,17 +571,17 @@
 
                                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
                                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Автоприцел" android:textColor="#FFEAF2F5" android:textSize="11sp" />
-                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_autoaim" android:layout_width="wrap_content" android:layout_height="wrap_content" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_autoaim" android:layout_width="wrap_content" android:layout_height="wrap_content" android:thumb="@drawable/gc_switch_thumb" app:track="@drawable/gc_switch_track" app:showText="false" android:textOff="" android:textOn="" />
                                 </LinearLayout>
 
                                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
                                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Инверсия камеры Y" android:textColor="#FFEAF2F5" android:textSize="11sp" />
-                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_inverty" android:layout_width="wrap_content" android:layout_height="wrap_content" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_inverty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:thumb="@drawable/gc_switch_thumb" app:track="@drawable/gc_switch_track" app:showText="false" android:textOff="" android:textOn="" />
                                 </LinearLayout>
 
                                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
                                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Вибрация" android:textColor="#FFEAF2F5" android:textSize="11sp" />
-                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_vib" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_vib" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:thumb="@drawable/gc_switch_thumb" app:track="@drawable/gc_switch_track" app:showText="false" android:textOff="" android:textOn="" />
                                 </LinearLayout>
                             </LinearLayout>
                         </LinearLayout>
@@ -610,7 +610,7 @@
 
                             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
                                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="@font/montserrat_bold" android:text="Без звука" android:textColor="#FFEAF2F5" android:textSize="11sp" />
-                                <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_mute" android:layout_width="wrap_content" android:layout_height="wrap_content" app:thumbDrawable="@drawable/gc_switch_thumb" app:trackDrawable="@drawable/gc_switch_track" />
+                                <androidx.appcompat.widget.SwitchCompat android:id="@+id/tab_switch_mute" android:layout_width="wrap_content" android:layout_height="wrap_content" android:thumb="@drawable/gc_switch_thumb" app:track="@drawable/gc_switch_track" app:showText="false" android:textOff="" android:textOn="" />
                             </LinearLayout>
                         </LinearLayout>
                     </FrameLayout>
