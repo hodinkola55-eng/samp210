@@ -306,13 +306,33 @@ void ApplyVisualEnhancer() {
 	const stSettings& s = pSettings->Get();
 	CColourSet& c = CTimeCycle::m_CurrentColours;
 
-	// Draw distance & fog pushback (always applied)
+	// Draw distance & fog pushback — kill muddy fog soup across day, evening, and night!
 	float ddNorm = ClampFloat(static_cast<float>(s.iDrawDistance) / 100.0f, 0.30f, 1.0f);
-	float farScale = 0.55f + ddNorm * 0.90f; // 0.82x..1.45x
-	c.m_fFarClip = ClampFloat(c.m_fFarClip * farScale, 280.0f, 1900.0f);
-	float fogScale = 0.50f + ddNorm * 1.15f; // push muddy fog cleanly back
-	c.m_fFogStart = ClampFloat(c.m_fFogStart * fogScale, 20.0f, c.m_fFarClip * 0.88f);
-	c.m_fLodDistMult = ClampFloat(c.m_fLodDistMult * (0.75f + ddNorm * 0.55f), 0.7f, 2.2f);
+	float farScale = 0.70f + ddNorm * 0.90f; // 0.97x..1.60x
+	c.m_fFarClip = ClampFloat(c.m_fFarClip * farScale, 420.0f, 2100.0f);
+	c.m_fFogStart = ClampFloat(c.m_fFarClip * (0.58f + ddNorm * 0.24f), 260.0f, c.m_fFarClip * 0.88f);
+	c.m_fLodDistMult = ClampFloat(c.m_fLodDistMult * (0.85f + ddNorm * 0.55f), 0.8f, 2.3f);
+
+	// Smooth time-of-day factor so NIGHT genuinely feels like DARK midnight, not bright day!
+	uint8_t curHr = 12, curMin = 0;
+#if !VER_x32
+	curHr = *reinterpret_cast<uint8_t*>(g_libGTASA + 0xBBBC1A);
+	curMin = *reinterpret_cast<uint8_t*>(g_libGTASA + 0xBBBC1B);
+#endif
+	if (pNetGame && pNetGame->m_pNetSet && pNetGame->m_pNetSet->byteWorldTime_Hour <= 23) {
+		if (curHr == 12 && curMin == 0 && pNetGame->m_pNetSet->byteWorldTime_Hour != 12) {
+			curHr = pNetGame->m_pNetSet->byteWorldTime_Hour;
+			curMin = pNetGame->m_pNetSet->byteWorldTime_Minute;
+		}
+	}
+	float tHr = static_cast<float>(curHr % 24) + static_cast<float>(curMin % 60) / 60.0f;
+	float nightFactor = 0.0f;
+	if (tHr >= 21.0f || tHr < 5.0f) nightFactor = 1.0f;
+	else if (tHr >= 18.0f) nightFactor = (tHr - 18.0f) / 3.0f;
+	else if (tHr < 7.5f) nightFactor = 1.0f - (tHr - 5.0f) / 2.5f;
+	float duskFactor = 0.0f;
+	if (tHr >= 17.0f && tHr < 21.0f) duskFactor = 1.0f - fabsf(tHr - 19.0f) / 2.0f;
+	else if (tHr >= 5.0f && tHr < 8.5f) duskFactor = 1.0f - fabsf(tHr - 6.75f) / 1.75f;
 
 	// Shadow contrast
 	if (s.iShadows <= 0) {
@@ -395,6 +415,35 @@ void ApplyVisualEnhancer() {
 			c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * briMult, 0.0f, 255.0f);
 			c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * briMult, 0.0f, 255.0f);
 		}
+	}
+
+	// Enforce genuine dark midnight lighting & crisp twilight warmth regardless of atmosphere preset
+	if (duskFactor > 0.01f && nightFactor < 0.85f) {
+		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * (1.0f + 0.14f * duskFactor), 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * (1.0f - 0.02f * duskFactor), 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * (1.0f - 0.14f * duskFactor), 0.0f, 255.0f);
+		c.m_nSkyBottomRed   = ClampU16Color(c.m_nSkyBottomRed   * (1.0f - 0.25f * duskFactor) + 85.0f * (0.25f * duskFactor));
+		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * (1.0f - 0.25f * duskFactor) + 52.0f * (0.25f * duskFactor));
+		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - 0.25f * duskFactor) + 60.0f * (0.25f * duskFactor));
+	}
+	if (nightFactor > 0.01f) {
+		float ambScale = 1.0f - 0.56f * nightFactor; // down to 44% at full midnight
+		float dirScale = 1.0f - 0.62f * nightFactor; // down to 38% at full midnight
+		c.m_fAmbientRed   = ClampFloat(c.m_fAmbientRed   * ambScale * (1.0f - 0.22f * nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * ambScale * (1.0f - 0.12f * nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientBlue  = ClampFloat(c.m_fAmbientBlue  * ambScale * (1.0f + 0.16f * nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * dirScale * (1.0f - 0.26f * nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dirScale * (1.0f - 0.14f * nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * dirScale * (1.0f + 0.18f * nightFactor), 0.0f, 255.0f);
+		c.m_nSkyTopRed    = ClampU16Color(c.m_nSkyTopRed    * (1.0f - 0.90f * nightFactor));
+		c.m_nSkyTopGreen  = ClampU16Color(c.m_nSkyTopGreen  * (1.0f - 0.86f * nightFactor));
+		c.m_nSkyTopBlue   = ClampU16Color(c.m_nSkyTopBlue   * (1.0f - 0.72f * nightFactor));
+		c.m_nSkyBottomRed   = ClampU16Color(c.m_nSkyBottomRed   * (1.0f - nightFactor) + 5.0f  * nightFactor);
+		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * (1.0f - nightFactor) + 8.0f  * nightFactor);
+		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - nightFactor) + 18.0f * nightFactor);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.0f - 0.30f * nightFactor), 0.35f, 2.0f);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.0f + 0.75f * nightFactor), 0.2f, 4.0f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.0f + 0.85f * nightFactor), 0.2f, 4.5f);
 	}
 }
 

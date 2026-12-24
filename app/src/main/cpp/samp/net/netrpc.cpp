@@ -473,6 +473,7 @@ void WorldTime(RPCParameters *rpcParams)
 	Log::addParameter("byteWorldTIme", byteWorldTIme);
 
 	pNetGame->m_pNetSet->byteWorldTime_Hour = byteWorldTIme;
+	if (pGame) pGame->SetWorldTime(byteWorldTIme, 0);
 }
 // 0.3.7
 void ConnectionRejected(RPCParameters *rpcParams)

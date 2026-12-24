@@ -367,6 +367,9 @@ void CEntity_Render_hook(CEntityGTA* pEntity)
         }
     }
     g_iLastRenderedObject = pEntity->GetModelId();
+    if (g_iLastRenderedObject == 18227) {
+        GraphicsTweaks::RenderSvetoforCorona(pEntity);
+    }
     CEntity_Render(pEntity);
 }
 

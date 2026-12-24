@@ -2,7 +2,9 @@
 
 #include <GLES3/gl32.h>
 #include <GLES3/gl3ext.h>
+#include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <mutex>
@@ -11,10 +13,14 @@
 
 #include "../main.h"
 #include "../settings.h"
+#include "../net/netgame.h"
 #include "../vendor/armhook/patch.h"
+#include "Coronas.h"
 #include "TimeCycle.h"
+#include "Entity/CEntityGTA.h"
 
 extern CSettings* pSettings;
+extern CNetGame* pNetGame;
 
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
 #define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
@@ -28,6 +34,23 @@ namespace GraphicsTweaks {
 namespace {
 
 constexpr int kSkySlots = 3; // 0=day, 1=dusk, 2=night
+constexpr int kSvetoforModelId = 18227;
+
+// Traffic light modes & state (0=green, 1=yellow, 2=red, 3=off)
+enum TrafficMode : int {
+    TL_MODE_AUTO = 0,
+    TL_MODE_MANUAL = 1,
+    TL_MODE_BLINK = 2,
+    TL_MODE_DEFAULT = 3
+};
+
+std::atomic<int> g_tlMode{TL_MODE_AUTO};
+std::atomic<int> g_tlCars1{0};
+std::atomic<int> g_tlCars2{2};
+std::atomic<int> g_tlPeds{1};
+std::atomic<int> g_tlCycleMs{26000};
+std::atomic<int> g_tlPhaseOffsetMs{0};
+std::atomic<float> g_tlBright{1.0f};
 
 struct PendingSkyTex {
     int width = 0;
@@ -46,6 +69,8 @@ GLuint s_skyProg = 0;
 GLuint s_skyVao = 0;
 GLuint s_skyVbo = 0;
 bool s_skyProgFailed = false;
+bool s_isEs3 = false;
+bool s_glVerChecked = false;
 
 GLint s_uCamRight = -1;
 GLint s_uCamFwd = -1;
@@ -65,25 +90,25 @@ bool s_anisoSupported = false;
 float s_maxAniso = 1.0f;
 float s_desiredAniso = 8.0f;
 
-// Saved GL hooks
+// Saved hooks
 void (*s_origRenderSkyPolys)() = nullptr;
 int (*s_origBuildSource)(uint32_t flags, const char** pxlsrc, const char** vtxsrc) = nullptr;
 void (*s_origGlTexParameteri)(GLenum target, GLenum pname, GLint param) = nullptr;
-bool s_isEs3 = false;
-bool s_glVerChecked = false;
 
-inline void CheckGlVersionOnce() {
-    if (s_glVerChecked) return;
-    s_glVerChecked = true;
-    const char* ver = reinterpret_cast<const char*>(glGetString(GL_VERSION));
-    if (ver && strstr(ver, "OpenGL ES 3")) {
-        s_isEs3 = true;
-    }
-    FLog("GraphicsTweaks: GL_VERSION=%s (es3=%d)", ver ? ver : "null", s_isEs3 ? 1 : 0);
-}
+uint8_t (*s_origLightForCars1)() = nullptr;
+uint8_t (*s_origLightForCars2)() = nullptr;
+uint8_t (*s_origLightForCars1Vis)() = nullptr;
+uint8_t (*s_origLightForCars2Vis)() = nullptr;
+uint8_t (*s_origLightForPeds)() = nullptr;
 
 inline float ClampF(float v, float lo, float hi) {
     return (v < lo) ? lo : (v > hi) ? hi : v;
+}
+
+inline int ClampLight(int v) {
+    if (v < 0) return 0;
+    if (v > 3) return 3;
+    return v;
 }
 
 inline int64_t NowMonotonicMs() {
@@ -106,6 +131,16 @@ float ComputeTargetAniso() {
     if (p == 1) return 4.0f;
     if (p == 2) return 8.0f;
     return 16.0f;
+}
+
+inline void CheckGlVersionOnce() {
+    if (s_glVerChecked) return;
+    s_glVerChecked = true;
+    const char* ver = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    if (ver && strstr(ver, "OpenGL ES 3")) {
+        s_isEs3 = true;
+    }
+    FLog("GraphicsTweaks: GL_VERSION=%s (es3=%d)", ver ? ver : "null", s_isEs3 ? 1 : 0);
 }
 
 void QueryAnisotropyOnce() {
@@ -149,40 +184,48 @@ bool ReplaceFirst(std::string& s, const char* from, const char* to) {
 // Surgical pixel-shader wrapper:
 //  - Vertex shader is NEVER modified (guarantees intact ped bones, limbs, skinning & animations).
 //  - All discard / alphaTest / .a lines are NEVER modified (guarantees zero ped ghosting / holes).
+//  - Pure 2D UI / minimap / radar shaders (no lighting & no fog) are skipped 100%.
 int Hook_BuildSource(uint32_t flags, const char** pxlsrc, const char** vtxsrc) {
     int ret = s_origBuildSource(flags, pxlsrc, vtxsrc);
     if (!ret || !pxlsrc || !*pxlsrc) return ret;
 
+    const bool hasEnvMap = (flags & (0x40u | 0x1000000u)) != 0;
+    const bool isWorld3d = (flags & (0x02u | 0x400u)) != 0;
+    if (!hasEnvMap && !isWorld3d) {
+        return ret; // Keep minimap, radar, HUD, fonts & 2D sprites untouched!
+    }
+
     static thread_local std::string s_pxlMod;
     s_pxlMod.assign(*pxlsrc);
-
     bool changed = false;
 
-    // 1. Sleek glossy vehicle/metal reflections (only present on EnvMap shaders, never on peds).
-    if (ReplaceFirst(
-            s_pxlMod,
-            "fcolor.xyz = mix(fcolor.xyz,ReflTexture.xyz, EnvMapCoefficient);",
-            "fcolor.xyz = mix(fcolor.xyz, ReflTexture.xyz, clamp(EnvMapCoefficient * 1.45 + 0.08, 0.0, 0.58));")) {
-        changed = true;
-    }
-    if (ReplaceFirst(
-            s_pxlMod,
-            "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, EnvMapCoefficient);",
-            "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, clamp(EnvMapCoefficient * 1.35 + 0.05, 0.0, 0.48));")) {
-        changed = true;
+    if (hasEnvMap) {
+        if (ReplaceFirst(
+                s_pxlMod,
+                "fcolor.xyz = mix(fcolor.xyz,ReflTexture.xyz, EnvMapCoefficient);",
+                "fcolor.xyz = mix(fcolor.xyz, ReflTexture.xyz, clamp(EnvMapCoefficient * 1.45 + 0.08, 0.0, 0.58));")) {
+            changed = true;
+        }
+        if (ReplaceFirst(
+                s_pxlMod,
+                "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, EnvMapCoefficient);",
+                "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, clamp(EnvMapCoefficient * 1.35 + 0.05, 0.0, 0.48));")) {
+            changed = true;
+        }
     }
 
-    // 2. Balanced filmic contrast + subtle color richness + anti-blowout highlight rolloff.
-    //    Leaves fcolor.a / gl_FragColor.a / discard 100% untouched!
-    if (ReplaceFirst(
-            s_pxlMod,
-            "gl_FragColor = fcolor;",
-            "{ mediump float gcLum = dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)); "
-            "fcolor.rgb = mix(vec3(gcLum), fcolor.rgb, 1.12); "
-            "fcolor.rgb = max(fcolor.rgb, vec3(0.0)); "
-            "fcolor.rgb = fcolor.rgb / (fcolor.rgb * 0.16 + vec3(0.87)); } "
-            "gl_FragColor = fcolor;")) {
-        changed = true;
+    if (isWorld3d) {
+        // Gentle saturation + anti-blowout rolloff; leaves darks truly dark and alpha 100% untouched.
+        if (ReplaceFirst(
+                s_pxlMod,
+                "gl_FragColor = fcolor;",
+                "{ mediump float gcLum = dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)); "
+                "fcolor.rgb = mix(vec3(gcLum), fcolor.rgb, 1.10); "
+                "fcolor.rgb = max(fcolor.rgb, vec3(0.0)); "
+                "fcolor.rgb = fcolor.rgb / (fcolor.rgb * 0.14 + vec3(0.90)); } "
+                "gl_FragColor = fcolor;")) {
+            changed = true;
+        }
     }
 
     if (changed) {
@@ -213,7 +256,6 @@ bool EnsureSkyPipeline() {
     if (s_skyProgFailed) return false;
     CheckGlVersionOnce();
 
-    // GLSL ES 1.00 works cleanly on both OpenGL ES 2.0 and ES 3.0 contexts.
     static const char* kVert =
         "#version 100\n"
         "attribute vec2 aPos;\n"
@@ -241,7 +283,7 @@ bool EnsureSkyPipeline() {
         "void main() {\n"
         "  vec3 dir = normalize(uCamFwd + vNdc.x * uTanHalf.x * uCamRight + vNdc.y * uTanHalf.y * uCamUp);\n"
         "  float elev = asin(clamp(dir.z, 0.0, 1.0));\n"
-        "  float rad = (1.0 - elev / 1.5707963) * 0.452;\n"
+        "  float rad = (1.0 - elev / 1.5707963) * 0.482;\n"
         "  float az = atan(dir.y, dir.x) + uRot;\n"
         "  vec2 uv = vec2(0.5 + cos(az) * rad, 0.5 + sin(az) * rad);\n"
         "  vec3 cDay = texture2D(uTexDay, uv).rgb;\n"
@@ -249,7 +291,8 @@ bool EnsureSkyPipeline() {
         "  vec3 cNight = texture2D(uTexNight, uv).rgb;\n"
         "  vec3 sky = cDay * uWeights.x + cDusk * uWeights.y + cNight * uWeights.z;\n"
         "  sky *= uBright;\n"
-        "  float hBlend = smoothstep(-0.02, 0.16, dir.z);\n"
+        "  // Tight crisp horizon blend — no muddy fog band swallowing lower clouds!\n"
+        "  float hBlend = smoothstep(-0.04, 0.045, dir.z);\n"
         "  vec3 outCol = mix(uFogColor, sky, hBlend);\n"
         "  gl_FragColor = vec4(outCol, 1.0);\n"
         "}\n";
@@ -359,30 +402,41 @@ void FlushPendingSkyTextures() {
     }
 }
 
-void ComputeSkyWeights(float& wDay, float& wDusk, float& wNight, float& bright) {
+void GetCurrentWorldHourMin(uint8_t& outHr, uint8_t& outMin) {
 #if !VER_x32
-    uint8_t hr = *reinterpret_cast<uint8_t*>(g_libGTASA + 0xBBBC1A); // CClock::ms_nGameClockHours
-    uint8_t mn = *reinterpret_cast<uint8_t*>(g_libGTASA + 0xBBBC1B); // CClock::ms_nGameClockMinutes
+    outHr = *reinterpret_cast<uint8_t*>(g_libGTASA + 0xBBBC1A);
+    outMin = *reinterpret_cast<uint8_t*>(g_libGTASA + 0xBBBC1B);
 #else
-    uint8_t hr = 12, mn = 0;
+    outHr = 12; outMin = 0;
 #endif
+    if (pNetGame && pNetGame->m_pNetSet && pNetGame->m_pNetSet->byteWorldTime_Hour <= 23) {
+        if (outHr == 12 && outMin == 0 && pNetGame->m_pNetSet->byteWorldTime_Hour != 12) {
+            outHr = pNetGame->m_pNetSet->byteWorldTime_Hour;
+            outMin = pNetGame->m_pNetSet->byteWorldTime_Minute;
+        }
+    }
+}
+
+void ComputeSkyWeights(float& wDay, float& wDusk, float& wNight, float& bright) {
+    uint8_t hr = 12, mn = 0;
+    GetCurrentWorldHourMin(hr, mn);
     float t = static_cast<float>(hr % 24) + static_cast<float>(mn % 60) / 60.0f;
 
     wDay = 0.0f;
     wDusk = 0.0f;
     wNight = 0.0f;
-    bright = 1.0f;
+    bright = 0.98f;
 
-    if (t >= 9.5f && t < 17.0f) {
+    if (t >= 9.0f && t < 17.0f) {
         wDay = 1.0f;
-        bright = 0.96f;
+        bright = 0.98f;
     } else if (t >= 17.0f && t < 19.5f) {
         float k = (t - 17.0f) / 2.5f;
         wDay = 1.0f - k;
         wDusk = k;
-        bright = 0.94f;
-    } else if (t >= 19.5f && t < 21.5f) {
-        float k = (t - 19.5f) / 2.0f;
+        bright = 0.96f;
+    } else if (t >= 19.5f && t < 21.2f) {
+        float k = (t - 19.5f) / 1.7f;
         wDusk = 1.0f - k;
         wNight = k;
         bright = 0.92f;
@@ -391,14 +445,15 @@ void ComputeSkyWeights(float& wDay, float& wDusk, float& wNight, float& bright) 
         wNight = 1.0f - k;
         wDusk = k;
         bright = 0.92f;
-    } else if (t >= 7.0f && t < 9.5f) {
-        float k = (t - 7.0f) / 2.5f;
+    } else if (t >= 7.0f && t < 9.0f) {
+        float k = (t - 7.0f) / 2.0f;
         wDusk = 1.0f - k;
         wDay = k;
-        bright = 0.95f;
+        bright = 0.96f;
     } else {
+        // True dark midnight sky
         wNight = 1.0f;
-        bright = 1.15f;
+        bright = 0.88f;
     }
 }
 
@@ -410,7 +465,6 @@ void Hook_RenderSkyPolys() {
         return;
     }
 
-    // Never draw skybox inside interiors
     bool canSeeOutside = CHook::CallFunction<bool>("_ZN5CGame25CanSeeOutSideFromCurrAreaEv");
     if (!canSeeOutside) {
         s_origRenderSkyPolys();
@@ -423,7 +477,6 @@ void Hook_RenderSkyPolys() {
         return;
     }
 
-    // Verify camera matrix directly from TheCamera + 0x18 (verified in RenderSceneb / RenderSkyPolys)
     uintptr_t camMatPtr = *reinterpret_cast<uintptr_t*>(g_libGTASA + 0xBBA8D0 + 0x18);
     if (!camMatPtr) {
         s_origRenderSkyPolys();
@@ -447,7 +500,6 @@ void Hook_RenderSkyPolys() {
         return;
     }
 
-    // Save ALL GL states touched so RenderWare / peds / UI cannot be affected
     GLint prevProg = 0, prevVao = 0, prevVbo = 0, prevEbo = 0, prevActive = 0;
     GLint prevTex0 = 0, prevTex1 = 0, prevTex2 = 0;
     GLint prevVp[4] = {0, 0, 0, 0};
@@ -492,17 +544,26 @@ void Hook_RenderSkyPolys() {
     float wDay = 0.0f, wDusk = 0.0f, wNight = 0.0f, bright = 1.0f;
     ComputeSkyWeights(wDay, wDusk, wNight, bright);
 
-    // Subtle animated cloud drift on High / Ultra presets
     float rot = 0.0f;
     if (preset >= 2) {
         static int64_t s_t0 = NowMonotonicMs();
-        rot = static_cast<float>((NowMonotonicMs() - s_t0) % 6283185LL) * 0.000008f;
+        rot = static_cast<float>((NowMonotonicMs() - s_t0) % 6283185LL) * 0.000010f;
     }
 
     const CColourSet& c = CTimeCycle::m_CurrentColours;
     float fogR = ClampF(static_cast<float>(c.m_nSkyBottomRed) / 255.0f, 0.0f, 1.0f);
     float fogG = ClampF(static_cast<float>(c.m_nSkyBottomGreen) / 255.0f, 0.0f, 1.0f);
     float fogB = ClampF(static_cast<float>(c.m_nSkyBottomBlue) / 255.0f, 0.0f, 1.0f);
+    // Anchor horizon color cleanly at dusk and night so fog never washes sky to bright grey
+    if (wNight > 0.0f) {
+        fogR = fogR * (1.0f - wNight) + 0.018f * wNight;
+        fogG = fogG * (1.0f - wNight) + 0.028f * wNight;
+        fogB = fogB * (1.0f - wNight) + 0.062f * wNight;
+    } else if (wDusk > 0.0f) {
+        fogR = fogR * (1.0f - 0.55f * wDusk) + 0.34f * (0.55f * wDusk);
+        fogG = fogG * (1.0f - 0.55f * wDusk) + 0.21f * (0.55f * wDusk);
+        fogB = fogB * (1.0f - 0.55f * wDusk) + 0.24f * (0.55f * wDusk);
+    }
 
     glUseProgram(s_skyProg);
     glUniform3f(s_uCamRight, mRight[0], mRight[1], mRight[2]);
@@ -537,7 +598,6 @@ void Hook_RenderSkyPolys() {
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
 
-    // Restore EVERY GL state cleanly
     glBindBuffer(GL_ARRAY_BUFFER, prevVbo);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, prevEbo);
     glUseProgram(prevProg);
@@ -561,6 +621,113 @@ void Hook_RenderSkyPolys() {
 #endif
 }
 
+// ---------- TRAFFIC LIGHTS ENGINE ----------
+
+uint8_t ComputeTrafficLightState(int which) {
+    // which: 0=cars1, 1=cars2, 2=peds
+    int mode = g_tlMode.load();
+    if (mode == TL_MODE_MANUAL) {
+        return static_cast<uint8_t>(ClampLight(which == 0 ? g_tlCars1.load() : (which == 1 ? g_tlCars2.load() : g_tlPeds.load())));
+    }
+    if (mode == TL_MODE_BLINK) {
+        bool on = ((NowMonotonicMs() / 550LL) & 1LL) != 0;
+        return on ? 1u : 3u; // blinking yellow / off
+    }
+    if (mode == TL_MODE_AUTO) {
+        int cycle = g_tlCycleMs.load();
+        if (cycle < 6000) cycle = 6000;
+        int offset = g_tlPhaseOffsetMs.load();
+        int64_t t = (NowMonotonicMs() + offset) % cycle;
+        if (t < 0) t += cycle;
+        float p = static_cast<float>(t) / static_cast<float>(cycle);
+        // 0.00..0.40: cars1 GREEN,  cars2 RED
+        // 0.40..0.48: cars1 YELLOW, cars2 RED
+        // 0.48..0.50: all-red clearance
+        // 0.50..0.90: cars1 RED,    cars2 GREEN
+        // 0.90..0.98: cars1 RED,    cars2 YELLOW
+        // 0.98..1.00: all-red clearance
+        if (which == 0) {
+            if (p < 0.40f) return 0u;
+            if (p < 0.48f) return 1u;
+            return 2u;
+        } else if (which == 1) {
+            if (p >= 0.50f && p < 0.90f) return 0u;
+            if (p >= 0.90f && p < 0.98f) return 1u;
+            return 2u;
+        } else {
+            return (p >= 0.48f && p < 0.50f) || (p >= 0.98f) ? 0u : 2u;
+        }
+    }
+    return 0u;
+}
+
+uint8_t Hook_LightForCars1() {
+    if (g_tlMode.load() == TL_MODE_DEFAULT) return s_origLightForCars1();
+    return ComputeTrafficLightState(0);
+}
+uint8_t Hook_LightForCars2() {
+    if (g_tlMode.load() == TL_MODE_DEFAULT) return s_origLightForCars2();
+    return ComputeTrafficLightState(1);
+}
+uint8_t Hook_LightForCars1Vis() {
+    if (g_tlMode.load() == TL_MODE_DEFAULT) return s_origLightForCars1Vis();
+    return ComputeTrafficLightState(0);
+}
+uint8_t Hook_LightForCars2Vis() {
+    if (g_tlMode.load() == TL_MODE_DEFAULT) return s_origLightForCars2Vis();
+    return ComputeTrafficLightState(1);
+}
+uint8_t Hook_LightForPeds() {
+    if (g_tlMode.load() == TL_MODE_DEFAULT) return s_origLightForPeds();
+    return ComputeTrafficLightState(2);
+}
+
+bool JsonExtractInt(const std::string& json, const char* key, int& out) {
+    std::string needle = std::string("\"") + key + "\"";
+    size_t pos = json.find(needle);
+    if (pos == std::string::npos) return false;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos) return false;
+    pos++;
+    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
+    if (pos >= json.size()) return false;
+    char* end = nullptr;
+    long v = strtol(json.c_str() + pos, &end, 10);
+    if (end == json.c_str() + pos) return false;
+    out = static_cast<int>(v);
+    return true;
+}
+
+bool JsonExtractFloat(const std::string& json, const char* key, float& out) {
+    std::string needle = std::string("\"") + key + "\"";
+    size_t pos = json.find(needle);
+    if (pos == std::string::npos) return false;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos) return false;
+    pos++;
+    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
+    if (pos >= json.size()) return false;
+    char* end = nullptr;
+    float v = strtof(json.c_str() + pos, &end);
+    if (end == json.c_str() + pos) return false;
+    out = v;
+    return true;
+}
+
+bool JsonExtractStr(const std::string& json, const char* key, std::string& out) {
+    std::string needle = std::string("\"") + key + "\"";
+    size_t pos = json.find(needle);
+    if (pos == std::string::npos) return false;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos) return false;
+    pos = json.find('"', pos + 1);
+    if (pos == std::string::npos) return false;
+    size_t end = json.find('"', pos + 1);
+    if (end == std::string::npos) return false;
+    out = json.substr(pos + 1, end - pos - 1);
+    return true;
+}
+
 } // namespace
 
 void QueueSkyboxImage(int slot, int width, int height, const uint8_t* rgba, size_t byteLen) {
@@ -580,13 +747,137 @@ void ApplyPresetSettings() {
     FLog("GraphicsTweaks: preset=%d -> targetAniso=%.0fx", GetGfxPreset(), s_desiredAniso);
 }
 
+void SetTrafficLightsFromJson(const std::string& json) {
+    std::string mode;
+    if (JsonExtractStr(json, "mode", mode)) {
+        if (mode == "manual") g_tlMode.store(TL_MODE_MANUAL);
+        else if (mode == "blink") g_tlMode.store(TL_MODE_BLINK);
+        else if (mode == "default") g_tlMode.store(TL_MODE_DEFAULT);
+        else g_tlMode.store(TL_MODE_AUTO);
+    }
+    int v = 0;
+    if (JsonExtractInt(json, "cars1", v)) g_tlCars1.store(ClampLight(v));
+    if (JsonExtractInt(json, "cars2", v)) g_tlCars2.store(ClampLight(v));
+    if (JsonExtractInt(json, "peds", v))  g_tlPeds.store(ClampLight(v));
+    if (JsonExtractInt(json, "cycleMs", v)) {
+        if (v >= 6000 && v <= 120000) g_tlCycleMs.store(v);
+    }
+    if (JsonExtractInt(json, "phaseOffsetMs", v)) g_tlPhaseOffsetMs.store(v);
+    float b = 1.0f;
+    if (JsonExtractFloat(json, "bright", b) && std::isfinite(b)) {
+        g_tlBright.store(ClampF(b, 0.2f, 2.0f));
+    }
+}
+
+void RenderSvetoforCorona(CEntityGTA* pEntity) {
+#if !VER_x32
+    if (!pEntity || pEntity->GetModelId() != kSvetoforModelId) return;
+    uintptr_t camMatPtr = *reinterpret_cast<uintptr_t*>(g_libGTASA + 0xBBA8D0 + 0x18);
+    if (!camMatPtr) return;
+
+    CVector pos = pEntity->GetPosition();
+    const float* camPos = reinterpret_cast<const float*>(camMatPtr + 0x30);
+    float dx = pos.x - camPos[0];
+    float dy = pos.y - camPos[1];
+    float dz = pos.z - camPos[2];
+    if (dx * dx + dy * dy + dz * dz > 115.0f * 115.0f) return;
+
+    // Extract entity local-to-world basis (handles both allocated m_matrix and static m_placement)
+    CVector right{1.0f, 0.0f, 0.0f}, fwd{0.0f, 1.0f, 0.0f}, up{0.0f, 0.0f, 1.0f};
+    if (pEntity->m_matrix) {
+        right = pEntity->m_matrix->GetRight();
+        fwd   = pEntity->m_matrix->GetForward();
+        up    = pEntity->m_matrix->GetUp();
+        pos   = pEntity->m_matrix->GetPosition();
+    } else {
+        float h = pEntity->m_placement.m_fHeading;
+        float cs = cosf(h), sn = sinf(h);
+        right = {cs, sn, 0.0f};
+        fwd   = {-sn, cs, 0.0f};
+    }
+
+    // Perpendicular intersections show opposite lights (0=cars1, 1=cars2)
+    int group = (fabsf(fwd.x) > fabsf(fwd.y)) ? 1 : 0;
+    uint8_t state = ComputeTrafficLightState(group);
+    if (state == 3u) return; // off
+
+    // Exact bulb RGB & local Z heights extracted from svetofor.dff (18227)
+    uint8_t r = 0, g = 0, b = 0;
+    float zOff = 0.0f;
+    if (state == 0u) { // GREEN (bottom lens)
+        r = 36; g = 255; b = 110; zOff = 0.0f;
+    } else if (state == 1u) { // YELLOW (middle lens)
+        r = 255; g = 196; b = 30; zOff = 0.30f;
+    } else { // RED (top lens)
+        r = 255; g = 34; b = 34; zOff = 0.60f;
+    }
+
+    uint8_t hr = 12, mn = 0;
+    GetCurrentWorldHourMin(hr, mn);
+    bool isNight = (hr >= 20 || hr < 6);
+    float bright = g_tlBright.load();
+    uint8_t alpha = static_cast<uint8_t>(ClampF((isNight ? 240.0f : 195.0f) * bright, 0.0f, 255.0f));
+    float radOver = ClampF((isNight ? 0.56f : 0.44f) * bright, 0.2f, 1.1f);
+    float radPole = ClampF((isNight ? 0.46f : 0.36f) * bright, 0.2f, 0.9f);
+
+    // 4 double-sided heads measured from svetofor.dff:
+    //   Overhead arm: X=-4.03, Y=-0.24 / +0.46, Z_green=5.33 (+0.30 yellow, +0.60 red)
+    //   Pole lower:   X= 0.00, Y=-0.24 / +0.46, Z_green=3.33 (+0.30 yellow, +0.60 red)
+    struct Bulb { float lx, ly, lz, rad; };
+    const Bulb bulbs[4] = {
+        { -4.03f, -0.24f, 5.33f + zOff, radOver },
+        { -4.03f,  0.46f, 5.33f + zOff, radOver },
+        {  0.00f, -0.24f, 3.33f + zOff, radPole },
+        {  0.00f,  0.46f, 3.33f + zOff, radPole },
+    };
+
+    uint32_t baseId = 0x7A000000u ^ (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pEntity) >> 3) * 13u);
+    for (uint32_t i = 0; i < 4u; i++) {
+        CVector wp{
+            pos.x + right.x * bulbs[i].lx + fwd.x * bulbs[i].ly + up.x * bulbs[i].lz,
+            pos.y + right.y * bulbs[i].lx + fwd.y * bulbs[i].ly + up.y * bulbs[i].lz,
+            pos.z + right.z * bulbs[i].lx + fwd.z * bulbs[i].ly + up.z * bulbs[i].lz
+        };
+        CCoronas::RegisterCorona(
+            baseId + i,
+            nullptr,
+            r, g, b, alpha,
+            &wp,
+            bulbs[i].rad,
+            115.0f,
+            eCoronaType::CORONATYPE_HEADLIGHT,
+            eCoronaFlareType::FLARETYPE_NONE,
+            isNight,
+            false,
+            0,
+            0.0f,
+            false,
+            1.2f,
+            255,
+            15.0f,
+            false,
+            false
+        );
+    }
+#else
+    (void)pEntity;
+#endif
+}
+
 void InstallHooks() {
 #if !VER_x32
     s_desiredAniso = ComputeTargetAniso();
     CHook::InstallPLT(g_libGTASA + 0x845AC8, &Hook_glTexParameteri, &s_origGlTexParameteri);
     CHook::InlineHook("_ZN8RQShader11BuildSourceEjPPKcS2_", &Hook_BuildSource, &s_origBuildSource);
     CHook::InlineHook("_ZN7CClouds14RenderSkyPolysEv", &Hook_RenderSkyPolys, &s_origRenderSkyPolys);
-    FLog("GraphicsTweaks: hooks installed (SkyBox + Aniso + RQShader pixel grade)");
+
+    CHook::InlineHook("_ZN14CTrafficLights13LightForCars1Ev", &Hook_LightForCars1, &s_origLightForCars1);
+    CHook::InlineHook("_ZN14CTrafficLights13LightForCars2Ev", &Hook_LightForCars2, &s_origLightForCars2);
+    CHook::InlineHook("_ZN14CTrafficLights20LightForCars1_VisualEv", &Hook_LightForCars1Vis, &s_origLightForCars1Vis);
+    CHook::InlineHook("_ZN14CTrafficLights20LightForCars2_VisualEv", &Hook_LightForCars2Vis, &s_origLightForCars2Vis);
+    CHook::InlineHook("_ZN14CTrafficLights12LightForPedsEv", &Hook_LightForPeds, &s_origLightForPeds);
+
+    FLog("GraphicsTweaks: hooks installed (SkyBox v2 + Aniso + RQShader 3D-only + TrafficLights)");
 #endif
 }
 

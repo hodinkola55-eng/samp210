@@ -1,6 +1,7 @@
 #include "../main.h"
 #include "../game/game.h"
 #include "netgame.h"
+#include "../game/GraphicsTweaks.h"
 #include "../gui/gui.h"
 #include "../audiostream.h"
 
@@ -631,6 +632,13 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
             JsonGetInt(json, "xpMax", xpMax);
             bool hasFamily = JsonGetString(json, "family", family);
             pJavaWrapper->UpdateTabletProfile(level, xp, xpMax, hasFamily ? family.c_str() : nullptr);
+            break;
+        }
+
+        case 242: { // Traffic lights control {"mode":"auto|manual|blink|default","cars1":0..3,"cars2":0..3,"peds":0..3,"cycleMs":26000,"phaseOffsetMs":0,"bright":1.0}
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json)) break;
+            GraphicsTweaks::SetTrafficLightsFromJson(json);
             break;
         }
     }
