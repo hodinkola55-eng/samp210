@@ -677,7 +677,6 @@ bool CGame::InitialiseRenderWare() {
         if (!f) return false;
 
         int loaded = 0;
-        bool hasPlayer = false;
         char line[256];
         while (fgets(line, sizeof(line), f)) {
             char* p = line;
@@ -691,7 +690,6 @@ bool CGame::InitialiseRenderWare() {
                 size_t n = strlen(name);
                 while (n > 0 && (name[n - 1] == ' ' || name[n - 1] == '\t')) name[--n] = '\0';
                 if (n == 0 || !hasTex || !loadFlag) continue;
-                if (!strcasecmp(name, "player")) hasPlayer = true;
                 auto dbFmt = static_cast<TextureDatabaseFormat>(fmt <= 0x7 ? fmt : 0x6);
                 FLog("texdb.list: loading texture db '%s' (fmt=0x%x)", name, fmt);
                 TextureDatabaseRuntime::Load(name, false, dbFmt);
@@ -699,13 +697,6 @@ bool CGame::InitialiseRenderWare() {
             }
         }
         fclose(f);
-        if (loaded > 0 && !hasPlayer) {
-            char pvrCheck[512];
-            snprintf(pvrCheck, sizeof(pvrCheck), "%stexdb/player/player.pvr.tmb", g_pszStorage);
-            if (access(pvrCheck, F_OK) == 0) {
-                TextureDatabaseRuntime::Load("player", false, TextureDatabaseFormat::DF_PVR);
-            }
-        }
         return loaded > 0;
     };
 

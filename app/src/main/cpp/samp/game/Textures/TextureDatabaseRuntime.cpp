@@ -2,6 +2,7 @@
 #include <cstdio>
 #include "TextureDatabaseRuntime.h"
 #include "../vendor/armhook/patch.h"
+#include "../../main.h"
 
 extern char* g_pszStorage;
 
@@ -9,14 +10,36 @@ TextureDatabaseRuntime* TextureDatabaseRuntime::Load(const char *withName, bool 
 {
     if (withName && g_pszStorage) {
         char p[512];
-        auto has = [&](const char* ext) {
+        auto canRead = [&](const char* ext) {
             snprintf(p, sizeof(p), "%stexdb/%s/%s.%s.tmb", g_pszStorage, withName, withName, ext);
-            return access(p, F_OK) == 0;
+            FILE* f = fopen(p, "rb");
+            if (!f) return false;
+            fclose(f);
+            return true;
         };
-        if (has("dxt")) forcedFormat = TextureDatabaseFormat::DF_DXT;
-        else if (has("etc")) forcedFormat = TextureDatabaseFormat::DF_ETC;
-        else if (has("pvr")) forcedFormat = TextureDatabaseFormat::DF_PVR;
-        else if (has("unc")) forcedFormat = TextureDatabaseFormat::DF_UNC;
+        auto fmtToExt = [](TextureDatabaseFormat f) -> const char* {
+            switch (f) {
+                case TextureDatabaseFormat::DF_UNC: return "unc";
+                case TextureDatabaseFormat::DF_DXT: return "dxt";
+                case TextureDatabaseFormat::DF_360: return "360";
+                case TextureDatabaseFormat::DF_PS3: return "ps3";
+                case TextureDatabaseFormat::DF_PVR: return "pvr";
+                case TextureDatabaseFormat::DF_ETC: return "etc";
+                default: return nullptr;
+            }
+        };
+
+        const char* wantExt = fmtToExt(forcedFormat);
+        if (!wantExt || !canRead(wantExt)) {
+            if (canRead("etc")) forcedFormat = TextureDatabaseFormat::DF_ETC;
+            else if (canRead("dxt")) forcedFormat = TextureDatabaseFormat::DF_DXT;
+            else if (canRead("pvr")) forcedFormat = TextureDatabaseFormat::DF_PVR;
+            else if (canRead("unc")) forcedFormat = TextureDatabaseFormat::DF_UNC;
+            else {
+                FLog("TextureDatabaseRuntime::Load: no readable .tmb found for '%s', skipping to avoid SortEntries crash", withName);
+                return nullptr;
+            }
+        }
     }
     return CHook::CallFunction<TextureDatabaseRuntime*>(g_libGTASA + (VER_x32 ? 0x001EA864 + 1 : 0x28771C), withName, fullyLoad, forcedFormat);
 }

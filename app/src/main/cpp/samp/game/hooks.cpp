@@ -1446,10 +1446,24 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
     snprintf(path, sizeof(path), "%s%s", g_pszStorage, r1);
     size_t r1Len = strlen(r1);
 
+    static int s_useTexdbListCache = -1;
+    if (s_useTexdbListCache < 0) {
+        char listChk[255];
+        snprintf(listChk, sizeof(listChk), "%stexdb/texdb.list", g_pszStorage);
+        s_useTexdbListCache = (access(listChk, F_OK) == 0) ? 1 : 0;
+    }
+
     auto pickPath = [&](const char* sampRel, const char* dataRel, const char* logName) {
-        snprintf(path, sizeof(path), "%s%s", g_pszStorage, sampRel);
-        if (access(path, F_OK) != 0 && dataRel) {
+        if (s_useTexdbListCache == 1 && dataRel) {
             snprintf(path, sizeof(path), "%s%s", g_pszStorage, dataRel);
+            if (access(path, F_OK) != 0) {
+                snprintf(path, sizeof(path), "%s%s", g_pszStorage, sampRel);
+            }
+        } else {
+            snprintf(path, sizeof(path), "%s%s", g_pszStorage, sampRel);
+            if (access(path, F_OK) != 0 && dataRel) {
+                snprintf(path, sizeof(path), "%s%s", g_pszStorage, dataRel);
+            }
         }
         FLog("Loading %s (%s)..", logName, path);
     };
