@@ -27,15 +27,15 @@ void CPools::Initialise()
 {
     FLog("CPools::Initialise");
 
-    CPools::ms_pPtrNodeSingleLinkPool   = new CPool<CPtrNodeSingleLink>(100000, "PtrNode Single");
-    CPools::ms_pPtrNodeDoubleLinkPool   = new CPool<CPtrNodeDoubleLink>(60000, "PtrNode Double");
+    CPools::ms_pPtrNodeSingleLinkPool   = new CPool<CPtrNodeSingleLink>(300000, "PtrNode Single");
+    CPools::ms_pPtrNodeDoubleLinkPool   = new CPool<CPtrNodeDoubleLink>(150000, "PtrNode Double");
     CPools::ms_pPedPool                 = new CPool<CPedGTA, CCopPed>(240, "Peds");
     CPools::ms_pVehiclePool             = new CPool<CVehicleGTA, CHeli>(1000, "Vehicles");
     CPools::ms_pObjectPool              = new CPool<CObjectGta, CCutsceneObject>(3000, "Objects");
     CPools::ms_pTaskPool                = new CPool<CTask, CTaskSimpleSlideToCoord>(6000, "Task");
-    CPools::ms_pEntryInfoNodePool       = new CPool<CEntryInfoNode>(20000, "EntryInfoNodePool");
-    CPools::ms_pDummyPool               = new CPool<CDummy>(40000, "Dummies");
-    CPools::ms_pBuildingPool            = new CPool<CBuilding>(21000, "Buildings");
+    CPools::ms_pEntryInfoNodePool       = new CPool<CEntryInfoNode>(50000, "EntryInfoNodePool");
+    CPools::ms_pDummyPool               = new CPool<CDummy>(60000, "Dummies");
+    CPools::ms_pBuildingPool            = new CPool<CBuilding>(40000, "Buildings");
 
     CPools::ms_pColModelPool = PoolAllocator::Allocate(50000, (VER_x32 ? 0x30 : 0x38));
     // 13600 / 200 = 68
