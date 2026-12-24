@@ -145,9 +145,46 @@ CEntityGTA* CFileLoader::LoadObjectInstance1(const char* line) {
     return LoadObjectInstance(&instance, modelName);
 }
 
+static int32 (*s_origLoadTimeObject)(const char*) = nullptr;
+static int32 (*s_origLoadWeaponObject)(const char*) = nullptr;
+static int32 (*s_origLoadClumpObject)(const char*) = nullptr;
+
+static bool IsDuplicateModelLine(const char* line, const char* fnName, int32& outId) {
+    int32 modelId = -1;
+    if (line && sscanf(line, "%d", &modelId) == 1 && modelId >= 0 && modelId < TOTAL_DFF_MODEL_IDS) {
+        if (CModelInfo::ms_modelInfoPtrs[modelId] != nullptr) {
+            FLog("CFileLoader::%s: duplicate modelId=%d, keeping existing", fnName, modelId);
+            outId = modelId;
+            return true;
+        }
+    }
+    return false;
+}
+
+static int32 Hook_LoadTimeObject(const char* line) {
+    int32 dupId = -1;
+    if (IsDuplicateModelLine(line, "LoadTimeObject", dupId)) return dupId;
+    return s_origLoadTimeObject ? s_origLoadTimeObject(line) : -1;
+}
+
+static int32 Hook_LoadWeaponObject(const char* line) {
+    int32 dupId = -1;
+    if (IsDuplicateModelLine(line, "LoadWeaponObject", dupId)) return dupId;
+    return s_origLoadWeaponObject ? s_origLoadWeaponObject(line) : -1;
+}
+
+static int32 Hook_LoadClumpObject(const char* line) {
+    int32 dupId = -1;
+    if (IsDuplicateModelLine(line, "LoadClumpObject", dupId)) return dupId;
+    return s_origLoadClumpObject ? s_origLoadClumpObject(line) : -1;
+}
+
 void CFileLoader::InjectHooks() {
     CHook::Redirect("_ZN11CFileLoader10LoadObjectEPKc", &CFileLoader::LoadObject);
     CHook::Redirect("_ZN11CFileLoader18LoadObjectInstanceEPKc", &CFileLoader::LoadObjectInstance1);
+    CHook::InlineHook("_ZN11CFileLoader14LoadTimeObjectEPKc", &Hook_LoadTimeObject, &s_origLoadTimeObject);
+    CHook::InlineHook("_ZN11CFileLoader16LoadWeaponObjectEPKc", &Hook_LoadWeaponObject, &s_origLoadWeaponObject);
+    CHook::InlineHook("_ZN11CFileLoader15LoadClumpObjectEPKc", &Hook_LoadClumpObject, &s_origLoadClumpObject);
 }
 
 CEntityGTA *CFileLoader::LoadObjectInstance(CFileObjectInstance *objInstance, const char *modelName) {
