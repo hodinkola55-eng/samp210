@@ -2054,17 +2054,13 @@ static void CStreaming__LoadCdDirectory_hook(const char* pName, int archiveId)
     CStreaming__LoadCdDirectory_orig(pName, archiveId);
 #if !VER_x32
     if (archiveId == 8 && pName) {
-        int garSlot = CHook::CallFunction<int>("_ZN9CColStore11FindColSlotEPKc", "gar_build");
         const auto& s5662 = CStreaming::ms_aInfoForModel[5662];
         const auto& s4985 = CStreaming::ms_aInfoForModel[4985];
-        uint64_t fh = CHook::CallFunction<uint64_t>("_ZN8CFileMgr8OpenFileEPKcS1_", pName, "rb");
-        FLog("AfterLoadCdDir[8]: gar_build slot=%d open=0x%lx 5662=(%u,%u,%u) 4985=(%u,%u,%u)",
-             garSlot, static_cast<unsigned long>(fh),
+        const auto& s5467 = CStreaming::ms_aInfoForModel[5467];
+        FLog("AfterLoadCdDir[8]: 5662=(%u,%u,%u) 4985=(%u,%u,%u) 5467=(%u,%u,%u)",
              static_cast<unsigned>(s5662.m_nImgId), s5662.m_nCdPosn, s5662.m_nCdSize,
-             static_cast<unsigned>(s4985.m_nImgId), s4985.m_nCdPosn, s4985.m_nCdSize);
-        if (fh) {
-            CHook::CallFunction<int>("_ZN8CFileMgr9CloseFileEy", fh);
-        }
+             static_cast<unsigned>(s4985.m_nImgId), s4985.m_nCdPosn, s4985.m_nCdSize,
+             static_cast<unsigned>(s5467.m_nImgId), s5467.m_nCdPosn, s5467.m_nCdSize);
     }
 #endif
 }
@@ -2103,9 +2099,49 @@ static void CColStore__LoadAllBoundingBoxes_hook()
 #endif
 }
 
+static uintptr_t (*CAnimManager__BlendAnimation_orig)(uintptr_t clump, int groupId, int animId, float blendDelta) = nullptr;
+static uintptr_t CAnimManager__BlendAnimation_hook(uintptr_t clump, int groupId, int animId, float blendDelta)
+{
+#if !VER_x32
+    if (!clump || groupId < 0 || groupId > 256) return 0;
+    uintptr_t* gotPtr = *reinterpret_cast<uintptr_t**>(g_libGTASA + 0x84DF30);
+    if (!gotPtr) return 0;
+    uintptr_t groupsBase = *gotPtr;
+    if (!groupsBase) return 0;
+    uintptr_t grp = groupsBase + static_cast<uintptr_t>(groupId) * 0x20u;
+    uintptr_t anims = *reinterpret_cast<uintptr_t*>(grp + 0x08);
+    int32_t numAnims = *reinterpret_cast<int32_t*>(grp + 0x10);
+    int32_t idOffset = *reinterpret_cast<int32_t*>(grp + 0x14);
+    if (!anims || numAnims <= 0 || animId < idOffset || animId >= idOffset + numAnims) {
+        return 0;
+    }
+#endif
+    return CAnimManager__BlendAnimation_orig(clump, groupId, animId, blendDelta);
+}
+
+static void RemoveStaleEngineCacheFiles()
+{
+    if (!g_pszStorage) return;
+    const char* rels[] = {
+        "MODELS/MINFO.BIN",
+        "models/minfo.bin",
+        "models/MINFO.BIN",
+        "CINFO.BIN",
+        "cinfo.bin",
+    };
+    for (const char* rel : rels) {
+        char p[512];
+        snprintf(p, sizeof(p), "%s%s", g_pszStorage, rel);
+        if (unlink(p) == 0) {
+            FLog("Removed stale engine cache file: %s", p);
+        }
+    }
+}
+
 void(*CStreaming__Init2)();
 void CStreaming__Init2_hook()
 {
+    RemoveStaleEngineCacheFiles();
     memset(g_cdDirLoaded, 0, sizeof(g_cdDirLoaded));
     CStreaming__Init2();
 #if !VER_x32
@@ -2438,6 +2474,13 @@ void InstallHooks()
     CHook::InlineHook("_ZN9CColStore7LoadColEiPhi", &CColStore__LoadCol_hook, &CColStore__LoadCol_orig);
     CHook::InlineHook("_ZN9CColStore20LoadAllBoundingBoxesEv", &CColStore__LoadAllBoundingBoxes_hook, &CColStore__LoadAllBoundingBoxes_orig);
     CHook::InlineHook("_ZN22TextureDatabaseRuntime15LoadFullTextureEj", &TextureDatabaseRuntime__LoadFullTexture_hook, &TextureDatabaseRuntime__LoadFullTexture_orig);
+    CHook::InlineHook("_ZN12CAnimManager14BlendAnimationEP7RpClump12AssocGroupId11AnimationIdf", &CAnimManager__BlendAnimation_hook, &CAnimManager__BlendAnimation_orig);
+#if !VER_x32
+    // Prevent stale MINFO.BIN / CINFO.BIN caches from poisoning model IDs and collision bounds across IMG changes
+    CHook::RET("_ZN21CModelInfoAccelerator3EndEPc");
+    CHook::RET("_ZN9CColAccel10startCacheEv");
+    CHook::RET("_ZN9CColAccel8endCacheEv");
+#endif
     CHook::InlineHook("_ZN6CWorld3AddEP7CEntity", &CWorld__Add_hook, &CWorld__Add_orig);
     CHook::InlineHook("_ZN9CRenderer21ShouldModelBeStreamedEP7CEntityRK7CVectorf", &CRenderer__ShouldModelBeStreamed_hook, &CRenderer__ShouldModelBeStreamed_orig);
 
