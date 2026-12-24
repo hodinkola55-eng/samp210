@@ -13,6 +13,7 @@
 
 #include "../main.h"
 #include "../settings.h"
+#include "game.h"
 #include "../net/netgame.h"
 #include "../vendor/armhook/patch.h"
 #include "Coronas.h"
@@ -792,8 +793,8 @@ void RenderSvetoforCorona(CEntityGTA* pEntity) {
     } else {
         float h = pEntity->m_placement.m_fHeading;
         float cs = cosf(h), sn = sinf(h);
-        right = {cs, sn, 0.0f};
-        fwd   = {-sn, cs, 0.0f};
+        right = CVector(cs, sn, 0.0f);
+        fwd   = CVector(-sn, cs, 0.0f);
     }
 
     // Perpendicular intersections show opposite lights (0=cars1, 1=cars2)
