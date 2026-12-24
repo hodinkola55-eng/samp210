@@ -1770,8 +1770,19 @@ static bool CdStreamRead_hook(int streamId, void* lpBuffer, uint32_t offsetAndHa
     if (streamId < 0 || streamId > 1 || !lpBuffer || imgIdx >= TOTAL_IMG_ARCHIVES || sectorCount == 0 || (bufSectors > 0 && sectorCount > maxSectors)) {
         static std::atomic<int> s_badCd{0};
         if (s_badCd.fetch_add(1) < 20) {
-            FLog("CdStreamRead GUARD: ch=%d buf=%p img=%u off=%u sec=%u bufSec=%d maxSec=%u",
-                 streamId, lpBuffer, imgIdx, secOff, sectorCount, bufSectors, maxSectors);
+            uintptr_t lr = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - g_libGTASA;
+            int m0 = -1, m1 = -1, st = -1;
+            uint32_t chOff = 0, chSec = 0;
+            if (streamId >= 0 && streamId <= 1) {
+                const auto& ch = CStreaming::ms_channel[streamId];
+                m0 = ch.modelIds[0];
+                m1 = ch.modelIds[1];
+                st = static_cast<int>(ch.LoadStatus);
+                chOff = static_cast<uint32_t>(ch.offsetAndHandle);
+                chSec = static_cast<uint32_t>(ch.sectorCount);
+            }
+            FLog("CdStreamRead GUARD: lr=0x%lx ch=%d buf=%p img=%u off=%u sec=%u bufSec=%d maxSec=%u chState=%d m0=%d m1=%d chOff=%u chSec=%u",
+                 static_cast<unsigned long>(lr), streamId, lpBuffer, imgIdx, secOff, sectorCount, bufSectors, maxSectors, st, m0, m1, chOff, chSec);
         }
         return false;
     }
@@ -2016,8 +2027,46 @@ static void CStreaming__LoadCdDirectory_hook(const char* pName, int archiveId)
     if (archiveId >= 0 && archiveId < static_cast<int>(TOTAL_IMG_ARCHIVES)) {
         g_cdDirLoaded[archiveId] = true;
     }
-    FLog("LoadCdDirectory[%d]: %s", archiveId, pName ? pName : "null");
+    if (pName && g_pszStorage) {
+        char rel[256]{};
+        for (size_t k = 0; pName[k] && k < sizeof(rel) - 1; k++) {
+            rel[k] = (pName[k] == '\\') ? '/' : static_cast<char>(tolower(static_cast<unsigned char>(pName[k])));
+        }
+        char full[512]{};
+        snprintf(full, sizeof(full), "%s%s", g_pszStorage, rel);
+        FILE* fp = fopen(full, "rb");
+        if (!fp) {
+            FLog("LoadCdDirectory[%d]: %s (fopen FAIL: %s)", archiveId, pName, full);
+        } else {
+            fseek(fp, 0, SEEK_END);
+            long fsz = ftell(fp);
+            fseek(fp, 0, SEEK_SET);
+            char fourcc[5]{};
+            uint32_t cnt = 0;
+            size_t r1 = fread(fourcc, 1, 4, fp);
+            size_t r2 = fread(&cnt, 4, 1, fp);
+            fclose(fp);
+            FLog("LoadCdDirectory[%d]: %s (disk=%ld r=%zu/%zu hdr=%.4s n=%u)", archiveId, pName, fsz, r1, r2, fourcc, cnt);
+        }
+    } else {
+        FLog("LoadCdDirectory[%d]: %s", archiveId, pName ? pName : "null");
+    }
     CStreaming__LoadCdDirectory_orig(pName, archiveId);
+#if !VER_x32
+    if (archiveId == 8 && pName) {
+        int garSlot = CHook::CallFunction<int>("_ZN9CColStore11FindColSlotEPKc", "gar_build");
+        const auto& s5662 = CStreaming::ms_aInfoForModel[5662];
+        const auto& s4985 = CStreaming::ms_aInfoForModel[4985];
+        uint64_t fh = CHook::CallFunction<uint64_t>("_ZN8CFileMgr8OpenFileEPKcS1_", pName, "rb");
+        FLog("AfterLoadCdDir[8]: gar_build slot=%d open=0x%lx 5662=(%u,%u,%u) 4985=(%u,%u,%u)",
+             garSlot, static_cast<unsigned long>(fh),
+             static_cast<unsigned>(s5662.m_nImgId), s5662.m_nCdPosn, s5662.m_nCdSize,
+             static_cast<unsigned>(s4985.m_nImgId), s4985.m_nCdPosn, s4985.m_nCdSize);
+        if (fh) {
+            CHook::CallFunction<int>("_ZN8CFileMgr9CloseFileEy", fh);
+        }
+    }
+#endif
 }
 
 static bool (*CColStore__LoadCol_orig)(int colSlot, uint8_t* data, int size) = nullptr;
@@ -2035,13 +2084,21 @@ static void CColStore__LoadAllBoundingBoxes_hook()
 {
     CColStore__LoadAllBoundingBoxes_orig();
 #if !VER_x32
-    const int ids[4] = { 5662, 5663, 4985, 5440 };
+    const int ids[6] = { 5662, 5663, 4985, 5440, 455, 180 };
     for (int id : ids) {
         CBaseModelInfo* mi = CModelInfo::GetModelInfo(id);
         uintptr_t col = mi ? *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(mi) + 0x30) : 0;
         const auto& si = CStreaming::ms_aInfoForModel[id];
         FLog("AfterLoadBB model=%d img=%u pos=%u sz=%u mi=%p col=0x%lx",
              id, static_cast<unsigned>(si.m_nImgId), si.m_nCdPosn, si.m_nCdSize, mi, static_cast<unsigned long>(col));
+    }
+    int anom = 0;
+    for (int i = 0; i < RESOURCE_ID_TOTAL && anom < 15; i++) {
+        const auto& si = CStreaming::ms_aInfoForModel[i];
+        if (si.m_nCdSize > 0 && (si.m_nCdPosn == 30001u || si.m_nCdSize > 4000u || si.m_nImgId >= TOTAL_IMG_ARCHIVES)) {
+            FLog("StreamingInfo ANOM id=%d img=%u pos=%u sz=%u", i, static_cast<unsigned>(si.m_nImgId), si.m_nCdPosn, si.m_nCdSize);
+            anom++;
+        }
     }
 #endif
 }

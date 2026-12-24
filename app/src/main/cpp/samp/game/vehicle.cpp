@@ -24,8 +24,10 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
 		(iType != TRAIN_FREIGHT) &&
 		(iType != TRAIN_TRAM)) {
 
-        if (!CStreaming::TryLoadModel(iType))
-            throw std::runtime_error("Model not loaded");
+        if (!CStreaming::TryLoadModel(iType)) {
+            FLog("CVehicle: model %d not loaded, skip spawn", iType);
+            return;
+        }
 
 		ScriptCommand(&create_car, iType, fX, fY, fZ, &m_dwGTAId);
 		ScriptCommand(&set_car_z_angle, m_dwGTAId, fRotation);
@@ -69,19 +71,14 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
 			dwDirection = 1;
 		}
 
-        if (!CStreaming::TryLoadModel(TRAIN_PASSENGER_LOCO))
-            throw std::runtime_error("Model not loaded");
-
-        if (!CStreaming::TryLoadModel(TRAIN_PASSENGER))
-            throw std::runtime_error("Model not loaded");
-
-        if (!CStreaming::TryLoadModel(TRAIN_FREIGHT_LOCO))
-            throw std::runtime_error("Model not loaded");
-
-        if (!CStreaming::TryLoadModel(TRAIN_FREIGHT))
-            throw std::runtime_error("Model not loaded");
-        if (!CStreaming::TryLoadModel(TRAIN_TRAM))
-            throw std::runtime_error("Model not loaded");
+        if (!CStreaming::TryLoadModel(TRAIN_PASSENGER_LOCO) ||
+            !CStreaming::TryLoadModel(TRAIN_PASSENGER) ||
+            !CStreaming::TryLoadModel(TRAIN_FREIGHT_LOCO) ||
+            !CStreaming::TryLoadModel(TRAIN_FREIGHT) ||
+            !CStreaming::TryLoadModel(TRAIN_TRAM)) {
+            FLog("CVehicle: train model not loaded, skip spawn");
+            return;
+        }
 
 		ScriptCommand(&create_train, iType, fX, fY, fZ, dwDirection, &m_dwGTAId);
 		m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);

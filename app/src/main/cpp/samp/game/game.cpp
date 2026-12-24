@@ -478,6 +478,10 @@ CVehicle* CGame::NewVehicle(int iVehicleType, float fX, float fY, float fZ, floa
 	}
 
 	CVehicle* pNewVehicle = new CVehicle(iVehicleType, fX, fY, fZ, fRotation, bPreloaded, bAddSiren);
+	if (pNewVehicle && !pNewVehicle->m_pVehicle) {
+		delete pNewVehicle;
+		return nullptr;
+	}
 
 	return pNewVehicle;
 }

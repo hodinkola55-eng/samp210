@@ -23,26 +23,30 @@
 extern UI *pUI;
 
 bool CStreaming::TryLoadModel(int modelId) {
-    FLog("TryLoadModel %d", modelId);
-    if(!CStreaming::GetInfo(modelId).IsLoaded()) {
-        FLog("TryLoadModel 1");
+    if (modelId < 0 || modelId >= RESOURCE_ID_TOTAL) {
+        return false;
+    }
+    CStreamingInfo& info = CStreaming::GetInfo(modelId);
+    if (!info.IsLoaded()) {
+        if (!info.HasCdPosnAndSize()) {
+            FLog("TryLoadModel %d: missing in IMGs, skip", modelId);
+            return false;
+        }
+        FLog("TryLoadModel %d (img=%u pos=%u sz=%u)", modelId, static_cast<unsigned>(info.m_nImgId), info.m_nCdPosn, info.m_nCdSize);
         CStreaming::RequestModel(modelId, STREAMING_GAME_REQUIRED | STREAMING_KEEP_IN_MEMORY);
-        FLog("TryLoadModel 11");
         CStreaming::LoadAllRequestedModels(false);
-        FLog("TryLoadModel 2");
         uint32 count = 0;
-        while (!CStreaming::GetInfo(modelId).IsLoaded()) {
+        while (!info.IsLoaded()) {
             count++;
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
-            if (count > 30) {
-                pUI->chat()->addDebugMessage("{ff0000} Error loading model %d", modelId);
+            if (count > 16) {
+                FLog("TryLoadModel %d: timeout", modelId);
+                if (pUI && pUI->chat()) pUI->chat()->addDebugMessage("{ff0000} Error loading model %d", modelId);
                 return false;
             }
         }
-        FLog("TryLoadModel 3");
     }
-    FLog("TryLoadModel 4");
     return true;
 }
 
