@@ -1446,47 +1446,48 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
     snprintf(path, sizeof(path), "%s%s", g_pszStorage, r1);
     size_t r1Len = strlen(r1);
 
+    auto pickPath = [&](const char* sampRel, const char* dataRel, const char* logName) {
+        snprintf(path, sizeof(path), "%s%s", g_pszStorage, sampRel);
+        if (access(path, F_OK) != 0 && dataRel) {
+            snprintf(path, sizeof(path), "%s%s", g_pszStorage, dataRel);
+        }
+        FLog("Loading %s (%s)..", logName, path);
+    };
+
     // ----------------------------
-    if(r1Len >= 12 && !strncmp(r1+12, "mainV1.scm", 10))
+    if(r1Len >= 12 && !strncasecmp(r1+12, "mainV1.scm", 10))
     {
-        snprintf(path, sizeof(path), "%sSAMP/main.scm", g_pszStorage);
-        FLog("Loading %s", path);
+        pickPath("SAMP/main.scm", "data/script/mainV1.scm", "main.scm");
     }
     // ----------------------------
-    if(r1Len >= 12 && !strncmp(r1+12, "SCRIPTV1.IMG", 12))
+    if(r1Len >= 12 && (!strncasecmp(r1+12, "SCRIPTV1.IMG", 12) || !strncasecmp(r1+12, "SCRIPT.IMG", 10)))
     {
-        snprintf(path, sizeof(path), "%sSAMP/script.img", g_pszStorage);
-        FLog("Loading script.img..");
+        pickPath("SAMP/script.img", "data/script/scriptv1.img", "script.img");
     }
     // ----------------------------
-    if(!strncmp(r1, "DATA/PEDS.IDE", 13))
+    if(!strncasecmp(r1, "DATA/PEDS.IDE", 13))
     {
-        snprintf(path, sizeof(path), "%sSAMP/peds.ide", g_pszStorage);
-        FLog("Loading peds.ide..");
+        pickPath("SAMP/peds.ide", "data/peds.ide", "peds.ide");
     }
     // ----------------------------
-    if(!strncmp(r1, "DATA/VEHICLES.IDE", 17))
+    if(!strncasecmp(r1, "DATA/VEHICLES.IDE", 17))
     {
-        snprintf(path, sizeof(path), "%sSAMP/vehicles.ide", g_pszStorage);
-        FLog("Loading vehicles.ide..");
+        pickPath("SAMP/vehicles.ide", "data/vehicles.ide", "vehicles.ide");
     }
 
-    if (!strncmp(r1, "DATA/GTA.DAT", 12))
+    if (!strncasecmp(r1, "DATA/GTA.DAT", 12))
     {
-        snprintf(path, sizeof(path), "%sSAMP/gta.dat", g_pszStorage);
-        FLog("Loading gta.dat..");
+        pickPath("SAMP/gta.dat", "data/gta.dat", "gta.dat");
     }
 
-    if (!strncmp(r1, "DATA/HANDLING.CFG", 17))
+    if (!strncasecmp(r1, "DATA/HANDLING.CFG", 17))
     {
-        snprintf(path, sizeof(path), "%sSAMP/handling.cfg", g_pszStorage);
-        FLog("Loading handling.cfg..");
+        pickPath("SAMP/handling.cfg", "data/handling.cfg", "handling.cfg");
     }
 
-    if (!strncmp(r1, "DATA/WEAPON.DAT", 15))
+    if (!strncasecmp(r1, "DATA/WEAPON.DAT", 15))
     {
-        snprintf(path, sizeof(path), "%sSAMP/weapon.dat", g_pszStorage);
-        FLog("Loading weapon.dat..");
+        pickPath("SAMP/weapon.dat", "data/weapon.dat", "weapon.dat");
     }
 
     if (!strncmp(r1, "DATA/FONTS.DAT", 15))

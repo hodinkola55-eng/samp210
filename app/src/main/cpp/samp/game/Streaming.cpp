@@ -15,6 +15,7 @@
 #include "Camera.h"
 #include "Renderer.h"
 #include <algorithm>
+#include <cctype>
 #include <functional>
 #include <vector>
 #include <iostream>
@@ -225,7 +226,12 @@ void CStreaming::InjectHooks() {
     CHook::Write(g_libGTASA + (VER_x32 ? 0x00677DD0 : 0x84DBD0), &CStreaming::ms_aInfoForModel);
 
     CHook::Redirect("_ZN10CStreaming13InitImageListEv", &CStreaming::InitImageList);
+    CHook::Redirect("_ZN10CStreaming14AddImageToListEPKcb", &CStreaming::AddImageToList);
     CHook::Redirect("_ZN10CStreaming12MakeSpaceForEi", &CStreaming::MakeSpaceFor);
+#if !VER_x32
+    // Extend CStreaming::LoadCdDirectory() loop from 8 slots (cmp x19, #0x6) to 32 slots (cmp x19, #0x1e)
+    CHook::WriteMemory(g_libGTASA + 0x5578BC, (uintptr_t)"\x7f\x7a\x00\xf1", 4);
+#endif
     //CHook::Redirect("_ZN10CStreaming22LoadAllRequestedModelsEb", &CStreaming::LoadAllRequestedModels);
 }
 
@@ -238,14 +244,65 @@ int CStreaming::AddImageToList(char const* pFileName, bool bNotPlayerImg) {
     }
 
     if (fileIndex >= TOTAL_IMG_ARCHIVES) {
-        assert("AddImageToList");
+        FLog("CStreaming::AddImageToList: archive list full (%u), skipping %s", TOTAL_IMG_ARCHIVES, pFileName);
+        return 0;
     }
 
     // free slot found, load the IMG file
     strcpy(ms_files[fileIndex].m_szName, pFileName);
     ms_files[fileIndex].m_StreamHandle = CdStreamOpen(pFileName);
     ms_files[fileIndex].m_bNotPlayerImg = bNotPlayerImg;
+    FLog("CStreaming::AddImageToList[%d]: %s (handle=0x%x)", fileIndex, pFileName, ms_files[fileIndex].m_StreamHandle);
     return fileIndex;
+}
+
+static bool TryAddImgsFromTexdbList() {
+    if (!g_pszStorage) return false;
+    char listPath[512];
+    snprintf(listPath, sizeof(listPath), "%stexdb/texdb.list", g_pszStorage);
+    FILE* f = fopen(listPath, "rb");
+    if (!f) return false;
+
+    int added = 0;
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        char* p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '\0' || *p == '#' || *p == '\r' || *p == '\n') continue;
+
+        char name[64]{};
+        int hasImg = 0, hasTex = 0, loadFlag = 0;
+        unsigned int fmt = 0x6;
+        if (sscanf(p, "%63[^;];%d;%d;%x;%d", name, &hasImg, &hasTex, &fmt, &loadFlag) >= 5) {
+            // trim trailing whitespace in name
+            size_t n = strlen(name);
+            while (n > 0 && (name[n - 1] == ' ' || name[n - 1] == '\t')) name[--n] = '\0';
+            if (n == 0 || !hasImg || !loadFlag) continue;
+
+            // verify file exists (check lower and upper case)
+            char imgDisk[512];
+            snprintf(imgDisk, sizeof(imgDisk), "%stexdb/%s.img", g_pszStorage, name);
+            if (access(imgDisk, F_OK) != 0) {
+                char upperName[64]{};
+                for (size_t i = 0; i < n && i < 63; i++) upperName[i] = static_cast<char>(toupper(static_cast<unsigned char>(name[i])));
+                snprintf(imgDisk, sizeof(imgDisk), "%sTEXDB/%s.IMG", g_pszStorage, upperName);
+                if (access(imgDisk, F_OK) != 0) {
+                    FLog("texdb.list: IMG missing, skip %s", name);
+                    continue;
+                }
+            }
+
+            char imgGta[128];
+            char upperName[64]{};
+            for (size_t i = 0; i < n && i < 63; i++) upperName[i] = static_cast<char>(toupper(static_cast<unsigned char>(name[i])));
+            snprintf(imgGta, sizeof(imgGta), "TEXDB\\%s.IMG", upperName);
+            CStreaming::AddImageToList(imgGta, true);
+            added++;
+        }
+    }
+    fclose(f);
+    FLog("CStreaming::InitImageList: loaded %d IMG archives from texdb.list", added);
+    return added > 0;
 }
 
 void CStreaming::InitImageList() {
@@ -257,13 +314,13 @@ void CStreaming::InitImageList() {
 #if VER_SAMP
     CStreaming::AddImageToList("TEXDB\\GTA3.IMG", true);
     CStreaming::AddImageToList("TEXDB\\GTA_INT.IMG", true);
-//    CStreaming::AddImageToList("TEXDB\\SAMP.IMG", true);
-//    CStreaming::AddImageToList("TEXDB\\SAMPCOL.IMG", true);
 #else
-    CStreaming::AddImageToList("TEXDB\\GTA3.IMG", true);
-    CStreaming::AddImageToList("TEXDB\\GTA_INT.IMG", true);
-    CStreaming::AddImageToList("TEXDB\\SAMP.IMG", true);
-    CStreaming::AddImageToList("TEXDB\\SAMPCOL.IMG", true);
+    if (!TryAddImgsFromTexdbList()) {
+        CStreaming::AddImageToList("TEXDB\\GTA3.IMG", true);
+        CStreaming::AddImageToList("TEXDB\\GTA_INT.IMG", true);
+        CStreaming::AddImageToList("TEXDB\\SAMP.IMG", true);
+        CStreaming::AddImageToList("TEXDB\\SAMPCOL.IMG", true);
+    }
 #endif
 }
 

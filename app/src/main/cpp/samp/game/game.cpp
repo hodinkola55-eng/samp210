@@ -14,6 +14,8 @@
 #include "game/Models/ModelInfo.h"
 #include "game/Collision/Collision.h"
 #include "World.h"
+#include <strings.h>
+#include <unistd.h>
 
 void ApplySAMPPatchesInGame();
 void InitScripting();
@@ -667,25 +669,55 @@ bool CGame::InitialiseRenderWare() {
     TextureDatabaseRuntime::Load("player", false, TextureDatabaseFormat::DF_PVR);
     TextureDatabaseRuntime::Load("menu", false, TextureDatabaseFormat::DF_PVR);
 #else
-    TextureDatabaseRuntime::Load("samp", false, TextureDatabaseFormat::DF_Default);
-    TextureDatabaseRuntime::Load("mobile", false, TextureDatabaseFormat::DF_Default);
-    TextureDatabaseRuntime::Load("txd", false, TextureDatabaseFormat::DF_Default);
-    TextureDatabaseRuntime::Load("gta3", false, TextureDatabaseFormat::DF_Default);
-    TextureDatabaseRuntime::Load("gta_int", false, TextureDatabaseFormat::DF_Default);
-    TextureDatabaseRuntime::Load("player", false, TextureDatabaseFormat::DF_PVR);
-    TextureDatabaseRuntime::Load("menu", false, TextureDatabaseFormat::DF_PVR);
-    //TextureDatabaseRuntime::Load("cutscene", false, TextureDatabaseFormat::DF_Default);
+    auto LoadTexDbsFromList = [&]() -> bool {
+        if (!g_pszStorage) return false;
+        char listPath[512];
+        snprintf(listPath, sizeof(listPath), "%stexdb/texdb.list", g_pszStorage);
+        FILE* f = fopen(listPath, "rb");
+        if (!f) return false;
 
-    /*TextureDatabaseRuntime* radar = TextureDatabaseRuntime::Load("radar", false, TextureDatabaseFormat::DF_ETC);
-    TextureDatabaseRuntime::Register(radar);
+        int loaded = 0;
+        bool hasPlayer = false;
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            char* p = line;
+            while (*p == ' ' || *p == '\t') p++;
+            if (*p == '\0' || *p == '#' || *p == '\r' || *p == '\n') continue;
 
-    //skins
-    TextureDatabaseRuntime* skins = TextureDatabaseRuntime::Load("skins", false, TextureDatabaseFormat::DF_ETC);
-    TextureDatabaseRuntime::Register(skins);
+            char name[64]{};
+            int hasImg = 0, hasTex = 0, loadFlag = 0;
+            unsigned int fmt = 0x6;
+            if (sscanf(p, "%63[^;];%d;%d;%x;%d", name, &hasImg, &hasTex, &fmt, &loadFlag) >= 5) {
+                size_t n = strlen(name);
+                while (n > 0 && (name[n - 1] == ' ' || name[n - 1] == '\t')) name[--n] = '\0';
+                if (n == 0 || !hasTex || !loadFlag) continue;
+                if (!strcasecmp(name, "player")) hasPlayer = true;
+                auto dbFmt = static_cast<TextureDatabaseFormat>(fmt <= 0x7 ? fmt : 0x6);
+                FLog("texdb.list: loading texture db '%s' (fmt=0x%x)", name, fmt);
+                TextureDatabaseRuntime::Load(name, false, dbFmt);
+                loaded++;
+            }
+        }
+        fclose(f);
+        if (loaded > 0 && !hasPlayer) {
+            char pvrCheck[512];
+            snprintf(pvrCheck, sizeof(pvrCheck), "%stexdb/player/player.pvr.tmb", g_pszStorage);
+            if (access(pvrCheck, F_OK) == 0) {
+                TextureDatabaseRuntime::Load("player", false, TextureDatabaseFormat::DF_PVR);
+            }
+        }
+        return loaded > 0;
+    };
 
-    // cars
-    TextureDatabaseRuntime* cars = TextureDatabaseRuntime::Load("cars", false, TextureDatabaseFormat::DF_ETC);
-    TextureDatabaseRuntime::Register(cars);*/
+    if (!LoadTexDbsFromList()) {
+        TextureDatabaseRuntime::Load("samp", false, TextureDatabaseFormat::DF_Default);
+        TextureDatabaseRuntime::Load("mobile", false, TextureDatabaseFormat::DF_Default);
+        TextureDatabaseRuntime::Load("txd", false, TextureDatabaseFormat::DF_Default);
+        TextureDatabaseRuntime::Load("gta3", false, TextureDatabaseFormat::DF_Default);
+        TextureDatabaseRuntime::Load("gta_int", false, TextureDatabaseFormat::DF_Default);
+        TextureDatabaseRuntime::Load("player", false, TextureDatabaseFormat::DF_PVR);
+        TextureDatabaseRuntime::Load("menu", false, TextureDatabaseFormat::DF_PVR);
+    }
 #endif
 
 
