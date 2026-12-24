@@ -1948,6 +1948,22 @@ static void CWorld__Add_hook(CEntityGTA* entity)
     CWorld__Add_orig(entity);
 }
 
+static bool (*CRenderer__ShouldModelBeStreamed_orig)(CEntityGTA* entity, const CVector& pos, float farClip) = nullptr;
+static bool CRenderer__ShouldModelBeStreamed_hook(CEntityGTA* entity, const CVector& pos, float farClip)
+{
+#if !VER_x32
+    if (!entity) return false;
+    int32_t mid = entity->GetModelId();
+    if (mid >= 0 && mid < TOTAL_DFF_MODEL_IDS) {
+        CBaseModelInfo* mi = CModelInfo::GetModelInfo(mid);
+        if (!mi || *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(mi) + 0x30) == 0) {
+            return false;
+        }
+    }
+#endif
+    return CRenderer__ShouldModelBeStreamed_orig(entity, pos, farClip);
+}
+
 void(*CStreaming__Init2)();
 void CStreaming__Init2_hook()
 {
@@ -2264,6 +2280,7 @@ void InstallHooks()
     CHook::InlineHook("_ZN10CStreaming5Init2Ev", &CStreaming__Init2_hook, &CStreaming__Init2);
     CHook::InlineHook("_ZN22TextureDatabaseRuntime15LoadFullTextureEj", &TextureDatabaseRuntime__LoadFullTexture_hook, &TextureDatabaseRuntime__LoadFullTexture_orig);
     CHook::InlineHook("_ZN6CWorld3AddEP7CEntity", &CWorld__Add_hook, &CWorld__Add_orig);
+    CHook::InlineHook("_ZN9CRenderer21ShouldModelBeStreamedEP7CEntityRK7CVectorf", &CRenderer__ShouldModelBeStreamed_hook, &CRenderer__ShouldModelBeStreamed_orig);
 
 /*#if VER_x32
     CHook::InstallPLT( g_libGTASA + 0x66F3D4, &mpg123_param_hook, &mpg123_param);

@@ -229,7 +229,9 @@ void CStreaming::InjectHooks() {
     CHook::Redirect("_ZN10CStreaming14AddImageToListEPKcb", &CStreaming::AddImageToList);
     CHook::Redirect("_ZN10CStreaming12MakeSpaceForEi", &CStreaming::MakeSpaceFor);
 #if !VER_x32
-    // Extend CStreaming::LoadCdDirectory() loop from 8 slots (cmp x19, #0x6) to 32 slots (cmp x19, #0x1e)
+    // Extend BOTH CStreaming::Init2() inlined loop (0x55768C) and LoadCdDirectory() (0x5578BC)
+    // from 8 slots (cmp x19, #0x6) to 32 slots (cmp x19, #0x1e) so NEW_BUILD.IMG [8], SCRIPTV1 [9], paths [10] load!
+    CHook::WriteMemory(g_libGTASA + 0x55768C, (uintptr_t)"\x7f\x7a\x00\xf1", 4);
     CHook::WriteMemory(g_libGTASA + 0x5578BC, (uintptr_t)"\x7f\x7a\x00\xf1", 4);
 #endif
     //CHook::Redirect("_ZN10CStreaming22LoadAllRequestedModelsEb", &CStreaming::LoadAllRequestedModels);
