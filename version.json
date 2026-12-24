@@ -1,8 +1,8 @@
 {
-  "version_code": 125,
-  "version_name": "0.9.1.1",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.1.1/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.1.1 (хотфикс краша):\n• Исправлен краш SIGABRT (__read_chk) в TextureDatabaseRuntime::LoadFullTexture при обращении к отсутствующим (0xFFFFFFFF) или битым записям текстур\n• Включены все правки v0.9.1.0: фикс пропадания миникарты/HUD после закрытия карты, расширенный лимит памяти текстур 64–192 МБ и инкрементальный кэш",
+  "version_code": 126,
+  "version_name": "0.9.2.0",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.2.0/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.2.0:\n• Добавлен 3D-скайбокс из Skysmart (день / закат / ночь с плавным переходом и движением облаков на Высокой/Ультра), не затрагивающий персонажей и depth-буфер\n• Включена глобальная анизотропная фильтрация (×1 / ×4 / ×8 / ×16 по пресету) — чёткие дороги и стены вдалеке\n• Точечно улучшен пиксельный шейдер RQShader: выраженнее глянец отражений на машинах и мягкая цветокоррекция без засветов (вертексный шейдер, discard и альфа не тронуты)\n• Возвращены безопасные статические тени (CShadows::RenderStaticShadows)",
   "force_update": true,
   "cache_version": 2,
   "cache_size_mb": 916,
