@@ -2480,6 +2480,11 @@ void InstallHooks()
     CHook::RET("_ZN21CModelInfoAccelerator3EndEPc");
     CHook::RET("_ZN9CColAccel10startCacheEv");
     CHook::RET("_ZN9CColAccel8endCacheEv");
+    CHook::RET("_ZN9CColAccel9addColDefE6ColDef");
+    CHook::RET("_ZN9CColAccel11addCacheColEiRK9CColModel");
+    CHook::RET("_ZN9CColAccel12addIPLEntityEPP7CEntityii");
+    CHook::RET("_ZN9CColAccel15cacheIPLSectionEPP7CEntityi");
+    CHook::RET("_ZN9CColAccel9setIplDefEi6IplDef");
 #endif
     CHook::InlineHook("_ZN6CWorld3AddEP7CEntity", &CWorld__Add_hook, &CWorld__Add_orig);
     CHook::InlineHook("_ZN9CRenderer21ShouldModelBeStreamedEP7CEntityRK7CVectorf", &CRenderer__ShouldModelBeStreamed_hook, &CRenderer__ShouldModelBeStreamed_orig);
