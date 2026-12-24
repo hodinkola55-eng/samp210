@@ -85,6 +85,14 @@ int32 CFileLoader::LoadObject(const char* line) {
         }
     }
 
+    if (modelId < 0 || modelId >= TOTAL_DFF_MODEL_IDS) {
+        return -1;
+    }
+    if (CModelInfo::ms_modelInfoPtrs[modelId] != nullptr) {
+        FLog("CFileLoader::LoadObject: duplicate modelId=%d (%s), keeping existing", modelId, modelName);
+        return modelId;
+    }
+
     sItemDefinitionFlags flags(nFlags);
     const auto mi = flags.bIsDamageable ? reinterpret_cast<CAtomicModelInfo *>(CModelInfo::AddDamageAtomicModel(modelId)) : CModelInfo::AddAtomicModel(modelId);
     mi->m_fDrawDistance = fDrawDist;

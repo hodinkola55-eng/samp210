@@ -1927,6 +1927,27 @@ static uint32_t TextureDatabaseRuntime__LoadFullTexture_hook(uintptr_t thiz, uin
     return TextureDatabaseRuntime__LoadFullTexture_orig(thiz, index);
 }
 
+static void (*CWorld__Add_orig)(CEntityGTA* entity) = nullptr;
+static void CWorld__Add_hook(CEntityGTA* entity)
+{
+#if !VER_x32
+    if (!entity) return;
+    int32_t mid = entity->GetModelId();
+    if (mid >= 0 && mid < TOTAL_DFF_MODEL_IDS) {
+        CBaseModelInfo* mi = CModelInfo::GetModelInfo(mid);
+        if (!mi || *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(mi) + 0x30) == 0) {
+            static int s_skipCnt = 0;
+            if (s_skipCnt < 40) {
+                FLog("CWorld::Add: skip entity with null col/model (model=%d, mi=%p)", mid, mi);
+                s_skipCnt++;
+            }
+            return;
+        }
+    }
+#endif
+    CWorld__Add_orig(entity);
+}
+
 void(*CStreaming__Init2)();
 void CStreaming__Init2_hook()
 {
@@ -2242,6 +2263,7 @@ void InstallHooks()
 
     CHook::InlineHook("_ZN10CStreaming5Init2Ev", &CStreaming__Init2_hook, &CStreaming__Init2);
     CHook::InlineHook("_ZN22TextureDatabaseRuntime15LoadFullTextureEj", &TextureDatabaseRuntime__LoadFullTexture_hook, &TextureDatabaseRuntime__LoadFullTexture_orig);
+    CHook::InlineHook("_ZN6CWorld3AddEP7CEntity", &CWorld__Add_hook, &CWorld__Add_orig);
 
 /*#if VER_x32
     CHook::InstallPLT( g_libGTASA + 0x66F3D4, &mpg123_param_hook, &mpg123_param);
