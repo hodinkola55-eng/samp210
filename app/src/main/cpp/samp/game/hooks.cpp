@@ -1723,62 +1723,65 @@ bool RwResourcesFreeResEntry_hook(void* entry)
     return result;
 }
 
-static uint32_t dwRLEDecompressSourceSize = 0;
+static thread_local size_t t_rleSourceSize = 0;
+static thread_local size_t t_rleExactOverride = 0;
+static thread_local bool t_inLoadFullTexture = false;
 
 size_t (*OS_FileRead)(OSFile a1, void *buffer, size_t numBytes);
 size_t OS_FileRead_hook(OSFile a1, void *buffer, size_t numBytes)
 {
-    dwRLEDecompressSourceSize = numBytes;
-
+    t_rleSourceSize = numBytes;
     return OS_FileRead(a1, buffer, numBytes);
 }
 
 void (*RLEDecompress)(uint8_t* pDest, size_t uiDestSize, uint8_t const* pSrc, size_t uiSegSize, uint32_t uiEscape);
 void RLEDecompress_hook(uint8_t* pDest, size_t uiDestSize, const uint8_t* pSrc, size_t uiSegSize, uint32_t uiEscape) {
-
     if (!pDest || !pSrc || uiDestSize == 0 || uiSegSize == 0) {
-        // Обработка некорректных входных данных или размеров
-        // Здесь можно сгенерировать исключение или вернуть код ошибки
+        return;
+    }
+
+    const size_t srcLen = (t_inLoadFullTexture && t_rleExactOverride > 0) ? t_rleExactOverride : t_rleSourceSize;
+    if (srcLen == 0) {
         return;
     }
 
     const uint8_t* pTempSrc = pSrc;
     const uint8_t* const pEndOfDest = pDest + uiDestSize;
-    const uint8_t* const pEndOfSrc = pSrc + dwRLEDecompressSourceSize; // Предполагается, что dwRLEDecompressSourceSize определено правильно
+    const uint8_t* const pEndOfSrc = pSrc + srcLen;
 
-    try {
-        while (pDest < pEndOfDest && pTempSrc < pEndOfSrc) {
-            if (*pTempSrc == uiEscape) {
-                if (pTempSrc + 1 >= pEndOfSrc || pTempSrc[1] == 0 || pTempSrc + 2 + uiSegSize > pEndOfSrc) {
-                    // Обработка ошибки, неверное значение ucCurSeg или недостаточно данных в исходном буфере
-                    throw std::runtime_error("rled error 1");
-                }
-
-                uint8_t ucCurSeg = pTempSrc[1];
-                while (ucCurSeg--) {
-                    if (pDest + uiSegSize > pEndOfDest) {
-                        // Обработка ошибки, недостаточно места в целевом буфере
-                        throw std::runtime_error("rled error 2");
-                    }
-                    memcpy(pDest, pTempSrc + 2, uiSegSize);
-                    pDest += uiSegSize;
-                }
-                pTempSrc += 2 + uiSegSize;
-            } else {
-                if (pDest + uiSegSize > pEndOfDest || pTempSrc + uiSegSize > pEndOfSrc) {
-                    // Обработка ошибки, недостаточно данных в исходном буфере или недостаточно места в целевом буфере
-                    throw std::runtime_error("rled error 3");
-                }
-                memcpy(pDest, pTempSrc, uiSegSize);
-                pDest += uiSegSize;
-                pTempSrc += uiSegSize;
+    // Safe bounds-checked RLE decode:
+    //  - Atrium DXT5 textures omit the trailing 2x2 and 1x1 mips (32B shorter than GetTotalSize()).
+    //  - Stopping cleanly at pEndOfSrc avoids both bogus "rled error 3" logs and OOB SIGSEGV.
+    while (pDest < pEndOfDest && pTempSrc < pEndOfSrc) {
+        if (*pTempSrc == uiEscape) {
+            if (static_cast<size_t>(pEndOfSrc - pTempSrc) < 2u + uiSegSize || pTempSrc[1] == 0) {
+                break;
             }
-        }
 
-        dwRLEDecompressSourceSize = 0;
-    } catch (const std::exception& e) {
-        FLog("%s", e.what());
+            uint8_t ucCurSeg = pTempSrc[1];
+            const uint8_t* pat = pTempSrc + 2;
+            while (ucCurSeg--) {
+                if (static_cast<size_t>(pEndOfDest - pDest) < uiSegSize) {
+                    pDest = const_cast<uint8_t*>(pEndOfDest);
+                    break;
+                }
+                memcpy(pDest, pat, uiSegSize);
+                pDest += uiSegSize;
+            }
+            pTempSrc += 2 + uiSegSize;
+        } else {
+            if (static_cast<size_t>(pEndOfDest - pDest) < uiSegSize ||
+                static_cast<size_t>(pEndOfSrc - pTempSrc) < uiSegSize) {
+                break;
+            }
+            memcpy(pDest, pTempSrc, uiSegSize);
+            pDest += uiSegSize;
+            pTempSrc += uiSegSize;
+        }
     }
+
+    t_rleSourceSize = 0;
+    t_rleExactOverride = 0;
 }
 
 void (*CGame_Process)();
@@ -1905,6 +1908,20 @@ static uint32_t TextureDatabaseRuntime__LoadFullTexture_hook(uintptr_t thiz, uin
                 return 0;
             }
         }
+
+        struct RleScopeGuard {
+            bool prevIn;
+            size_t prevExact;
+            RleScopeGuard(size_t exact) : prevIn(t_inLoadFullTexture), prevExact(t_rleExactOverride) {
+                t_inLoadFullTexture = true;
+                t_rleExactOverride = exact;
+            }
+            ~RleScopeGuard() {
+                t_inLoadFullTexture = prevIn;
+                t_rleExactOverride = prevExact;
+            }
+        } guard((rleVal != 0 && compSize > 4u) ? static_cast<size_t>(compSize - 4u) : 0u);
+        return TextureDatabaseRuntime__LoadFullTexture_orig(thiz, index);
     }
 #endif
     return TextureDatabaseRuntime__LoadFullTexture_orig(thiz, index);
