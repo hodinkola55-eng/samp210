@@ -1,5 +1,7 @@
 package com.samp.mobile.game;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -25,9 +27,11 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.UnsupportedEncodingException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 @Obfuscate
@@ -52,6 +56,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private native void nativeSetAimState(boolean enabled);
     private native void nativeCycleWeapon();
     private native void nativeEnterPassenger();
+    private native void nativeUploadSkyboxTex(int slot, int width, int height, byte[] rgba);
     private native void nativeToggleEngine();
     private native void nativeToggleLights();
     private native void nativeToggleLock();
@@ -739,6 +744,37 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             Log.e(TAG, e5.getMessage());
         }
 
+        preloadSkyboxAssets();
+    }
+
+    private void preloadSkyboxAssets() {
+        final String[] files = {"skybox/day.jpg", "skybox/dusk.jpg", "skybox/night.jpg"};
+        Thread t = new Thread(() -> {
+            for (int slot = 0; slot < files.length; slot++) {
+                try (InputStream is = getAssets().open(files[slot])) {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                    opts.inScaled = false;
+                    Bitmap bmp = BitmapFactory.decodeStream(is, null, opts);
+                    if (bmp != null) {
+                        int w = bmp.getWidth();
+                        int h = bmp.getHeight();
+                        ByteBuffer buf = ByteBuffer.allocate(bmp.getByteCount());
+                        bmp.copyPixelsToBuffer(buf);
+                        bmp.recycle();
+                        try {
+                            nativeUploadSkyboxTex(slot, w, h, buf.array());
+                        } catch (UnsatisfiedLinkError ignored) {
+                            break;
+                        }
+                    }
+                } catch (Throwable ex) {
+                    Log.w(TAG, "Skybox load failed for " + files[slot], ex);
+                }
+            }
+        }, "SkyboxLoader");
+        t.setDaemon(true);
+        t.start();
     }
 
     private native void initializeSAMP();

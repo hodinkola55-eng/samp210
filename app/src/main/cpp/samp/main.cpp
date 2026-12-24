@@ -182,6 +182,7 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 
 #include "game/TimeCycle.h"
 #include "game/Timer.h"
+#include "game/GraphicsTweaks.h"
 
 static std::atomic<int> g_pendingCarCmds{0};
 static std::atomic<bool> g_pendingCycleWeapon{false};
@@ -295,6 +296,7 @@ void ApplyAllEngineSettings() {
 #endif
 
 	ApplyFPSPatch(static_cast<uint8_t>(fps));
+	GraphicsTweaks::ApplyPresetSettings();
 	FLog("Engine settings applied: preset=%d res=%d dd=%d sh=%d carRef=%d fx=%d atmo=%d sens=%d sfx=%d mus=%d mute=%d fps=%d",
 		s.iGfxPreset, res, dd, sh, carRef, fx, s.iAtmosphere, sens, sfx, mus, s.bMute ? 1 : 0, fps);
 }
@@ -1431,6 +1433,17 @@ extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeEnterPassenger(JNIEnv* pEnv, jobject thiz)
 	{
 		g_pendingEnterPassenger.store(true);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeUploadSkyboxTex(JNIEnv* pEnv, jobject thiz, jint slot, jint width, jint height, jbyteArray rgbaArr)
+	{
+		if (!rgbaArr || width <= 0 || height <= 0) return;
+		jsize len = pEnv->GetArrayLength(rgbaArr);
+		jbyte* ptr = pEnv->GetByteArrayElements(rgbaArr, nullptr);
+		if (ptr && len > 0) {
+			GraphicsTweaks::QueueSkyboxImage(static_cast<int>(slot), static_cast<int>(width), static_cast<int>(height),
+				reinterpret_cast<const uint8_t*>(ptr), static_cast<size_t>(len));
+		}
+		if (ptr) pEnv->ReleaseByteArrayElements(rgbaArr, ptr, JNI_ABORT);
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeToggleEngine(JNIEnv* pEnv, jobject thiz)
 	{

@@ -46,6 +46,7 @@ extern bool bGameInited;
 #include "COcclusion.h"
 #include "RealTimeShadowManager.h"
 #include "game/Widgets/WidgetGta.h"
+#include "game/GraphicsTweaks.h"
 #include "../settings.h"
 
 extern CSettings* pSettings;
@@ -1916,6 +1917,7 @@ void InjectHooks()
 {
     FLog("InjectHooks");
     PatchTextureDatabaseBudget();
+    GraphicsTweaks::InstallHooks();
     CHook::Write(g_libGTASA + (VER_x32 ? 0x678954 : 0x84F2D0), &Scene);
 
 #if !VER_x32 // mb all.. wtf crash x64?
