@@ -27,8 +27,8 @@ android {
         applicationId "com.samp.mobile"
         minSdk 26
         targetSdk 34
-        versionCode 132
-        versionName "0.9.3.4"
+        versionCode 133
+        versionName "0.9.3.5"
 
         multiDexEnabled true
 

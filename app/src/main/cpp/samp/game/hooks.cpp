@@ -1727,11 +1727,56 @@ static thread_local size_t t_rleSourceSize = 0;
 static thread_local size_t t_rleExactOverride = 0;
 static thread_local bool t_inLoadFullTexture = false;
 
-size_t (*OS_FileRead)(OSFile a1, void *buffer, size_t numBytes);
-size_t OS_FileRead_hook(OSFile a1, void *buffer, size_t numBytes)
+int (*OS_FileRead)(OSFile a1, void *buffer, int numBytes);
+static std::atomic<int> g_lastCdCh{-1};
+static std::atomic<uint32_t> g_lastCdImg{0};
+static std::atomic<uint32_t> g_lastCdOff{0};
+static std::atomic<uint32_t> g_lastCdSec{0};
+static std::atomic<uintptr_t> g_lastCdBuf{0};
+static std::atomic<int> g_badReadLogs{0};
+
+int OS_FileRead_hook(OSFile a1, void *buffer, int numBytes)
 {
-    t_rleSourceSize = numBytes;
+    if (numBytes == 0) {
+        return 0;
+    }
+    if (!a1 || !buffer || numBytes < 0 || numBytes > 64 * 1024 * 1024) {
+        if (g_badReadLogs.fetch_add(1) < 20) {
+            FLog("OS_FileRead GUARD: file=%p buf=%p numBytes=%d (lastCd ch=%d img=%u off=%u sec=%u buf=0x%lx)",
+                 a1, buffer, numBytes,
+                 g_lastCdCh.load(), g_lastCdImg.load(), g_lastCdOff.load(), g_lastCdSec.load(),
+                 static_cast<unsigned long>(g_lastCdBuf.load()));
+        }
+        return 2;
+    }
+    t_rleSourceSize = static_cast<size_t>(numBytes);
     return OS_FileRead(a1, buffer, numBytes);
+}
+
+static bool (*CdStreamRead_orig)(int streamId, void* lpBuffer, uint32_t offsetAndHandle, uint32_t sectorCount) = nullptr;
+static bool CdStreamRead_hook(int streamId, void* lpBuffer, uint32_t offsetAndHandle, uint32_t sectorCount)
+{
+    uint32_t imgIdx = offsetAndHandle >> 24;
+    uint32_t secOff = offsetAndHandle & 0xFFFFFFu;
+    g_lastCdCh.store(streamId);
+    g_lastCdImg.store(imgIdx);
+    g_lastCdOff.store(secOff);
+    g_lastCdSec.store(sectorCount);
+    g_lastCdBuf.store(reinterpret_cast<uintptr_t>(lpBuffer));
+
+#if !VER_x32
+    int32_t bufSectors = CStreaming::ms_streamingBufferSize;
+    uint32_t maxSectors = (streamId == 0) ? static_cast<uint32_t>(bufSectors > 0 ? bufSectors * 2 : 0) : static_cast<uint32_t>(bufSectors > 0 ? bufSectors : 0);
+    if (streamId < 0 || streamId > 1 || !lpBuffer || imgIdx >= TOTAL_IMG_ARCHIVES || sectorCount == 0 || (bufSectors > 0 && sectorCount > maxSectors)) {
+        static std::atomic<int> s_badCd{0};
+        if (s_badCd.fetch_add(1) < 20) {
+            FLog("CdStreamRead GUARD: ch=%d buf=%p img=%u off=%u sec=%u bufSec=%d maxSec=%u",
+                 streamId, lpBuffer, imgIdx, secOff, sectorCount, bufSectors, maxSectors);
+        }
+        return false;
+    }
+#endif
+    return CdStreamRead_orig(streamId, lpBuffer, offsetAndHandle, sectorCount);
 }
 
 void (*RLEDecompress)(uint8_t* pDest, size_t uiDestSize, uint8_t const* pSrc, size_t uiSegSize, uint32_t uiEscape);
@@ -1964,10 +2009,63 @@ static bool CRenderer__ShouldModelBeStreamed_hook(CEntityGTA* entity, const CVec
     return CRenderer__ShouldModelBeStreamed_orig(entity, pos, farClip);
 }
 
+static bool g_cdDirLoaded[TOTAL_IMG_ARCHIVES]{};
+static void (*CStreaming__LoadCdDirectory_orig)(const char* pName, int archiveId) = nullptr;
+static void CStreaming__LoadCdDirectory_hook(const char* pName, int archiveId)
+{
+    if (archiveId >= 0 && archiveId < static_cast<int>(TOTAL_IMG_ARCHIVES)) {
+        g_cdDirLoaded[archiveId] = true;
+    }
+    FLog("LoadCdDirectory[%d]: %s", archiveId, pName ? pName : "null");
+    CStreaming__LoadCdDirectory_orig(pName, archiveId);
+}
+
+static bool (*CColStore__LoadCol_orig)(int colSlot, uint8_t* data, int size) = nullptr;
+static bool CColStore__LoadCol_hook(int colSlot, uint8_t* data, int size)
+{
+    bool ok = CColStore__LoadCol_orig(colSlot, data, size);
+    if (!ok || colSlot >= 79) {
+        FLog("CColStore::LoadCol(slot=%d, size=%d) -> %d", colSlot, size, ok ? 1 : 0);
+    }
+    return ok;
+}
+
+static void (*CColStore__LoadAllBoundingBoxes_orig)() = nullptr;
+static void CColStore__LoadAllBoundingBoxes_hook()
+{
+    CColStore__LoadAllBoundingBoxes_orig();
+#if !VER_x32
+    const int ids[4] = { 5662, 5663, 4985, 5440 };
+    for (int id : ids) {
+        CBaseModelInfo* mi = CModelInfo::GetModelInfo(id);
+        uintptr_t col = mi ? *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(mi) + 0x30) : 0;
+        const auto& si = CStreaming::ms_aInfoForModel[id];
+        FLog("AfterLoadBB model=%d img=%u pos=%u sz=%u mi=%p col=0x%lx",
+             id, static_cast<unsigned>(si.m_nImgId), si.m_nCdPosn, si.m_nCdSize, mi, static_cast<unsigned long>(col));
+    }
+#endif
+}
+
 void(*CStreaming__Init2)();
 void CStreaming__Init2_hook()
 {
+    memset(g_cdDirLoaded, 0, sizeof(g_cdDirLoaded));
     CStreaming__Init2();
+#if !VER_x32
+    FLog("CStreaming::Init2 done: bufSectors=%d buf0=%p buf1=%p",
+         CStreaming::ms_streamingBufferSize, CStreaming::ms_pStreamingBuffer[0], CStreaming::ms_pStreamingBuffer[1]);
+    for (int i = 0; i < static_cast<int>(TOTAL_IMG_ARCHIVES); i++) {
+        const auto& f = CStreaming::ms_files[i];
+        if (!f.m_szName[0]) continue;
+        FLog("  ms_files[%d]: %s notPlayer=%d handle=0x%x cdLoaded=%d",
+             i, f.m_szName, f.m_bNotPlayerImg ? 1 : 0, f.m_StreamHandle, g_cdDirLoaded[i] ? 1 : 0);
+        if (f.m_bNotPlayerImg && !g_cdDirLoaded[i] && CStreaming__LoadCdDirectory_orig) {
+            FLog("  -> fallback LoadCdDirectory[%d]: %s", i, f.m_szName);
+            g_cdDirLoaded[i] = true;
+            CStreaming__LoadCdDirectory_orig(f.m_szName, i);
+        }
+    }
+#endif
     uint32_t ramMb = GetDeviceTotalRamMB();
     uint32_t streamMb = (ramMb >= 5000) ? 384u : (ramMb >= 3200) ? 256u : (ramMb >= 2200) ? 192u : 128u;
     *(uint32_t*)(g_libGTASA+(VER_x32 ? 0x00685FA0:0x85EBD8)) = streamMb * 1024u * 1024u;
@@ -2278,6 +2376,10 @@ void InstallHooks()
     CHook::InlineHook("_ZN5CDraw6SetFOVEfb", &CDraw__SetFOV_hook, &CDraw__SetFOV);
 
     CHook::InlineHook("_ZN10CStreaming5Init2Ev", &CStreaming__Init2_hook, &CStreaming__Init2);
+    CHook::InlineHook("_ZN10CStreaming15LoadCdDirectoryEPKci", &CStreaming__LoadCdDirectory_hook, &CStreaming__LoadCdDirectory_orig);
+    CHook::InlineHook("_Z12CdStreamReadiPvjj", &CdStreamRead_hook, &CdStreamRead_orig);
+    CHook::InlineHook("_ZN9CColStore7LoadColEiPhi", &CColStore__LoadCol_hook, &CColStore__LoadCol_orig);
+    CHook::InlineHook("_ZN9CColStore20LoadAllBoundingBoxesEv", &CColStore__LoadAllBoundingBoxes_hook, &CColStore__LoadAllBoundingBoxes_orig);
     CHook::InlineHook("_ZN22TextureDatabaseRuntime15LoadFullTextureEj", &TextureDatabaseRuntime__LoadFullTexture_hook, &TextureDatabaseRuntime__LoadFullTexture_orig);
     CHook::InlineHook("_ZN6CWorld3AddEP7CEntity", &CWorld__Add_hook, &CWorld__Add_orig);
     CHook::InlineHook("_ZN9CRenderer21ShouldModelBeStreamedEP7CEntityRK7CVectorf", &CRenderer__ShouldModelBeStreamed_hook, &CRenderer__ShouldModelBeStreamed_orig);

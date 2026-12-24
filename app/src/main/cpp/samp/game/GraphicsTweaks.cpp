@@ -136,19 +136,21 @@ float ComputeTargetAniso() {
 
 inline void CheckGlVersionOnce() {
     if (s_glVerChecked) return;
-    s_glVerChecked = true;
     const char* ver = reinterpret_cast<const char*>(glGetString(GL_VERSION));
-    if (ver && strstr(ver, "OpenGL ES 3")) {
+    if (!ver || !ver[0]) return;
+    s_glVerChecked = true;
+    if (strstr(ver, "OpenGL ES 3")) {
         s_isEs3 = true;
     }
-    FLog("GraphicsTweaks: GL_VERSION=%s (es3=%d)", ver ? ver : "null", s_isEs3 ? 1 : 0);
+    FLog("GraphicsTweaks: GL_VERSION=%s (es3=%d)", ver, s_isEs3 ? 1 : 0);
 }
 
 void QueryAnisotropyOnce() {
     if (s_anisoChecked) return;
-    s_anisoChecked = true;
     const char* ext = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
-    if (ext && strstr(ext, "GL_EXT_texture_filter_anisotropic")) {
+    if (!ext || !ext[0]) return;
+    s_anisoChecked = true;
+    if (strstr(ext, "GL_EXT_texture_filter_anisotropic")) {
         GLfloat maxVal = 1.0f;
         glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxVal);
         if (maxVal >= 2.0f && std::isfinite(maxVal)) {
@@ -256,6 +258,7 @@ bool EnsureSkyPipeline() {
     if (s_skyProg) return true;
     if (s_skyProgFailed) return false;
     CheckGlVersionOnce();
+    if (!s_glVerChecked) return false;
 
     static const char* kVert =
         "#version 100\n"
