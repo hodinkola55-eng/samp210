@@ -20,6 +20,7 @@ import com.samp.mobile.R;
 import com.samp.mobile.launcher.MainActivity;
 import com.samp.mobile.launcher.config.Config;
 import com.samp.mobile.launcher.config.SettingsRepository;
+import com.samp.mobile.launcher.util.ConfigValidator;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.UpdateChecker;
 
