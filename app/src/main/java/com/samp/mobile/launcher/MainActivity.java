@@ -153,7 +153,7 @@ public class MainActivity extends AppCompatActivity {
             settings.setSupportZoom(false);
             settings.setMediaPlaybackRequiresUserGesture(true);
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
             mWebView.addJavascriptInterface(new LobbyJsBridge(), "AndroidBridge");
             mWebView.setWebChromeClient(new WebChromeClient());
@@ -200,7 +200,9 @@ public class MainActivity extends AppCompatActivity {
             try (FileWriter fw = new FileWriter(f, true)) {
                 fw.write("=== " + tag + " ===\n" + sw + "\n");
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t2) {
+            Log.w(Config.TAG, "Failed writing launcher_crash.log", t2);
+        }
     }
 
     private void evalJs(String js) {
@@ -209,7 +211,9 @@ public class MainActivity extends AppCompatActivity {
             if (!mPageLoaded || mWebView == null || isFinishing() || isDestroyed()) return;
             try {
                 mWebView.evaluateJavascript(js, null);
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                Log.w(Config.TAG, "evaluateJavascript failed", t);
+            }
         });
     }
 
@@ -254,13 +258,17 @@ public class MainActivity extends AppCompatActivity {
             JSONArray off = buildServersJson(mServersList, false);
             JSONArray fav = new JSONArray();
             evalJs("if (window.GCLobby) window.GCLobby.setServers(" + off + ", " + fav + ");");
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            Log.w(Config.TAG, "pushServersToWeb failed", e);
+        }
     }
 
     private void pushStoriesToWeb() {
         try {
             evalJs("if (window.GCLobby) window.GCLobby.setStories(" + buildStoriesJson() + ");");
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            Log.w(Config.TAG, "pushStoriesToWeb failed", e);
+        }
     }
 
     private JSONArray buildServersJson(ArrayList<SAMPServerInfo> list, boolean favorite) {
@@ -281,7 +289,9 @@ public class MainActivity extends AppCompatActivity {
                 o.put("queried", s.getQueried());
                 o.put("favorite", favorite);
                 arr.put(o);
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                Log.w(Config.TAG, "buildServersJson failed", e);
+            }
         }
         return arr;
     }
@@ -300,7 +310,9 @@ public class MainActivity extends AppCompatActivity {
                 o.put("actionUrl", st.actionUrl);
                 o.put("actionLabel", st.actionLabel);
                 arr.put(o);
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                Log.w(Config.TAG, "buildStoriesJson failed", e);
+            }
         }
         return arr;
     }
@@ -344,7 +356,9 @@ public class MainActivity extends AppCompatActivity {
             o.put("androidKeyboard", androidKb);
             o.put("autoAim", autoAim);
             o.put("fpsCounter", fpsCounter);
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            Log.w(Config.TAG, "readSettingsJson failed", e);
+        }
         return o;
     }
 
@@ -390,7 +404,9 @@ public class MainActivity extends AppCompatActivity {
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("GREEN CITY RP", text));
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "copyToClipboard failed", t);
+        }
     }
 
     private class LobbyJsBridge {
@@ -734,8 +750,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void pingServerAsync(SAMPServerInfo target, boolean official) {
         if (target == null) return;
+        final String host = target.getAddress();
+        final int port = target.getPort();
+        final int fallbackOnline = target.getCurrentPlayerCount();
+        final int fallbackMax = target.getMaxPlayerCount();
         mExecutor.execute(() -> {
-            try (SampQueryAPI query = new SampQueryAPI(target.getAddress(), target.getPort())) {
+            try (SampQueryAPI query = new SampQueryAPI(host, port)) {
                 long t0 = System.currentTimeMillis();
                 if (!query.ping()) {
                     return;
@@ -745,8 +765,8 @@ public class MainActivity extends AppCompatActivity {
                 if (info == null || info.length < 6) {
                     return;
                 }
-                int online = safeParseInt(info[1], target.getCurrentPlayerCount());
-                int max = safeParseInt(info[2], target.getMaxPlayerCount());
+                int online = safeParseInt(info[1], fallbackOnline);
+                int max = safeParseInt(info[2], fallbackMax);
                 int hasPass = safeParseInt(info[0], 0);
                 String name = info[3];
                 String lang = info[5];
@@ -765,7 +785,7 @@ public class MainActivity extends AppCompatActivity {
                     pushServersToWeb();
                 });
             } catch (Throwable t) {
-                Log.w(Config.TAG, "pingServerAsync failed for " + target.getAddress() + ":" + target.getPort(), t);
+                Log.w(Config.TAG, "pingServerAsync failed for " + host + ":" + port, t);
             }
         });
     }
@@ -842,7 +862,7 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         FullscreenHelper.apply(this);
         if (mWebView != null) {
-            try { mWebView.onResume(); } catch (Throwable ignored) {}
+            try { mWebView.onResume(); } catch (Throwable t) { Log.w(Config.TAG, "WebView.onResume failed", t); }
         }
         if (mPageLoaded) {
             pushFullStateToWeb();
@@ -852,7 +872,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         if (mWebView != null) {
-            try { mWebView.onPause(); } catch (Throwable ignored) {}
+            try { mWebView.onPause(); } catch (Throwable t) { Log.w(Config.TAG, "WebView.onPause failed", t); }
         }
         super.onPause();
     }
@@ -876,7 +896,9 @@ public class MainActivity extends AppCompatActivity {
                 mWebView.stopLoading();
                 mWebView.loadUrl("about:blank");
                 mWebView.destroy();
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                Log.w(Config.TAG, "WebView destroy failed", t);
+            }
             mWebView = null;
         }
         super.onDestroy();

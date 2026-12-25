@@ -1,4 +1,6 @@
 #include "../main.h"
+#include <cerrno>
+#include <climits>
 #include "../game/game.h"
 #include "netgame.h"
 #include "../game/GraphicsTweaks.h"
@@ -60,7 +62,8 @@ CNetGame::CNetGame(const char* szHostOrIp, int iPort, const char *szPlayerName, 
 	memset(m_szHostOrIp, 0, 256);
 
 	strcpy(m_szHostName, "SA-MP");
-	strncpy(m_szHostOrIp, szHostOrIp, sizeof(m_szHostOrIp));
+	strncpy(m_szHostOrIp, szHostOrIp, sizeof(m_szHostOrIp) - 1);
+	m_szHostOrIp[sizeof(m_szHostOrIp) - 1] = '\0';
 	m_iPort = iPort;
 
 	m_pRakClient = RakNetworkFactory::GetRakClientInterface();
@@ -95,6 +98,7 @@ CNetGame::CNetGame(const char* szHostOrIp, int iPort, const char *szPlayerName, 
 	m_bNameTagStatus = true;
 
 	m_dwLastConnectAttempt = GetTickCount();
+	m_dwConnectStartTick = m_dwLastConnectAttempt;
 	SetGameState(GAMESTATE_WAIT_CONNECT);
 	m_bLanMode = false;
 
@@ -142,6 +146,10 @@ void CNetGame::InitializePools()
 
 void CNetGame::UninitializePools()
 {
+	if (!m_pPools) {
+		return;
+	}
+
 	if (m_pPools->pPlayerPool) {
 		delete m_pPools->pPlayerPool;
 		m_pPools->pPlayerPool = nullptr;
@@ -193,15 +201,8 @@ void CNetGame::UninitializePools()
 		m_pPools->pPlayerBubblePool = nullptr;
 	}
 
-	if (m_pPools) {
-		delete m_pPools;
-		m_pPools = nullptr;
-	}
-
-	if (m_pNetSet) {
-		delete m_pNetSet;
-		m_pNetSet = nullptr;
-	}
+	delete m_pPools;
+	m_pPools = nullptr;
 }
 
 void CNetGame::Process()
@@ -219,8 +220,7 @@ void CNetGame::Process()
 	}
 	else {
 		ProcessLoadingScreen();
-		static uint32_t s_dwConnectStartTick = GetTickCount();
-		if (pJavaWrapper && (GetTickCount() - s_dwConnectStartTick) > 6500) {
+		if (pJavaWrapper && (GetTickCount() - m_dwConnectStartTick) > 6500) {
 			pJavaWrapper->UpdateLoadingScreen(100, "Готово");
 			pJavaWrapper->HideLoadingScreen();
 		}
@@ -409,9 +409,21 @@ bool ParseHex4(const std::string& json, size_t pos, uint32_t& out) {
 size_t FindJsonValuePos(const std::string& json, const char* key) {
     std::string needle = std::string("\"") + key + "\"";
     size_t pos = 0;
+    int depth = 0;
     while (pos < json.size()) {
-        if (json[pos] == '"') {
-            if (json.compare(pos, needle.size(), needle) == 0) {
+        char ch = json[pos];
+        if (ch == '{' || ch == '[') {
+            ++depth;
+            ++pos;
+            continue;
+        }
+        if (ch == '}' || ch == ']') {
+            if (depth > 0) --depth;
+            ++pos;
+            continue;
+        }
+        if (ch == '"') {
+            if (depth == 1 && json.compare(pos, needle.size(), needle) == 0) {
                 size_t cur = pos + needle.size();
                 while (cur < json.size() && (json[cur] == ' ' || json[cur] == '\t' || json[cur] == '\r' || json[cur] == '\n')) ++cur;
                 if (cur < json.size() && json[cur] == ':') {
@@ -490,8 +502,14 @@ bool JsonGetInt(const std::string& json, const char* key, int& out) {
     if (pos == std::string::npos || pos >= json.size()) return false;
     const char* start = json.c_str() + pos;
     char* end = nullptr;
+    errno = 0;
     long val = strtol(start, &end, 10);
-    if (end == start) return false;
+    if (end == start || errno == ERANGE || val < INT_MIN || val > INT_MAX) return false;
+    char trail = *end;
+    if (trail != '\0' && trail != ' ' && trail != '\t' && trail != '\r' && trail != '\n' &&
+        trail != ',' && trail != '}' && trail != ']') {
+        return false;
+    }
     out = static_cast<int>(val);
     return true;
 }

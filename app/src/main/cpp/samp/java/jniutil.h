@@ -14,9 +14,8 @@ class CJavaWrapper
 {
 public:
     CJavaWrapper(JNIEnv *env, jobject activity);
-    ~CJavaWrapper() {};
+    ~CJavaWrapper();
     
-    const char* GetClipboardString();
     void SetPauseState(bool pause);
     void ShowLoadingScreen();
     void HideLoadingScreen();

@@ -1466,6 +1466,11 @@ void DoInitStuff()
 extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz)
 	{
+		if (pJavaWrapper)
+		{
+			delete pJavaWrapper;
+			pJavaWrapper = nullptr;
+		}
 		pJavaWrapper = new CJavaWrapper(pEnv, thiz);
 
 	}

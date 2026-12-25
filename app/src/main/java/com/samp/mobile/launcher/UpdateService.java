@@ -62,7 +62,9 @@ public class UpdateService extends Service {
     public static final int MSG_ERROR = 12;
 
     private static final int MAX_RETRIES = 3;
+    private static final AtomicBoolean sPrDownloaderInited = new AtomicBoolean(false);
 
+    private final Object mCancelWaitLock = new Object();
     private Messenger mMessenger;
     private volatile Messenger mActivityMessenger;
     private HandlerThread mWorkerThread;
@@ -76,14 +78,16 @@ public class UpdateService extends Service {
         super.onCreate();
         mWorkerThread = new HandlerThread("GreenCityUpdater", android.os.Process.THREAD_PRIORITY_BACKGROUND);
         mWorkerThread.start();
-        PRDownloader.initialize(
-                getApplicationContext(),
-                PRDownloaderConfig.newBuilder()
-                        .setDatabaseEnabled(true)
-                        .setReadTimeout(30000)
-                        .setConnectTimeout(30000)
-                        .build()
-        );
+        if (sPrDownloaderInited.compareAndSet(false, true)) {
+            PRDownloader.initialize(
+                    getApplicationContext(),
+                    PRDownloaderConfig.newBuilder()
+                            .setDatabaseEnabled(true)
+                            .setReadTimeout(30000)
+                            .setConnectTimeout(30000)
+                            .build()
+            );
+        }
         mInHandler = new IncomingHandler(mWorkerThread.getLooper());
         mMessenger = new Messenger(mInHandler);
     }
@@ -96,10 +100,17 @@ public class UpdateService extends Service {
     @Override
     public void onDestroy() {
         mCancelled = true;
-        if (mActiveDownloadId != -1) {
+        mActivityMessenger = null;
+        synchronized (mCancelWaitLock) {
+            mCancelWaitLock.notifyAll();
+        }
+        int dlId = mActiveDownloadId;
+        if (dlId != -1) {
             try {
-                PRDownloader.cancel(mActiveDownloadId);
-            } catch (Throwable ignored) {}
+                PRDownloader.cancel(dlId);
+            } catch (Throwable t) {
+                Log.w(Config.TAG, "PRDownloader.cancel failed in onDestroy", t);
+            }
         }
         if (mWorkerThread != null) {
             mWorkerThread.quitSafely();
@@ -223,7 +234,9 @@ public class UpdateService extends Service {
                 sendError("Недостаточно свободного места: нужно ~" + needMb + " МБ, свободно " + availMb + " МБ.");
                 return false;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "Free space check failed via StatFs", t);
+        }
 
         File dir = new File(root, "download");
         if (!dir.exists() && !dir.mkdirs()) {
@@ -485,7 +498,9 @@ public class UpdateService extends Service {
                 String k = it.next();
                 idx.put(k, obj.optString(k, ""));
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "Failed reading cache_index.json", t);
+        }
         return idx;
     }
 
@@ -792,7 +807,7 @@ public class UpdateService extends Service {
             AtomicReference<String> errRef = new AtomicReference<>("ошибка сети");
             final long[] lastEmit = {0L};
 
-            mActiveDownloadId = PRDownloader.download(url, dirPath, fileName)
+            int dlId = PRDownloader.download(url, dirPath, fileName)
                     .build()
                     .setOnProgressListener(progress -> {
                         long now = System.currentTimeMillis();
@@ -824,6 +839,16 @@ public class UpdateService extends Service {
                             latch.countDown();
                         }
                     });
+            mActiveDownloadId = dlId;
+            if (mCancelled) {
+                try {
+                    PRDownloader.cancel(dlId);
+                } catch (Throwable t) {
+                    Log.w(Config.TAG, "PRDownloader.cancel failed after start", t);
+                }
+                mActiveDownloadId = -1;
+                return "отменено";
+            }
 
             try {
                 latch.await();
@@ -840,11 +865,16 @@ public class UpdateService extends Service {
             lastError = errRef.get();
             Log.w(Config.TAG, "Download attempt " + attempt + " failed for " + fileName + ": " + lastError);
             if (attempt < maxRetries && !mCancelled) {
-                try {
-                    Thread.sleep(1500);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return "прервано";
+                synchronized (mCancelWaitLock) {
+                    if (mCancelled) {
+                        return "отменено";
+                    }
+                    try {
+                        mCancelWaitLock.wait(1500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return "прервано";
+                    }
                 }
             }
         }

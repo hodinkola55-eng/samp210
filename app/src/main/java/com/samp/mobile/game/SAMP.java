@@ -37,7 +37,7 @@ import java.util.Date;
 @Obfuscate
 public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightProvider.HeightListener {
     private static final String TAG = "SAMP";
-    private static SAMP instance;
+    private static volatile SAMP instance;
     private static boolean sCrashHandlerInstalled = false;
 
     private CustomKeyboard mKeyboard;
@@ -50,9 +50,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private TabletManager mTablet;
     private CleanMapManager mCleanMap;
     private AuthOverlayManager mAuthOverlay;
+    private Thread mSkyboxThread;
     private int mLastSentPreviewSkin = -1;
 
-    public native void sendDialogResponse(int i, int i2, int i3, byte[] str);
     private native void nativeSetAimState(boolean enabled);
     private native void nativeCycleWeapon();
     private native void nativeEnterPassenger();
@@ -141,7 +141,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
-    private boolean mHudStarted = false;
+    private volatile boolean mHudStarted = false;
 
     private void setHudVisible(boolean visible) {
         mHudStarted = visible;
@@ -318,7 +318,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         try {
             byte[] utf8 = payload.toString().getBytes(StandardCharsets.UTF_8);
             nativeAuthSubmit(rpcId, utf8);
-        } catch (UnsatisfiedLinkError ignored) {
+        } catch (UnsatisfiedLinkError e) {
+            Log.w(TAG, "nativeAuthSubmit unavailable for rpcId=" + rpcId, e);
         } catch (Throwable t) {
             Log.e(TAG, "sendAuthPacket error", t);
         }
@@ -369,11 +370,13 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
-    public void exitGame(){
-        FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
-
-        finishAndRemoveTask();
-        System.exit(0);
+    public void exitGame() {
+        runOnUiThread(() -> {
+            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
+            if (!isFinishing() && !isDestroyed()) {
+                finishAndRemoveTask();
+            }
+        });
     }
 
     public void showDialog(int dialogId, int dialogTypeId, byte[] bArr, byte[] bArr2, byte[] bArr3, byte[] bArr4) {
@@ -484,12 +487,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     fw.write(sw.toString());
                     fw.write("=== END JAVA CRASH ===\n");
                     fw.flush();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    Log.w(TAG, "Failed writing java_crash.txt", t);
                 } finally {
                     if (fw != null) {
                         try {
                             fw.close();
-                        } catch (Throwable ignored) {
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Failed closing java_crash.txt", t);
                         }
                     }
                 }
@@ -519,7 +524,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onCycleWeapon() {
                 try {
                     nativeCycleWeapon();
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeCycleWeapon unavailable", e);
                 }
             }
 
@@ -527,7 +533,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onSetAim(boolean enabled) {
                 try {
                     nativeSetAimState(enabled);
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeSetAimState unavailable", e);
                 }
             }
 
@@ -535,7 +542,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onToggleEngine() {
                 try {
                     nativeToggleEngine();
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeToggleEngine unavailable", e);
                 }
             }
 
@@ -543,7 +551,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onToggleLights() {
                 try {
                     nativeToggleLights();
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeToggleLights unavailable", e);
                 }
             }
 
@@ -551,7 +560,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onToggleLock() {
                 try {
                     nativeToggleLock();
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeToggleLock unavailable", e);
                 }
             }
 
@@ -559,7 +569,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onTriggerPadKey(int padKeyId) {
                 try {
                     nativeTriggerPadKey(padKeyId);
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeTriggerPadKey unavailable", e);
                 }
             }
 
@@ -567,7 +578,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onOpenTablet() {
                 try {
                     nativeOpenPause();
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeOpenPause unavailable", e);
                 }
             }
 
@@ -575,7 +587,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             public void onEnterPassenger() {
                 try {
                     nativeEnterPassenger();
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeEnterPassenger unavailable", e);
                 }
             }
         });
@@ -583,7 +596,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         mTablet = new TabletManager(this, new TabletManager.Callbacks() {
             @Override
             public void onCloseTablet() {
-                try { nativeResumeGame(); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeResumeGame(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeResumeGame unavailable", e); }
             }
 
             @Override
@@ -593,16 +606,17 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     obj.put("action", "tablet_app");
                     obj.put("app", appKey);
                     nativeSendTabletAction(obj.toString().getBytes(StandardCharsets.UTF_8));
-                } catch (UnsatisfiedLinkError ignored) {
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeSendTabletAction unavailable", e);
                 } catch (Throwable t) {
                     Log.e(TAG, "onTabletAction error", t);
                 }
-                try { nativeResumeGame(); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeResumeGame(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeResumeGame unavailable", e); }
             }
 
             @Override
             public void onExitGame() {
-                try { nativeExitGame(); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeExitGame(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeExitGame unavailable", e); }
                 exitGame();
             }
 
@@ -626,34 +640,36 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                             sfxVol, musicVol, mute,
                             fpsLimit, autoAim
                     );
-                } catch (UnsatisfiedLinkError ignored) {}
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeApplySettings unavailable", e);
+                }
             }
         });
 
         mCleanMap = new CleanMapManager(this, new CleanMapManager.Callbacks() {
             @Override
             public void onCloseMap() {
-                try { nativeResumeGame(); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeResumeGame(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeResumeGame unavailable", e); }
             }
 
             @Override
             public void onZoomMap(int delta) {
-                try { nativeMapZoom(delta); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeMapZoom(delta); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeMapZoom unavailable", e); }
             }
 
             @Override
             public void onRecenterPlayer() {
-                try { nativeMapRecenter(); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeMapRecenter(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeMapRecenter unavailable", e); }
             }
 
             @Override
             public void onClearWaypoint() {
-                try { nativeMapClearWaypoint(); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeMapClearWaypoint(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeMapClearWaypoint unavailable", e); }
             }
 
             @Override
             public void onSetShowHouses(boolean show) {
-                try { nativeMapSetShowHouses(show); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeMapSetShowHouses(show); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeMapSetShowHouses unavailable", e); }
             }
         });
 
@@ -665,7 +681,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     obj.put("action", "login");
                     obj.put("password", password);
                     sendAuthPacket(230, obj);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    Log.w(TAG, "onSubmitLogin failed", t);
+                }
             }
 
             @Override
@@ -679,7 +697,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     obj.put("gender", gender);
                     obj.put("skinId", skinId);
                     sendAuthPacket(231, obj);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    Log.w(TAG, "onSubmitRegister failed", t);
+                }
             }
 
             @Override
@@ -689,7 +709,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     obj.put("action", "spawn");
                     obj.put("type", spawnType);
                     sendAuthPacket(232, obj);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    Log.w(TAG, "onSubmitSpawn failed", t);
+                }
             }
 
             @Override
@@ -697,7 +719,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 boolean skinChanged = (skinId != mLastSentPreviewSkin);
                 try {
                     nativePreviewSkin(skinChanged ? skinId : -1, deltaYaw);
-                } catch (UnsatisfiedLinkError ignored) {}
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativePreviewSkin unavailable", e);
+                }
                 if (skinChanged) {
                     mLastSentPreviewSkin = skinId;
                     try {
@@ -706,7 +730,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                         obj.put("gender", gender);
                         obj.put("skinId", skinId);
                         sendAuthPacket(233, obj);
-                    } catch (Throwable ignored) {}
+                    } catch (Throwable t) {
+                        Log.w(TAG, "onPreviewSkin packet failed", t);
+                    }
                 }
             }
 
@@ -724,7 +750,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 }
                 try {
                     nativeSetAuthVisible(visible);
-                } catch (UnsatisfiedLinkError ignored) {}
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeSetAuthVisible unavailable", e);
+                }
             }
         });
 
@@ -751,12 +779,19 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         final String[] files = {"skybox/day.jpg", "skybox/dusk.jpg", "skybox/night.jpg"};
         Thread t = new Thread(() -> {
             for (int slot = 0; slot < files.length; slot++) {
+                if (Thread.currentThread().isInterrupted() || isDestroyed()) {
+                    break;
+                }
                 try (InputStream is = getAssets().open(files[slot])) {
                     BitmapFactory.Options opts = new BitmapFactory.Options();
                     opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
                     opts.inScaled = false;
                     Bitmap bmp = BitmapFactory.decodeStream(is, null, opts);
                     if (bmp != null) {
+                        if (Thread.currentThread().isInterrupted() || isDestroyed()) {
+                            bmp.recycle();
+                            break;
+                        }
                         int w = bmp.getWidth();
                         int h = bmp.getHeight();
                         ByteBuffer buf = ByteBuffer.allocate(bmp.getByteCount());
@@ -764,7 +799,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                         bmp.recycle();
                         try {
                             nativeUploadSkyboxTex(slot, w, h, buf.array());
-                        } catch (UnsatisfiedLinkError ignored) {
+                        } catch (UnsatisfiedLinkError e) {
+                            Log.w(TAG, "nativeUploadSkyboxTex unavailable", e);
                             break;
                         }
                     }
@@ -774,6 +810,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             }
         }, "SkyboxLoader");
         t.setDaemon(true);
+        mSkyboxThread = t;
         t.start();
     }
 
@@ -825,7 +862,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             return;
         }
         if (mHudStarted) {
-            try { nativeOpenPause(); } catch (UnsatisfiedLinkError ignored) {}
+            try { nativeOpenPause(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeOpenPause unavailable", e); }
             return;
         }
         onEventBackPressed();
@@ -844,7 +881,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 return true;
             }
             if (mHudStarted) {
-                try { nativeOpenPause(); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeOpenPause(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeOpenPause unavailable", e); }
                 return true;
             }
             onEventBackPressed();
@@ -868,6 +905,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public void onDestroy() {
         Log.i(TAG, "**** onDestroy");
+        if (mSkyboxThread != null) {
+            mSkyboxThread.interrupt();
+            mSkyboxThread = null;
+        }
         if (mHud != null) {
             mHud.destroy();
         }
@@ -885,8 +926,12 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 if (mHeightProvider.isShowing()) {
                     mHeightProvider.dismiss();
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed dismissing HeightProvider", t);
             }
+        }
+        if (instance == this) {
+            instance = null;
         }
         super.onDestroy();
     }

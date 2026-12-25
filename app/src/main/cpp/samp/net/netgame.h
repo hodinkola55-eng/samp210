@@ -185,6 +185,7 @@ private:
 	bool		m_bNameTagStatus;
 	int			m_iGameState;
 	int			m_dwLastConnectAttempt;
+	uint32_t	m_dwConnectStartTick;
 	uint32_t	m_dwMapIcon[MAX_MAP_ICONS];
 	stMapIconInfo m_MapIconInfo[MAX_MAP_ICONS];
 

@@ -153,6 +153,17 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
     env->DeleteLocalRef(clas);
 }
 
+CJavaWrapper::~CJavaWrapper()
+{
+    if (!activity) return;
+    ScopedJNIEnv jni;
+    if (jni)
+    {
+        jni.get()->DeleteGlobalRef(activity);
+    }
+    activity = nullptr;
+}
+
 void CJavaWrapper::ShowKeyboard()
 {
     ScopedJNIEnv jni;
