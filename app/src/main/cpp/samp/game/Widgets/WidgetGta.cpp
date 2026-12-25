@@ -20,6 +20,12 @@
 #include <unordered_map>
 #include <vector>
 
+extern CNetGame *pNetGame;
+extern CGame *pGame;
+extern CSettings *pSettings;
+extern bool ShouldHideFireButtons();
+extern bool IsAimToggleActive();
+
 namespace {
 
 enum HudIconSlot : int {
@@ -317,12 +323,6 @@ void QueueIcon(int slot, int width, int height, const uint8_t* rgba, size_t byte
     s_anyIconPending.store(true, std::memory_order_release);
 }
 }
-
-extern CNetGame *pNetGame;
-extern CGame *pGame;
-extern CSettings *pSettings;
-extern bool ShouldHideFireButtons();
-extern bool IsAimToggleActive();
 
 static bool IsFreeAimFireMode()
 {
