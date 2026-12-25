@@ -156,6 +156,32 @@ void ApplyPatches_level0()
     CHook::WriteMemory(g_libGTASA + 0x001AE8DE, (uintptr_t)"\x01\x22", 2);
 #else
     CHook::WriteMemory(g_libGTASA + 0x23FDE0, (uintptr_t)"\x22\x00\x80\x52", 4);
+
+    // Enlarge RenderQueue ring buffer from 1 MB (high-spec) / 512 KB (low-spec) to 8 MB
+    // before InitialiseRenderWare runs, preventing memcpy overflow in RQVertexBuffer::Update
+    // on high-poly Atrium meshes (atrhspb_m_2 43k verts, vill_land96 41k, mansion_01 72k).
+    {
+        struct RqPatch { uintptr_t off; uint8_t orig[4]; uint8_t repl[4]; };
+        constexpr RqPatch kRqPatches[2] = {
+            { 0x266FC8, { 0xF5, 0x03, 0x0C, 0x32 }, { 0xF5, 0x03, 0x09, 0x32 } }, // orr w21, wzr, #0x100000 -> #0x800000
+            { 0x266FCC, { 0xF6, 0x03, 0x0D, 0x32 }, { 0xF6, 0x03, 0x09, 0x32 } }, // orr w22, wzr, #0x80000  -> #0x800000
+        };
+        int patched = 0;
+        for (const auto& p : kRqPatches) {
+            const uintptr_t addr = g_libGTASA + p.off;
+            if (memcmp(reinterpret_cast<const void*>(addr), p.orig, 4) == 0) {
+                CHook::WriteMemory(addr, reinterpret_cast<uintptr_t>(p.repl), 4);
+                ++patched;
+            } else {
+                const auto* b = reinterpret_cast<const uint8_t*>(addr);
+                FLog("RenderQueue patch mismatch at 0x%lx (%02x %02x %02x %02x), skipped",
+                     static_cast<unsigned long>(p.off), b[0], b[1], b[2], b[3]);
+            }
+        }
+        if (patched == 2) {
+            FLog("RenderQueue buffer enlarged to 8 MB (0x266FC8/0x266FCC)");
+        }
+    }
 #endif
 
     //CHook::RET("_ZN6CTrain10InitTrainsEv"); // CTrain::InitTrains
