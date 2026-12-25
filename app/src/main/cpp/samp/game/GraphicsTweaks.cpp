@@ -207,26 +207,28 @@ int Hook_BuildSource(uint32_t flags, const char** pxlsrc, const char** vtxsrc) {
         if (ReplaceFirst(
                 s_pxlMod,
                 "fcolor.xyz = mix(fcolor.xyz,ReflTexture.xyz, EnvMapCoefficient);",
-                "fcolor.xyz = mix(fcolor.xyz, ReflTexture.xyz, clamp(EnvMapCoefficient * 1.45 + 0.08, 0.0, 0.58));")) {
+                "fcolor.xyz = mix(fcolor.xyz, ReflTexture.xyz, clamp(EnvMapCoefficient * 1.25, 0.0, 0.45));")) {
             changed = true;
         }
         if (ReplaceFirst(
                 s_pxlMod,
                 "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, EnvMapCoefficient);",
-                "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, clamp(EnvMapCoefficient * 1.35 + 0.05, 0.0, 0.48));")) {
+                "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, clamp(EnvMapCoefficient * 1.20, 0.0, 0.40));")) {
             changed = true;
         }
     }
 
     if (isWorld3d) {
-        // Gentle saturation + anti-blowout rolloff; leaves darks truly dark and alpha 100% untouched.
+        // Gentle saturation + shoulder-only anti-blowout rolloff; darks/midtones stay untouched,
+        // highlights above 0.58 smoothly compress so skin/clothes never clip to pure white.
         if (ReplaceFirst(
                 s_pxlMod,
                 "gl_FragColor = fcolor;",
                 "{ mediump float gcLum = dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)); "
-                "fcolor.rgb = mix(vec3(gcLum), fcolor.rgb, 1.10); "
+                "fcolor.rgb = mix(vec3(gcLum), fcolor.rgb, 1.06); "
                 "fcolor.rgb = max(fcolor.rgb, vec3(0.0)); "
-                "fcolor.rgb = fcolor.rgb / (fcolor.rgb * 0.14 + vec3(0.90)); } "
+                "mediump vec3 gcOver = max(fcolor.rgb - vec3(0.58), vec3(0.0)); "
+                "fcolor.rgb = min(fcolor.rgb, vec3(0.58)) + gcOver / (vec3(1.0) + gcOver * 2.2); } "
                 "gl_FragColor = fcolor;")) {
             changed = true;
         }
@@ -456,9 +458,9 @@ void ComputeSkyWeights(float& wDay, float& wDusk, float& wNight, float& bright) 
         wDay = k;
         bright = 0.96f;
     } else {
-        // Rich moonlit midnight sky (deep indigo, readable horizon silhouettes)
+        // Deep realistic midnight sky dome
         wNight = 1.0f;
-        bright = 0.96f;
+        bright = 0.58f;
     }
 }
 
@@ -950,23 +952,25 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
     const float maxEntityDist = (modelId == 4100 || modelId == 4102) ? 140.0f : 105.0f;
     if (edx * edx + edy * edy + edz * edz > maxEntityDist * maxEntityDist) return;
 
+    // Exact luminaire offsets measured from Atrium misc.img DFF tips, dropped slightly below the shade
+    // so coronas sit tightly under the actual lamp lens with zero floating offset.
     struct Bulb { float lx, ly, lz, rad, poolRad; };
     static const Bulb kFonar5[5] = {
-        { -39.86f, -1.16f, 6.02f, 1.45f, 15.5f },
-        { -20.67f, -1.16f, 6.02f, 1.45f, 15.5f },
-        {   0.00f, -1.16f, 6.02f, 1.45f, 15.5f },
-        {  19.64f, -1.16f, 6.02f, 1.45f, 15.5f },
-        {  41.49f, -0.86f, 5.98f, 1.45f, 15.5f },
+        { -39.86f, -1.72f, 5.74f, 0.46f, 10.5f },
+        { -20.67f, -1.72f, 5.74f, 0.46f, 10.5f },
+        {   0.00f, -1.72f, 5.74f, 0.46f, 10.5f },
+        {  19.64f, -1.72f, 5.74f, 0.46f, 10.5f },
+        {  41.49f, -1.70f, 5.72f, 0.46f, 10.5f },
     };
     static const Bulb kFonar2[2] = {
-        {  0.00f, -1.14f, 6.02f, 1.45f, 15.5f },
-        { 19.64f, -1.14f, 6.02f, 1.45f, 15.5f },
+        {  0.00f, -1.70f, 5.74f, 0.46f, 10.5f },
+        { 19.64f, -1.70f, 5.74f, 0.46f, 10.5f },
     };
-    static const Bulb kRomLamp = { 0.55f, -0.09f, 4.22f, 1.25f, 13.5f };
-    static const Bulb kLampPark = { 0.40f, 0.01f, 4.94f, 1.30f, 13.5f };
-    static const Bulb kLamp2 = { -0.83f, 0.16f, 3.67f, 1.15f, 12.0f };
-    static const Bulb kStolb = { 0.00f, -0.29f, 2.09f, 0.72f, 8.5f };
-    static const Bulb kUlFonar = { 0.00f, 0.14f, 2.36f, 0.85f, 9.5f };
+    static const Bulb kRomLamp  = {  0.86f, -0.09f, 3.78f, 0.42f, 9.0f };
+    static const Bulb kLampPark = {  0.82f,  0.01f, 4.62f, 0.40f, 9.0f };
+    static const Bulb kLamp2    = { -1.68f,  0.15f, 3.38f, 0.40f, 8.5f };
+    static const Bulb kStolb    = {  0.00f, -0.56f, 2.04f, 0.28f, 6.0f };
+    static const Bulb kUlFonar  = {  0.00f,  0.52f, 2.24f, 0.30f, 6.5f };
 
     const Bulb* bulbs = &kRomLamp;
     uint32_t count = 1u;
@@ -984,8 +988,8 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         default: return;
     }
 
-    const uint8_t alpha = static_cast<uint8_t>(ClampF(205.0f * nightMul, 0.0f, 235.0f));
-    const float poolStrength = 0.88f * nightMul;
+    const uint8_t alpha = static_cast<uint8_t>(ClampF(155.0f * nightMul, 0.0f, 175.0f));
+    const float poolStrength = 0.34f * nightMul;
     const uint32_t baseId = 0x7B000000u ^ (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pEntity) >> 3) * 17u);
 
     for (uint32_t i = 0; i < count; i++) {
@@ -999,32 +1003,32 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         const float dy = wp.y - camPos[1];
         const float dz = wp.z - camPos[2];
         const float distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq > 105.0f * 105.0f) continue;
+        if (distSq > 95.0f * 95.0f) continue;
 
         CCoronas::RegisterCorona(
             baseId + i,
             nullptr,
             r, g, b, alpha,
             &wp,
-            bulbs[i].rad * (0.85f + 0.30f * nightMul),
-            105.0f,
-            eCoronaType::CORONATYPE_HEADLIGHT,
+            bulbs[i].rad * (0.85f + 0.15f * nightMul),
+            95.0f,
+            eCoronaType::CORONATYPE_SHINYSTAR,
             eCoronaFlareType::FLARETYPE_NONE,
             false,
-            false,
+            true,
             0,
             0.0f,
             false,
-            1.4f,
+            0.35f,
             255,
-            12.0f,
+            15.0f,
             false,
             false
         );
         s_coronasUsed++;
 
-        if (s_fnAddLight && s_lightsUsed < 12 && distSq <= 52.0f * 52.0f) {
-            const float lightZ = (bulbs[i].lz < 3.0f) ? (pos.z + 0.8f) : (wp.z - 2.2f);
+        if (s_fnAddLight && s_lightsUsed < 12 && distSq <= 42.0f * 42.0f) {
+            const float lightZ = pos.z + 1.05f;
             CVector groundPos{ wp.x, wp.y, lightZ };
             CVector zeroDir{ 0.0f, 0.0f, 0.0f };
             s_fnAddLight(

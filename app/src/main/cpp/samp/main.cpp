@@ -442,34 +442,60 @@ void ApplyVisualEnhancer() {
 		}
 	}
 
+	// Clamp Atrium timecyc.dat's overbright Amb_Obj (220,212,130) and Dir (255,255,255) so peds
+	// never clip to pure white (opengl.cpp multiplies Ambient*1.5 and adds DirBackLight on High/Ultra).
+	float briNorm = ClampFloat((static_cast<float>(s.iBrightness) - 20.0f) / 80.0f, 0.0f, 1.0f);
+	float dayObjCap = 118.0f + 18.0f * briNorm;
+	float dayDirCap = 136.0f + 22.0f * briNorm;
+	c.m_fAmbientRed_Obj   = ClampFloat(c.m_fAmbientRed_Obj,   0.0f, dayObjCap);
+	c.m_fAmbientGreen_Obj = ClampFloat(c.m_fAmbientGreen_Obj, 0.0f, dayObjCap);
+	c.m_fAmbientBlue_Obj  = ClampFloat(c.m_fAmbientBlue_Obj,  0.0f, dayObjCap);
+	c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed,   0.0f, dayDirCap);
+	c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen, 0.0f, dayDirCap);
+	c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue,  0.0f, dayDirCap);
+
 	// Enforce genuine dark midnight lighting & crisp twilight warmth regardless of atmosphere preset
 	if (duskFactor > 0.01f && nightFactor < 0.85f) {
-		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * (1.0f + 0.14f * duskFactor), 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * (1.0f - 0.02f * duskFactor), 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * (1.0f - 0.14f * duskFactor), 0.0f, 255.0f);
+		float dObjCap = dayObjCap * (1.0f - 0.35f * duskFactor);
+		float dDirCap = dayDirCap * (1.0f - 0.30f * duskFactor);
+		c.m_fAmbientRed_Obj   = ClampFloat(c.m_fAmbientRed_Obj   * (1.0f - 0.18f * duskFactor), 0.0f, dObjCap);
+		c.m_fAmbientGreen_Obj = ClampFloat(c.m_fAmbientGreen_Obj * (1.0f - 0.22f * duskFactor), 0.0f, dObjCap);
+		c.m_fAmbientBlue_Obj  = ClampFloat(c.m_fAmbientBlue_Obj  * (1.0f - 0.16f * duskFactor), 0.0f, dObjCap);
+		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * (1.0f + 0.08f * duskFactor), 0.0f, dDirCap);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * (1.0f - 0.04f * duskFactor), 0.0f, dDirCap);
+		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * (1.0f - 0.16f * duskFactor), 0.0f, dDirCap);
 		c.m_nSkyBottomRed   = ClampU16Color(c.m_nSkyBottomRed   * (1.0f - 0.25f * duskFactor) + 85.0f * (0.25f * duskFactor));
 		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * (1.0f - 0.25f * duskFactor) + 52.0f * (0.25f * duskFactor));
 		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - 0.25f * duskFactor) + 60.0f * (0.25f * duskFactor));
 	}
 	if (nightFactor > 0.01f) {
-		// Atmospheric moonlit urban night: deep cool indigo shadows + vibrant warm lamp/headlight pools
-		float ambScale = 1.0f - 0.42f * nightFactor; // readable 58% ambient floor at midnight
-		float dirScale = 1.0f - 0.48f * nightFactor; // 52% silver-blue moonlight directional
-		c.m_fAmbientRed   = ClampFloat(c.m_fAmbientRed   * ambScale * (1.0f - 0.12f * nightFactor), 18.0f, 255.0f);
-		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * ambScale * (1.0f - 0.04f * nightFactor), 22.0f, 255.0f);
-		c.m_fAmbientBlue  = ClampFloat(c.m_fAmbientBlue  * ambScale * (1.0f + 0.22f * nightFactor), 34.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * dirScale * (1.0f - 0.14f * nightFactor), 24.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dirScale * (1.0f - 0.04f * nightFactor), 30.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * dirScale * (1.0f + 0.24f * nightFactor), 44.0f, 255.0f);
-		c.m_nSkyTopRed    = ClampU16Color(c.m_nSkyTopRed    * (1.0f - 0.86f * nightFactor));
-		c.m_nSkyTopGreen  = ClampU16Color(c.m_nSkyTopGreen  * (1.0f - 0.80f * nightFactor));
-		c.m_nSkyTopBlue   = ClampU16Color(c.m_nSkyTopBlue   * (1.0f - 0.62f * nightFactor));
-		c.m_nSkyBottomRed   = ClampU16Color(c.m_nSkyBottomRed   * (1.0f - nightFactor) + 8.0f  * nightFactor);
-		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * (1.0f - nightFactor) + 14.0f * nightFactor);
-		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - nightFactor) + 30.0f * nightFactor);
-		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.0f - 0.18f * nightFactor), 0.50f, 2.0f);
-		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.0f + 0.80f * nightFactor), 0.2f, 4.2f);
-		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.0f + 0.95f * nightFactor), 0.2f, 4.5f);
+		// Real dark urban night: lerp toward hard night ceilings so neither Vibrant/Cinema nor brightness=100%
+		// can flood the map or blow out peds. Streetlamps & headlights provide localized warm pools!
+		float nBri = 0.85f + 0.30f * briNorm;
+		float ambTargetR = 10.0f * nBri, ambTargetG = 14.0f * nBri, ambTargetB = 24.0f * nBri;
+		float objTargetR = 16.0f * nBri, objTargetG = 20.0f * nBri, objTargetB = 32.0f * nBri;
+		float dirTargetR = 14.0f * nBri, dirTargetG = 18.0f * nBri, dirTargetB = 30.0f * nBri;
+		float invN = 1.0f - nightFactor;
+		c.m_fAmbientRed   = ClampFloat(c.m_fAmbientRed   * invN + ambTargetR * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * invN + ambTargetG * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientBlue  = ClampFloat(c.m_fAmbientBlue  * invN + ambTargetB * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientRed_Obj   = ClampFloat(c.m_fAmbientRed_Obj   * invN + objTargetR * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientGreen_Obj = ClampFloat(c.m_fAmbientGreen_Obj * invN + objTargetG * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientBlue_Obj  = ClampFloat(c.m_fAmbientBlue_Obj  * invN + objTargetB * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * invN + dirTargetR * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * invN + dirTargetG * nightFactor, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * invN + dirTargetB * nightFactor, 0.0f, 255.0f);
+		c.m_nSkyTopRed    = ClampU16Color(c.m_nSkyTopRed    * invN + 1.0f  * nightFactor);
+		c.m_nSkyTopGreen  = ClampU16Color(c.m_nSkyTopGreen  * invN + 3.0f  * nightFactor);
+		c.m_nSkyTopBlue   = ClampU16Color(c.m_nSkyTopBlue   * invN + 9.0f  * nightFactor);
+		c.m_nSkyBottomRed   = ClampU16Color(c.m_nSkyBottomRed   * invN + 5.0f  * nightFactor);
+		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * invN + 9.0f  * nightFactor);
+		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * invN + 20.0f * nightFactor);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * invN + 0.28f * nightFactor, 0.20f, 1.8f);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * invN + 1.10f * nightFactor, 0.2f, 1.8f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * invN + 1.65f * nightFactor, 0.2f, 2.4f);
+		c.m_fPostFx1Alpha = ClampFloat(c.m_fPostFx1Alpha * (1.0f - 0.55f * nightFactor), 0.0f, 255.0f);
+		c.m_fPostFx2Alpha = ClampFloat(c.m_fPostFx2Alpha * (1.0f - 0.55f * nightFactor), 0.0f, 255.0f);
 	}
 }
 

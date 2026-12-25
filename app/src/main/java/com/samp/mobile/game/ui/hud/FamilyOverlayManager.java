@@ -400,7 +400,7 @@ public class FamilyOverlayManager {
         top.addView(makeCloseBtn(this::hideAndNotify), new LinearLayout.LayoutParams(dp(32), dp(32)));
         card.addView(top);
 
-        TextView hint = text("Можно использовать цветовые коды {RRGGBB} для названия. По умолчанию ранги называются «Ранг 1» – «Ранг 6», их можно переименовать в Управлении.", 10.5f, Color.parseColor("#B8C8C4"), false);
+        TextView hint = text("Можно использовать цветовые коды {RRGGBB} для названия. Стоковые ранги: «Ранг 1» – «Ранг 6» (переименовываются в Управлении). Приглашение приходит всплывающим окном или по /family accept.", 10.2f, Color.parseColor("#B8C8C4"), false);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(-1, -2);
         hLp.topMargin = dp(8);
         card.addView(hint, hLp);
@@ -578,7 +578,18 @@ public class FamilyOverlayManager {
                 if ("show".equals(mode)) {
                     showInternal();
                 }
-                String section = obj.optString("section", "");
+                String section = obj.optString("section", "").trim().toLowerCase(Locale.ROOT);
+                if (!section.isEmpty()) {
+                    if ("info".equals(section)) mActiveTab = 0;
+                    else if ("members".equals(section)) mActiveTab = 1;
+                    else if ("safe".equals(section)) mActiveTab = 2;
+                    else if ("manage".equals(section)) mActiveTab = 3;
+                    else if ("quests".equals(section) || "contracts".equals(section)) mActiveTab = 4;
+                    else if ("stock".equals(section) || "sklad".equals(section)) mActiveTab = 5;
+                } else if ("show".equals(mode)) {
+                    mActiveTab = 0;
+                }
+                updateNavHighlights();
                 if ("war".equals(section)) {
                     openWarModal();
                 } else {
@@ -1466,11 +1477,15 @@ public class FamilyOverlayManager {
         r2lp.topMargin = dp(6);
         TextView bWarn = makeBtn("Выговор", false, false);
         bWarn.setOnClickListener(v -> { sendMemberAction(mid, nick, "warn"); closeModal(); });
-        TextView bBon = makeBtn("Премия", true, false);
+        TextView bUnwarn = makeBtn("Снять выг.", false, false);
+        bUnwarn.setOnClickListener(v -> { sendMemberAction(mid, nick, "unwarn"); closeModal(); });
+        TextView bBon = makeBtn("Премия +10k", true, false);
         bBon.setOnClickListener(v -> { sendMemberAction(mid, nick, "bonus"); closeModal(); });
         r2.addView(bWarn, new LinearLayout.LayoutParams(0, dp(32), 1f));
-        r2.addView(spaceX(6));
-        r2.addView(bBon, new LinearLayout.LayoutParams(0, dp(32), 1f));
+        r2.addView(spaceX(5));
+        r2.addView(bUnwarn, new LinearLayout.LayoutParams(0, dp(32), 1f));
+        r2.addView(spaceX(5));
+        r2.addView(bBon, new LinearLayout.LayoutParams(0, dp(32), 1.05f));
         box.addView(r2, r2lp);
 
         TextView bKick = makeBtn("Исключить из семьи", false, true);
@@ -1748,8 +1763,11 @@ public class FamilyOverlayManager {
 
     private static int parsePositiveInt(String s) {
         try {
-            int v = Integer.parseInt(s.trim());
-            return v > 0 ? v : -1;
+            if (s == null) return -1;
+            String cleaned = s.replaceAll("[^0-9]", "");
+            if (cleaned.isEmpty()) return -1;
+            long v = Long.parseLong(cleaned);
+            return (v > 0 && v <= Integer.MAX_VALUE) ? (int) v : -1;
         } catch (Throwable ignored) {
             return -1;
         }
