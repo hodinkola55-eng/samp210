@@ -485,7 +485,8 @@ void CPlayerPed::PlayAnimationFromIndex(int iIndex, float fDelta)
 // 0.3.7
 uint8_t CPlayerPed::GetCurrentWeapon()
 {
-    return GetCurrentWeaponSlot()->dwType;
+    CWeapon* slot = GetCurrentWeaponSlot();
+    return slot ? static_cast<uint8_t>(slot->dwType) : 0;
 }
 // 0.3.7
 void CPlayerPed::RemoveWeaponWhenEnteringVehicle()
@@ -857,7 +858,7 @@ void CPlayerPed::SetAimZ(float fAimZ)
 // 0.3.7
 CWeapon* CPlayerPed::GetCurrentWeaponSlot()
 {
-    if (m_pPed)
+    if (m_pPed && m_pPed->m_nActiveWeaponSlot < 13)
     {
         return &m_pPed->m_aWeapons[m_pPed->m_nActiveWeaponSlot];
     }

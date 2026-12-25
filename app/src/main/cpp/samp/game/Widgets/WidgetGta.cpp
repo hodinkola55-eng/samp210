@@ -23,6 +23,7 @@
 extern CNetGame *pNetGame;
 extern CGame *pGame;
 extern CSettings *pSettings;
+extern bool bGameInited;
 extern bool ShouldHideFireButtons();
 extern bool IsAimToggleActive();
 
@@ -249,10 +250,10 @@ static int ResolveWidgetIcon(CWidgetButton* thiz)
         if (it != s_widgetIconMap.end()) slot = it->second;
     }
 
-    // Dynamic contextual icons
-    if (pGame) {
+    // Dynamic contextual icons (NEVER call FindPlayerPed before game pools & netgame are ready!)
+    if (pNetGame && bGameInited && pGame) {
         CPlayerPed* ped = pGame->FindPlayerPed();
-        if (ped) {
+        if (ped && ped->m_pPed) {
             if (slot == ICON_ENTER_CAR && ped->IsInVehicle()) {
                 slot = ICON_EXIT_CAR;
             } else if (slot == ICON_FIST) {
@@ -584,7 +585,12 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
 void (*CWidgetButton__Draw)(CWidgetButton* thiz);
 void CWidgetButton__Draw_hook(CWidgetButton* thiz)
 {
-    if (pNetGame && ShouldForceHideWidget(thiz))
+    if (!pNetGame || !bGameInited)
+    {
+        CWidgetButton__Draw(thiz);
+        return;
+    }
+    if (ShouldForceHideWidget(thiz))
     {
         ForceHideFireWidget(thiz);
         return;
