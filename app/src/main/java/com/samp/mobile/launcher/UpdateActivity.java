@@ -253,6 +253,11 @@ public class UpdateActivity extends AppCompatActivity {
             return;
         }
         Intent intent = new Intent(this, UpdateService.class);
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(this, intent);
+        } catch (Throwable t) {
+            android.util.Log.w(Config.TAG, "startForegroundService failed", t);
+        }
         mIsBound = bindService(intent, mServiceConnection, Context.BIND_AUTO_CREATE);
     }
 

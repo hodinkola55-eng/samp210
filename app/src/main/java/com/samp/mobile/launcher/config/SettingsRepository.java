@@ -101,12 +101,28 @@ public final class SettingsRepository {
             ConfigValidator.validateConfigFiles(context);
             File file = getIniFile(context);
             if (!file.exists()) return false;
+            File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
             try {
                 Wini wini = new Wini(file);
                 writer.write(wini);
-                wini.store();
+                wini.store(tmp);
+                if (!tmp.renameTo(file)) {
+                    if (file.exists() && !file.delete()) {
+                        Log.w(Config.TAG, "SettingsRepository: could not delete old ini");
+                    }
+                    if (!tmp.renameTo(file)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmp.delete();
+                        Log.w(Config.TAG, "SettingsRepository: atomic rename failed");
+                        return false;
+                    }
+                }
                 return true;
             } catch (IOException e) {
+                if (tmp.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                }
                 Log.w(Config.TAG, "SettingsRepository: write failed", e);
                 return false;
             }

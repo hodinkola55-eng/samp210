@@ -58,7 +58,9 @@ public class FirebaseMessageReceiver extends FirebaseMessagingService {
         String channel_id="web_app_channel";
         intent.putExtra("notif_message", message );
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pendingIntent=PendingIntent.getActivity(this,0,intent,PendingIntent.FLAG_ONE_SHOT);
+        int piFlags = PendingIntent.FLAG_ONE_SHOT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, intent, piFlags);
 
         Uri uri= RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
         NotificationCompat.Builder builder=new NotificationCompat.Builder(getApplicationContext(),channel_id)
@@ -89,7 +91,9 @@ public class FirebaseMessageReceiver extends FirebaseMessagingService {
         Intent intent=new Intent(this, SplashActivity.class);
         String channel_id="web_app_channel";
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pendingIntent=PendingIntent.getActivity(this,0,intent,PendingIntent.FLAG_ONE_SHOT);
+        int piFlags = PendingIntent.FLAG_ONE_SHOT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, intent, piFlags);
         Uri uri= RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
         NotificationCompat.Builder builder=new NotificationCompat.Builder(getApplicationContext(),channel_id)
                 .setSmallIcon(R.mipmap.ic_launcher)

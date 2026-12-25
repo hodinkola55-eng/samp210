@@ -1,7 +1,13 @@
 package com.samp.mobile.launcher;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -13,6 +19,10 @@ import android.os.RemoteException;
 import android.os.StatFs;
 import android.text.TextUtils;
 import android.util.Log;
+
+import androidx.core.app.NotificationCompat;
+
+import com.samp.mobile.R;
 
 import com.downloader.Error;
 import com.downloader.OnDownloadListener;
@@ -62,6 +72,9 @@ public class UpdateService extends Service {
     public static final int MSG_ERROR = 12;
 
     private static final int MAX_RETRIES = 3;
+    private static final long MAX_ZIP_UNCOMPRESSED_BYTES = 6L * 1024L * 1024L * 1024L;
+    private static final String NOTIF_CHANNEL_ID = "greencity_cache_updater";
+    private static final int NOTIF_ID = 21001;
     private static final AtomicBoolean sPrDownloaderInited = new AtomicBoolean(false);
 
     private final Object mCancelWaitLock = new Object();
@@ -71,7 +84,15 @@ public class UpdateService extends Service {
     private IncomingHandler mInHandler;
     private volatile boolean mCancelled = false;
     private volatile int mActiveDownloadId = -1;
+    private volatile boolean mIsForeground = false;
+    private long mLastNotifUpdateMs = 0L;
     private int mGpuType = 2; // default ETC
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        startUpdateForeground("Подготовка загрузки...");
+        return START_NOT_STICKY;
+    }
 
     @Override
     public void onCreate() {
@@ -115,7 +136,89 @@ public class UpdateService extends Service {
         if (mWorkerThread != null) {
             mWorkerThread.quitSafely();
         }
+        stopUpdateForeground();
         super.onDestroy();
+    }
+
+    private void ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null && nm.getNotificationChannel(NOTIF_CHANNEL_ID) == null) {
+                NotificationChannel ch = new NotificationChannel(
+                        NOTIF_CHANNEL_ID,
+                        "Загрузка кэша GREEN CITY RP",
+                        NotificationManager.IMPORTANCE_LOW
+                );
+                ch.setSound(null, null);
+                ch.enableVibration(false);
+                nm.createNotificationChannel(ch);
+            }
+        }
+    }
+
+    private Notification buildForegroundNotification(String text, int percent, boolean indeterminate) {
+        ensureNotificationChannel();
+        Intent openIntent = new Intent(this, UpdateActivity.class);
+        openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, piFlags);
+        return new NotificationCompat.Builder(this, NOTIF_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("GREEN CITY RP")
+                .setContentText(text)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setProgress(100, Math.max(0, Math.min(100, percent)), indeterminate)
+                .setContentIntent(pi)
+                .build();
+    }
+
+    private void startUpdateForeground(String text) {
+        try {
+            Notification n = buildForegroundNotification(text, 0, true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            } else {
+                startForeground(NOTIF_ID, n);
+            }
+            mIsForeground = true;
+            mLastNotifUpdateMs = System.currentTimeMillis();
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "startForeground failed", t);
+        }
+    }
+
+    private void updateForegroundProgress(String text, int percent, boolean indeterminate) {
+        if (!mIsForeground) return;
+        long now = System.currentTimeMillis();
+        if (!indeterminate && percent < 100 && now - mLastNotifUpdateMs < 400) {
+            return;
+        }
+        mLastNotifUpdateMs = now;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTIF_ID, buildForegroundNotification(text, percent, indeterminate));
+            }
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "notify failed", t);
+        }
+    }
+
+    private void stopUpdateForeground() {
+        if (!mIsForeground) return;
+        mIsForeground = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "stopForeground failed", t);
+        }
     }
 
     private class IncomingHandler extends Handler {
@@ -151,6 +254,7 @@ public class UpdateService extends Service {
     }
 
     private void handleApkUpdate() {
+        startUpdateForeground("Загрузка обновления APK...");
         ensureRemoteConfigLoaded();
         if (mCancelled) return;
 
@@ -200,6 +304,7 @@ public class UpdateService extends Service {
     }
 
     private void handleCacheInstall() {
+        startUpdateForeground("Загрузка игрового кэша...");
         ensureRemoteConfigLoaded();
         if (mCancelled) return;
 
@@ -309,6 +414,9 @@ public class UpdateService extends Service {
                     totalEntries++;
                     if (e.getSize() > 0) {
                         totalUncompressed += e.getSize();
+                        if (totalUncompressed > MAX_ZIP_UNCOMPRESSED_BYTES) {
+                            throw new IOException("Архив слишком большой (лимит 6 ГБ)");
+                        }
                     }
                 }
             }
@@ -370,6 +478,9 @@ public class UpdateService extends Service {
                         if (mCancelled) return;
                         bos.write(buffer, 0, read);
                         extractedBytes += read;
+                        if (extractedBytes > MAX_ZIP_UNCOMPRESSED_BYTES) {
+                            throw new IOException("Превышен лимит распакованных данных (6 ГБ)");
+                        }
                         long now = System.currentTimeMillis();
                         if (finalTotalBytes > 0 && now - lastNotify > 120) {
                             lastNotify = now;
@@ -929,6 +1040,13 @@ public class UpdateService extends Service {
             long currentFile,
             long totalFiles
     ) {
+        String label = !TextUtils.isEmpty(filename) ? filename : "Загрузка...";
+        if (total > 0) {
+            int pct = (int) Math.max(0L, Math.min(100L, (current * 100L) / total));
+            updateForegroundProgress(label + " (" + pct + "%)", pct, false);
+        } else {
+            updateForegroundProgress(label, 0, true);
+        }
         Bundle b = new Bundle();
         b.putString("status", status.name());
         b.putString("filename", filename != null ? filename : "");
@@ -940,20 +1058,31 @@ public class UpdateService extends Service {
     }
 
     private void sendError(String message) {
+        stopUpdateForeground();
         Bundle b = new Bundle();
         b.putString("error", message);
         sendMessageToActivity(MSG_ERROR, b);
+        stopSelf();
     }
 
     private void sendMessageToActivity(int what, Bundle data) {
+        if (what == MSG_DONE) {
+            stopUpdateForeground();
+        }
         Messenger target = mActivityMessenger;
-        if (target == null) return;
+        if (target == null) {
+            if (what == MSG_DONE) stopSelf();
+            return;
+        }
         Message msg = Message.obtain(null, what);
         msg.setData(data);
         try {
             target.send(msg);
         } catch (RemoteException e) {
             Log.w(Config.TAG, "Failed sending message to UpdateActivity", e);
+        }
+        if (what == MSG_DONE) {
+            stopSelf();
         }
     }
 }

@@ -7,33 +7,35 @@
 
 extern CGame *pGame;
 
+namespace {
+void CopyBounded(char* dst, size_t dstSize, const std::string& src)
+{
+	if (!dst || dstSize == 0) return;
+	snprintf(dst, dstSize, "%s", src.c_str());
+}
+} // namespace
+
 CSettings::CSettings()
 {
 	FLog("Loading settings..");	
 
-	char buff[0x7F];
-	sprintf(buff, "%sSAMP/settings.ini", g_pszStorage);
+	char path[512];
+	snprintf(path, sizeof(path), "%sSAMP/settings.ini", g_pszStorage ? g_pszStorage : "");
 
-	INIReader reader(buff);
+	INIReader reader(path);
 
 	if(reader.ParseError() < 0)
 	{
-		FLog("Error: can't load %s", buff);
-		std::terminate();
-		return;
+		FLog("Error: can't load %s, using defaults", path);
 	}
 
 	// client
-	size_t length = 0;
-	sprintf(buff, "__android_%d%d", rand() % 1000, rand() % 1000);
-	length = reader.Get("client", "name", buff).copy(m_Settings.szNickName, 24);
-	m_Settings.szNickName[length] = '\0';
-	length = reader.Get("client", "host", "188.127.241.74").copy(m_Settings.szHost, MAX_SETTINGS_STRING);
-	m_Settings.szHost[length] = '\0';
-	length = reader.Get("client", "password", "").copy(m_Settings.szPassword, MAX_SETTINGS_STRING);
-	m_Settings.szPassword[length] = '\0';
-    length = reader.Get("client", "version", "0.3.7").copy(m_Settings.szVersion, MAX_SETTINGS_STRING);
-    m_Settings.szVersion[length] = '\0';
+	char defNick[32];
+	snprintf(defNick, sizeof(defNick), "__android_%d%d", rand() % 1000, rand() % 1000);
+	CopyBounded(m_Settings.szNickName, sizeof(m_Settings.szNickName), reader.Get("client", "name", defNick));
+	CopyBounded(m_Settings.szHost, sizeof(m_Settings.szHost), reader.Get("client", "host", "188.127.241.74"));
+	CopyBounded(m_Settings.szPassword, sizeof(m_Settings.szPassword), reader.Get("client", "password", ""));
+	CopyBounded(m_Settings.szVersion, sizeof(m_Settings.szVersion), reader.Get("client", "version", "0.3.7"));
 	m_Settings.iPort = reader.GetInteger("client", "port", 3428);
     m_Settings.bAutoAim = reader.GetBoolean("client", "autoaim", false);
 
@@ -42,8 +44,7 @@ CSettings::CSettings()
 	m_Settings.bOnline = reader.GetBoolean("debug", "online", true);
 
 	// gui
-	length = reader.Get("gui", "Font", "arial.ttf").copy(m_Settings.szFont, MAX_SETTINGS_STRING);
-	m_Settings.szFont[length] = '\0';
+	CopyBounded(m_Settings.szFont, sizeof(m_Settings.szFont), reader.Get("gui", "Font", "arial.ttf"));
 	m_Settings.fFontSize = reader.GetReal("gui", "FontSize", 30.0f);
 	m_Settings.iFontOutline = reader.GetInteger("gui", "FontOutline", 2);
 

@@ -36,12 +36,15 @@ void InstallVehicleEngineLightPatches();
 // 0.3.7
 unsigned char GetPacketID(Packet *p)
 {
-	if (p == 0) return 255;
+	if (!p || !p->data || p->length == 0) return 255;
 
 	if ((unsigned char)p->data[0] == ID_TIMESTAMP)
+	{
+		const size_t minLen = sizeof(unsigned char) + sizeof(unsigned long) + 1;
+		if (p->length < minLen) return 255;
 		return (unsigned char)p->data[sizeof(unsigned char) + sizeof(unsigned long)];
-	else
-		return (unsigned char)p->data[0];
+	}
+	return (unsigned char)p->data[0];
 }
 
 extern CJavaWrapper *pJavaWrapper;
@@ -1193,40 +1196,41 @@ void CNetGame::Packet_PassengerSync(Packet* pkt)
 void CNetGame::Packet_MarkerSync(Packet *pkt)
 {
 	if(m_iGameState != GAMESTATE_CONNECTED) return;
+	if(!pkt || !pkt->data || pkt->length < 1 + sizeof(int)) return;
 
-	uint8_t bytePacketId;
-	int	iNumberOfPlayers;
-	PLAYERID playerId;
-	bool bIsPlayerActive;
-	short sPos[3];
+	CPlayerPool *pPool = GetPlayerPool();
+	if(!pPool) return;
+
+	uint8_t bytePacketId = 0;
+	int iNumberOfPlayers = 0;
+	PLAYERID playerId = 0;
+	bool bIsPlayerActive = false;
+	short sPos[3]{};
 
 	RakNet::BitStream bsMarkersSync((unsigned char *)pkt->data, pkt->length, false);
-	bsMarkersSync.Read(bytePacketId);
-	bsMarkersSync.Read(iNumberOfPlayers);
-	if(iNumberOfPlayers)
+	if(!bsMarkersSync.Read(bytePacketId) || !bsMarkersSync.Read(iNumberOfPlayers)) return;
+	if(iNumberOfPlayers <= 0 || iNumberOfPlayers > MAX_PLAYERS) return;
+
+	for(int i = 0; i < iNumberOfPlayers; i++)
 	{
-		for(int i = 0; i < iNumberOfPlayers; i++)
+		if(bsMarkersSync.GetNumberOfUnreadBits() < (sizeof(PLAYERID) * 8u + 1u)) break;
+		if(!bsMarkersSync.Read(playerId) || !bsMarkersSync.ReadCompressed(bIsPlayerActive)) break;
+
+		if(bIsPlayerActive)
 		{
-			bsMarkersSync.Read(playerId);
-			bsMarkersSync.ReadCompressed(bIsPlayerActive);
+			if(bsMarkersSync.GetNumberOfUnreadBits() < (sizeof(sPos) * 8u)) break;
+			if(!bsMarkersSync.Read(sPos[0]) || !bsMarkersSync.Read(sPos[1]) || !bsMarkersSync.Read(sPos[2])) break;
+		}
 
-			if(bIsPlayerActive)
+		if(playerId < MAX_PLAYERS && pPool->GetSlotState(playerId))
+		{
+			CRemotePlayer *pPlayer = pPool->GetAt(playerId);
+			if(pPlayer)
 			{
-				bsMarkersSync.Read(sPos[0]);
-				bsMarkersSync.Read(sPos[1]);
-				bsMarkersSync.Read(sPos[2]);
-			}
-
-			if(playerId >= 0 && playerId < MAX_PLAYERS && GetPlayerPool()->GetSlotState(playerId))
-			{
-				CRemotePlayer *pPlayer = GetPlayerPool()->GetAt(playerId);
-				if(pPlayer)
-				{
-					if(bIsPlayerActive)
-						pPlayer->ShowGlobalMarker(sPos[0], sPos[1], sPos[2]);
-					else
-						pPlayer->HideGlobalMarker();
-				}
+				if(bIsPlayerActive)
+					pPlayer->ShowGlobalMarker(sPos[0], sPos[1], sPos[2]);
+				else
+					pPlayer->HideGlobalMarker();
 			}
 		}
 	}
