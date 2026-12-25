@@ -91,24 +91,26 @@ public:
         w.ch('\n');
 
         const ucontext_t* ctx = reinterpret_cast<const ucontext_t*>(contextPtr);
+        uintptr_t pc = 0;
+        uintptr_t lr = 0;
         if (ctx)
         {
 #if VER_x32
-            uintptr_t pc = static_cast<uintptr_t>(ctx->uc_mcontext.arm_pc);
-            uintptr_t lr = static_cast<uintptr_t>(ctx->uc_mcontext.arm_lr);
+            pc = static_cast<uintptr_t>(ctx->uc_mcontext.arm_pc);
+            lr = static_cast<uintptr_t>(ctx->uc_mcontext.arm_lr);
             uintptr_t sp = static_cast<uintptr_t>(ctx->uc_mcontext.arm_sp);
-            writeAddrLine(w, "pc", pc);
-            writeAddrLine(w, "lr", lr);
+            writeRawAddrLine(w, "pc", pc);
+            writeRawAddrLine(w, "lr", lr);
             w.str("sp=0x");
             w.hex(sp, 1);
             w.ch('\n');
 #else
-            uintptr_t pc = static_cast<uintptr_t>(ctx->uc_mcontext.pc);
-            uintptr_t lr = static_cast<uintptr_t>(ctx->uc_mcontext.regs[30]);
+            pc = static_cast<uintptr_t>(ctx->uc_mcontext.pc);
+            lr = static_cast<uintptr_t>(ctx->uc_mcontext.regs[30]);
             uintptr_t sp = static_cast<uintptr_t>(ctx->uc_mcontext.sp);
             uintptr_t fp = static_cast<uintptr_t>(ctx->uc_mcontext.regs[29]);
-            writeAddrLine(w, "pc", pc);
-            writeAddrLine(w, "lr", lr);
+            writeRawAddrLine(w, "pc", pc);
+            writeRawAddrLine(w, "lr", lr);
             w.str("sp=0x");
             w.hex(sp, 1);
             w.str(" fp=0x");
@@ -119,6 +121,20 @@ public:
             w.hex(static_cast<uintptr_t>(ctx->uc_mcontext.regs[1]), 1);
             w.ch('\n');
 #endif
+        }
+
+        // Flush header, registers and raw module offsets BEFORE dladdr / _Unwind_Backtrace
+        // so the crash record survives even if symbol resolution faults or deadlocks.
+        w.flush();
+        if (w.fd1 >= 0) fsync(w.fd1);
+        if (w.fd2 >= 0) fsync(w.fd2);
+
+        if (ctx)
+        {
+            w.str("--- SYMBOLIC ---\n");
+            writeAddrLine(w, "pc", pc);
+            writeAddrLine(w, "lr", lr);
+            w.flush();
         }
 
         w.str("--- BACKTRACE ---\n");
@@ -301,6 +317,24 @@ private:
             out[pos++] = rel[i];
         }
         out[pos] = '\0';
+    }
+
+    static void writeRawAddrLine(CrashWriter& w, const char* label, uintptr_t addr)
+    {
+        w.str(label);
+        w.str("=0x");
+        w.hex(addr, 1);
+        if (g_libSAMP && addr >= g_libSAMP)
+        {
+            w.str(" samp+0x");
+            w.hex(addr - g_libSAMP, 1);
+        }
+        if (g_libGTASA && addr >= g_libGTASA)
+        {
+            w.str(" gta+0x");
+            w.hex(addr - g_libGTASA, 1);
+        }
+        w.ch('\n');
     }
 
     static void writeAddrLine(CrashWriter& w, const char* label, uintptr_t addr)

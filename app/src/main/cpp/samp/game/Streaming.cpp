@@ -140,7 +140,8 @@ void CStreaming::RemoveModel(int32 modelId) {
                 break;
             }
         }
-        ms_memoryUsed -= STREAMING_SECTOR_SIZE * streamingInfo.GetCdSize();
+        const size_t freedBytes = static_cast<size_t>(STREAMING_SECTOR_SIZE) * static_cast<size_t>(streamingInfo.GetCdSize());
+        ms_memoryUsed = (freedBytes >= ms_memoryUsed) ? 0 : (ms_memoryUsed - freedBytes);
     }
 
     if (streamingInfo.InList()) {
@@ -235,13 +236,31 @@ void CStreaming::InjectHooks() {
 #if !VER_x32
     // Extend BOTH CStreaming::Init2() inlined loop (0x55768C) and LoadCdDirectory() (0x5578BC)
     // from 8 slots (cmp x19, #0x6) to 32 slots (cmp x19, #0x1e) so NEW_BUILD.IMG [8], SCRIPTV1 [9], paths [10] load!
-    CHook::WriteMemory(g_libGTASA + 0x55768C, (uintptr_t)"\x7f\x7a\x00\xf1", 4);
-    CHook::WriteMemory(g_libGTASA + 0x5578BC, (uintptr_t)"\x7f\x7a\x00\xf1", 4);
+    constexpr uint8_t kExpectedCmp6[4] = {0x7F, 0x1A, 0x00, 0xF1}; // cmp x19, #0x6
+    constexpr uintptr_t kImgLoopOffsets[2] = {0x55768C, 0x5578BC};
+    for (uintptr_t off : kImgLoopOffsets) {
+        if (!g_libGTASA) {
+            FLog("CStreaming::InjectHooks: g_libGTASA is null, skipping patch at 0x%lx", static_cast<unsigned long>(off));
+            break;
+        }
+        const uintptr_t addr = g_libGTASA + off;
+        if (memcmp(reinterpret_cast<const void*>(addr), kExpectedCmp6, sizeof(kExpectedCmp6)) == 0) {
+            CHook::WriteMemory(addr, (uintptr_t)"\x7f\x7a\x00\xf1", 4);
+        } else {
+            const uint8_t* b = reinterpret_cast<const uint8_t*>(addr);
+            FLog("CStreaming::InjectHooks: unexpected bytes at 0x%lx (%02x %02x %02x %02x), skipping patch",
+                 static_cast<unsigned long>(off), b[0], b[1], b[2], b[3]);
+        }
+    }
 #endif
     //CHook::Redirect("_ZN10CStreaming22LoadAllRequestedModelsEb", &CStreaming::LoadAllRequestedModels);
 }
 
 int CStreaming::AddImageToList(char const* pFileName, bool bNotPlayerImg) {
+    if (!pFileName) {
+        return -1;
+    }
+
     // find a free slot
     std::int32_t fileIndex = 0;
     for (; fileIndex < TOTAL_IMG_ARCHIVES; fileIndex++) {
@@ -251,11 +270,11 @@ int CStreaming::AddImageToList(char const* pFileName, bool bNotPlayerImg) {
 
     if (fileIndex >= TOTAL_IMG_ARCHIVES) {
         FLog("CStreaming::AddImageToList: archive list full (%u), skipping %s", TOTAL_IMG_ARCHIVES, pFileName);
-        return 0;
+        return -1;
     }
 
     // free slot found, load the IMG file
-    strcpy(ms_files[fileIndex].m_szName, pFileName);
+    snprintf(ms_files[fileIndex].m_szName, sizeof(ms_files[fileIndex].m_szName), "%s", pFileName);
     ms_files[fileIndex].m_StreamHandle = CdStreamOpen(pFileName);
     ms_files[fileIndex].m_bNotPlayerImg = bNotPlayerImg;
     FLog("CStreaming::AddImageToList[%d]: %s (handle=0x%x)", fileIndex, pFileName, ms_files[fileIndex].m_StreamHandle);
@@ -464,10 +483,16 @@ void CStreaming::Update() {
 //            m_bBoatsNeeded = ThePaths.IsWaterNodeNearby(camPos, 80.0f);
 //        }
 //    }
-    if(!pNetGame || !pNetGame->GetPlayerPool()->GetLocalPlayer())
+    if (!pNetGame)
         return;
 
-    auto pLocalPed = pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed;
+    auto* pPlayerPool = pNetGame->GetPlayerPool();
+    auto* pLocalPlayer = pPlayerPool ? pPlayerPool->GetLocalPlayer() : nullptr;
+    auto* pLocalPlayerPed = pLocalPlayer ? pLocalPlayer->GetPlayerPed() : nullptr;
+    auto* pLocalPed = pLocalPlayerPed ? pLocalPlayerPed->m_pPed : nullptr;
+    if (!pLocalPed)
+        return;
+
     const CVector& playerPos = pLocalPed->GetPosition();
 //    if (!ms_disableStreaming
 //        && !CCutsceneMgr::IsCutsceneProcessing()
@@ -485,6 +510,8 @@ void CStreaming::Update() {
 
     if (pLocalPed->IsInVehicle()) {
         CVehicleGTA* remoteVehicle = pLocalPed->pVehicle;
+        if (!remoteVehicle)
+            return;
 
         CColStore::AddCollisionNeededAtPosn(&playerPos);
         CIplStore::AddIplsNeededAtPosn(&playerPos);
@@ -951,11 +978,14 @@ void CStreaming::RetryLoadFile(int32 chIdx) {
 }
 
 void CStreaming::MakeSpaceFor(size_t memoryToCleanInBytes) {
+    const size_t targetUsed = (memoryToCleanInBytes >= ms_memoryAvailable)
+        ? 0
+        : (ms_memoryAvailable - memoryToCleanInBytes);
     auto lastmemused = ms_memoryUsed;
-    while (ms_memoryUsed >= ms_memoryAvailable - memoryToCleanInBytes) {
+    while (ms_memoryUsed >= targetUsed && ms_memoryUsed > 0) {
         lastmemused = ms_memoryUsed;
         if (!RemoveLeastUsedModel(0) || lastmemused == ms_memoryUsed) {
-          //  DeleteRwObjectsBehindCamera(ms_memoryAvailable - memoryToCleanInBytes);
+          //  DeleteRwObjectsBehindCamera(targetUsed);
             return;
         }
     }

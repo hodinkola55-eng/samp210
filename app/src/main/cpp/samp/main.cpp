@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <mutex>
+#include <string>
 #include <utility>
 #include <vector>
 #include <pthread.h>
@@ -143,11 +145,20 @@ static struct sigaction* GetOldAction(int signum)
 	}
 }
 
+static void ResetSignalToDefault(int signum)
+{
+	struct sigaction dfl{};
+	dfl.sa_handler = SIG_DFL;
+	sigemptyset(&dfl.sa_mask);
+	dfl.sa_flags = 0;
+	sigaction(signum, &dfl, nullptr);
+}
+
 static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 {
 	if (__sync_lock_test_and_set(&g_inCrashHandler, 1))
 	{
-		signal(signum, SIG_DFL);
+		ResetSignalToDefault(signum);
 		if (signum == SIGABRT) raise(signum);
 		return;
 	}
@@ -173,7 +184,7 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 	}
 	else
 	{
-		signal(signum, SIG_DFL);
+		ResetSignalToDefault(signum);
 	}
 
 	__sync_lock_release(&g_inCrashHandler);
@@ -185,6 +196,7 @@ static void CrashSignalHandler(int signum, siginfo_t* info, void* contextPtr)
 #include "game/GraphicsTweaks.h"
 
 static std::atomic<int> g_pendingCarCmds{0};
+static std::atomic<int> g_pendingAimState{-1};
 static std::atomic<bool> g_pendingCycleWeapon{false};
 static std::atomic<bool> g_pendingEnterPassenger{false};
 static std::atomic<int> g_pendingPadKey{-1};
@@ -1473,7 +1485,7 @@ extern "C" {
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetAimState(JNIEnv* pEnv, jobject thiz, jboolean enabled)
 	{
-		SetAimToggleState(enabled == JNI_TRUE);
+		g_pendingAimState.store(enabled == JNI_TRUE ? 1 : 0);
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeCycleWeapon(JNIEnv* pEnv, jobject thiz)
 	{
@@ -1802,8 +1814,18 @@ static void UpdateHudTelemetry()
 	}
 }
 
+static void FlushPendingDebugChat();
+
 static void ProcessPendingHudActions()
 {
+	FlushPendingDebugChat();
+
+	int aimState = g_pendingAimState.exchange(-1);
+	if (aimState >= 0)
+	{
+		SetAimToggleState(aimState != 0);
+	}
+
 	if (g_pendingCycleWeapon.exchange(false) && pGame)
 	{
 		CPlayerPed* pPed = pGame->FindPlayerPed();
@@ -2061,20 +2083,53 @@ uint32_t GetTickCount()
     return CTimer::m_snTimeInMillisecondsNonClipped;
 }	
 
+static std::mutex g_logMutex;
+static FILE* g_sampLogFile = nullptr;
+static FILE* g_chatLogFile = nullptr;
+static FILE* g_voiceLogFile = nullptr;
+static std::mutex g_debugChatMutex;
+static std::deque<std::string> g_pendingDebugChat;
+
+static void WriteLogLine(FILE*& fp, const char* pathSuffix, const char* fileName, const char* mode, const char* msg)
+{
+	std::lock_guard<std::mutex> lock(g_logMutex);
+	if (fp == nullptr && g_pszStorage != nullptr)
+	{
+		char path[512];
+		int n = fileName
+			? snprintf(path, sizeof(path), "%s%s%s", g_pszStorage, pathSuffix, fileName)
+			: snprintf(path, sizeof(path), "%s%s", g_pszStorage, pathSuffix);
+		if (n > 0 && static_cast<size_t>(n) < sizeof(path))
+		{
+			fp = fopen(path, mode);
+		}
+	}
+	if (fp == nullptr) return;
+	fprintf(fp, "%s\n", msg);
+	fflush(fp);
+}
+
+static void FlushPendingDebugChat()
+{
+	if (!pUI || !pUI->chat()) return;
+	std::deque<std::string> local;
+	{
+		std::lock_guard<std::mutex> lock(g_debugChatMutex);
+		if (g_pendingDebugChat.empty()) return;
+		local.swap(g_pendingDebugChat);
+	}
+	for (const std::string& msg : local)
+	{
+		if (pUI && pUI->chat())
+		{
+			pUI->chat()->addDebugMessage("%s", msg.c_str());
+		}
+	}
+}
+
 void FLog(const char* fmt, ...)
 {
 	char buffer[0xFF];
-	static FILE* flLog = nullptr;
-	const char* pszStorage = g_pszStorage;
-
-
-	if (flLog == nullptr && pszStorage != nullptr)
-	{
-		sprintf(buffer, "%s/samp_log.txt", pszStorage);
-		//LOGI("buffer: %s", buffer);
-		flLog = fopen(buffer, "a");
-	}
-
 	memset(buffer, 0, sizeof(buffer));
 
 	va_list arg;
@@ -2084,27 +2139,12 @@ void FLog(const char* fmt, ...)
 
 	LOGI("%s", buffer);
 	firebase::crashlytics::Log(buffer);
-
-	if (flLog == nullptr) return;
-	fprintf(flLog, "%s\n", buffer);
-	fflush(flLog);
-
-	return;
+	WriteLogLine(g_sampLogFile, "/samp_log.txt", nullptr, "a", buffer);
 }
 
 void ChatLog(const char* fmt, ...)
 {
 	char buffer[0xFF];
-	static FILE* flLog = nullptr;
-	const char* pszStorage = g_pszStorage;
-
-
-	if (flLog == nullptr && pszStorage != nullptr)
-	{
-		sprintf(buffer, "%s/chat_log.txt", pszStorage);
-		flLog = fopen(buffer, "a");
-	}
-
 	memset(buffer, 0, sizeof(buffer));
 
 	va_list arg;
@@ -2112,27 +2152,12 @@ void ChatLog(const char* fmt, ...)
 	vsnprintf(buffer, sizeof(buffer), fmt, arg);
 	va_end(arg);
 
-	if (flLog == nullptr) return;
-	fprintf(flLog, "%s\n", buffer);
-	fflush(flLog);
-
-	return;
+	WriteLogLine(g_chatLogFile, "/chat_log.txt", nullptr, "a", buffer);
 }
 
 void MyLog(const char* fmt, ...)
 {
 	char buffer[0xFF];
-	static FILE* flLog = nullptr;
-	const char* pszStorage = g_pszStorage;
-
-
-	if (flLog == nullptr && pszStorage != nullptr)
-	{
-		sprintf(buffer, "%s/samp_log.txt", pszStorage);
-		//LOGI("buffer: %s", buffer);
-		flLog = fopen(buffer, "a");
-	}
-
 	memset(buffer, 0, sizeof(buffer));
 
 	va_list arg;
@@ -2140,27 +2165,12 @@ void MyLog(const char* fmt, ...)
 	vsnprintf(buffer, sizeof(buffer), fmt, arg);
 	va_end(arg);
 
-	if (flLog == nullptr) return;
-	fprintf(flLog, "%s\n", buffer);
-	fflush(flLog);
-
-	return;
+	WriteLogLine(g_sampLogFile, "/samp_log.txt", nullptr, "a", buffer);
 }
 
 void MyLog2(const char* fmt, ...)
 {
 	char buffer[0xFF];
-	static FILE* flLog = nullptr;
-	const char* pszStorage = g_pszStorage;
-
-
-	if (flLog == nullptr && pszStorage != nullptr)
-	{
-		sprintf(buffer, "%s/samp_log.txt", pszStorage);
-		//LOGI("buffer: %s", buffer);
-		flLog = fopen(buffer, "a");
-	}
-
 	memset(buffer, 0, sizeof(buffer));
 
 	va_list arg;
@@ -2168,26 +2178,20 @@ void MyLog2(const char* fmt, ...)
 	vsnprintf(buffer, sizeof(buffer), fmt, arg);
 	va_end(arg);
 
-	if (pUI) pUI->chat()->addDebugMessage(buffer);
-
-	if (flLog == nullptr) return;
-	fprintf(flLog, "%s\n", buffer);
-	fflush(flLog);
-	return;
+	{
+		std::lock_guard<std::mutex> lock(g_debugChatMutex);
+		if (g_pendingDebugChat.size() >= 64)
+		{
+			g_pendingDebugChat.pop_front();
+		}
+		g_pendingDebugChat.emplace_back(buffer);
+	}
+	WriteLogLine(g_sampLogFile, "/samp_log.txt", nullptr, "a", buffer);
 }
 
 void LogVoice(const char* fmt, ...)
 {
 	char buffer[0xFF];
-	static FILE* flLog = nullptr;
-	const char* pszStorage = g_pszStorage;
-
-	if (flLog == nullptr && pszStorage != nullptr)
-	{
-		sprintf(buffer, "%sSAMP/%s", pszStorage, SV::kLogFileName);
-		flLog = fopen(buffer, "w");
-	}
-
 	memset(buffer, 0, sizeof(buffer));
 
 	va_list arg;
@@ -2196,10 +2200,5 @@ void LogVoice(const char* fmt, ...)
 	va_end(arg);
 
 	__android_log_write(ANDROID_LOG_INFO, "AXL", buffer);
-
-	if (flLog == nullptr) return;
-	fprintf(flLog, "%s\n", buffer);
-	fflush(flLog);
-
-	return;
+	WriteLogLine(g_voiceLogFile, "SAMP/", SV::kLogFileName, "w", buffer);
 }

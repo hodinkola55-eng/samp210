@@ -1,5 +1,6 @@
 #include "jniutil.h"
 #include "game/game.h"
+#include <mutex>
 extern CGame *pGame;
 
 namespace {
@@ -44,6 +45,57 @@ jbyteArray MakeByteArray(JNIEnv* env, const char* str) {
         env->SetByteArrayRegion(arr, 0, len, reinterpret_cast<const jbyte*>(safe));
     }
     return arr;
+}
+
+std::mutex g_strCacheMutex;
+jclass g_strClass = nullptr;
+jmethodID g_strCtor = nullptr;
+jstring g_utf8Name = nullptr;
+
+jstring MakeUtf8JString(JNIEnv* env, const char* str) {
+    if (!env) return nullptr;
+
+    jclass localStrClass = nullptr;
+    jmethodID ctorID = nullptr;
+    jstring utf8Name = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_strCacheMutex);
+        if (!g_strClass) {
+            jclass cls = env->FindClass("java/lang/String");
+            if (cls && !env->ExceptionCheck()) {
+                g_strClass = static_cast<jclass>(env->NewGlobalRef(cls));
+            }
+            if (cls) env->DeleteLocalRef(cls);
+        }
+        if (g_strClass && !g_strCtor) {
+            jmethodID mid = env->GetMethodID(g_strClass, "<init>", "([BLjava/lang/String;)V");
+            if (mid && !env->ExceptionCheck()) {
+                g_strCtor = mid;
+            }
+        }
+        if (!g_utf8Name) {
+            jstring enc = env->NewStringUTF("UTF-8");
+            if (enc && !env->ExceptionCheck()) {
+                g_utf8Name = static_cast<jstring>(env->NewGlobalRef(enc));
+            }
+            if (enc) env->DeleteLocalRef(enc);
+        }
+        localStrClass = g_strClass;
+        ctorID = g_strCtor;
+        utf8Name = g_utf8Name;
+    }
+
+    if (!localStrClass || !ctorID || !utf8Name) return nullptr;
+
+    jbyteArray bytes = MakeByteArray(env, str);
+    if (!bytes) return nullptr;
+
+    jstring result = nullptr;
+    if (!env->ExceptionCheck()) {
+        result = static_cast<jstring>(env->NewObject(localStrClass, ctorID, bytes, utf8Name));
+    }
+    env->DeleteLocalRef(bytes);
+    return result;
 }
 } // namespace
 
@@ -134,8 +186,11 @@ void CJavaWrapper::UpdateLoadingScreen(int percent, const char* text)
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_updateLoadingScreen) return;
     JNIEnv* env = jni.get();
-    jstring jText = env->NewStringUTF(text ? text : "");
-    env->CallVoidMethod(activity, s_updateLoadingScreen, percent, jText);
+    jstring jText = MakeUtf8JString(env, text ? text : "");
+    if (jText && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(activity, s_updateLoadingScreen, percent, jText);
+    }
     if (jText) env->DeleteLocalRef(jText);
 }
 
@@ -157,32 +212,12 @@ void CJavaWrapper::SetTab(int id, char* names, int score, int pings)
     if (!activity || !s_setTab) return;
 
     JNIEnv* env = jni.get();
-    jclass strClass = env->FindClass("java/lang/String");
-    if (!strClass) return;
-
-    jmethodID ctorID = env->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V");
-    if (!ctorID)
+    jstring str1 = MakeUtf8JString(env, names);
+    if (str1 && !env->ExceptionCheck())
     {
-        env->DeleteLocalRef(strClass);
-        return;
+        env->CallVoidMethod(activity, s_setTab, id, str1, score, pings);
     }
-
-    jstring encoding = env->NewStringUTF("UTF-8");
-    jbyteArray bytes = MakeByteArray(env, names);
-    jstring str1 = nullptr;
-    if (encoding && bytes)
-    {
-        str1 = static_cast<jstring>(env->NewObject(strClass, ctorID, bytes, encoding));
-        if (str1 && !env->ExceptionCheck())
-        {
-            env->CallVoidMethod(activity, s_setTab, id, str1, score, pings);
-        }
-    }
-
     if (str1) env->DeleteLocalRef(str1);
-    if (bytes) env->DeleteLocalRef(bytes);
-    if (encoding) env->DeleteLocalRef(encoding);
-    env->DeleteLocalRef(strClass);
 }
 
 void CJavaWrapper::ShowTab()
@@ -281,7 +316,7 @@ void CJavaWrapper::ShowPauseMenu(bool show, const char* nick, int playerId)
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_showPauseMenu) return;
     JNIEnv* env = jni.get();
-    jstring jnick = env->NewStringUTF(nick ? nick : "");
+    jstring jnick = MakeUtf8JString(env, nick ? nick : "");
     if (jnick && !env->ExceptionCheck())
     {
         env->CallVoidMethod(this->activity, this->s_showPauseMenu, show ? JNI_TRUE : JNI_FALSE, jnick, playerId);
@@ -316,7 +351,7 @@ void CJavaWrapper::UpdateTabletProfile(int level, int xp, int xpMax, const char*
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_updateTabletProfile) return;
     JNIEnv* env = jni.get();
-    jstring jfam = family ? env->NewStringUTF(family) : nullptr;
+    jstring jfam = family ? MakeUtf8JString(env, family) : nullptr;
     if (!env->ExceptionCheck())
     {
         env->CallVoidMethod(this->activity, this->s_updateTabletProfile, level, xp, xpMax, jfam);
@@ -369,8 +404,8 @@ void CJavaWrapper::ShowHudNotify(const char* title, const char* text, int type)
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_showHudNotify) return;
     JNIEnv* env = jni.get();
-    jstring jt = env->NewStringUTF(title ? title : "");
-    jstring jm = env->NewStringUTF(text ? text : "");
+    jstring jt = MakeUtf8JString(env, title ? title : "");
+    jstring jm = MakeUtf8JString(env, text ? text : "");
     if (jt && jm && !env->ExceptionCheck())
     {
         env->CallVoidMethod(this->activity, this->s_showHudNotify, jt, jm, type);
@@ -384,8 +419,8 @@ void CJavaWrapper::ShowHudInteract(const char* keyLabel, const char* text, int p
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_showHudInteract) return;
     JNIEnv* env = jni.get();
-    jstring jk = env->NewStringUTF(keyLabel ? keyLabel : "");
-    jstring jt = env->NewStringUTF(text ? text : "");
+    jstring jk = MakeUtf8JString(env, keyLabel ? keyLabel : "");
+    jstring jt = MakeUtf8JString(env, text ? text : "");
     if (jk && jt && !env->ExceptionCheck())
     {
         env->CallVoidMethod(this->activity, this->s_showHudInteract, jk, jt, padKeyId, durationMs);
@@ -399,30 +434,12 @@ void CJavaWrapper::SetHudExtras(int hunger, int fuel, const char* bonusText)
     ScopedJNIEnv jni;
     if (!jni || !activity || !s_setHudExtras) return;
     JNIEnv* env = jni.get();
-    jstring jb = bonusText ? env->NewStringUTF(bonusText) : nullptr;
+    jstring jb = bonusText ? MakeUtf8JString(env, bonusText) : nullptr;
     if (!env->ExceptionCheck())
     {
         env->CallVoidMethod(this->activity, this->s_setHudExtras, hunger, fuel, jb);
     }
     if (jb) env->DeleteLocalRef(jb);
-}
-
-static jstring MakeUtf8JString(JNIEnv* env, const char* str)
-{
-    jclass strClass = env->FindClass("java/lang/String");
-    if (!strClass) return nullptr;
-    jmethodID ctorID = env->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V");
-    jstring encoding = env->NewStringUTF("UTF-8");
-    jbyteArray bytes = MakeByteArray(env, str);
-    jstring result = nullptr;
-    if (ctorID && encoding && bytes && !env->ExceptionCheck())
-    {
-        result = static_cast<jstring>(env->NewObject(strClass, ctorID, bytes, encoding));
-    }
-    if (bytes) env->DeleteLocalRef(bytes);
-    if (encoding) env->DeleteLocalRef(encoding);
-    env->DeleteLocalRef(strClass);
-    return result;
 }
 
 void CJavaWrapper::ShowAuthUI(const char* jsonUtf8)

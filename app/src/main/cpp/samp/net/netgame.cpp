@@ -341,16 +341,26 @@ bool IsValidUtf8String(const std::string& s) {
         if (c < 0x80) {
             ++i;
         } else if ((c & 0xE0) == 0xC0) {
-            if (i + 1 >= n || (static_cast<unsigned char>(s[i + 1]) & 0xC0) != 0x80 || c < 0xC2) return false;
+            if (c < 0xC2 || i + 1 >= n) return false;
+            unsigned char c1 = static_cast<unsigned char>(s[i + 1]);
+            if ((c1 & 0xC0) != 0x80) return false;
             i += 2;
         } else if ((c & 0xF0) == 0xE0) {
-            if (i + 2 >= n || (static_cast<unsigned char>(s[i + 1]) & 0xC0) != 0x80 ||
-                (static_cast<unsigned char>(s[i + 2]) & 0xC0) != 0x80) return false;
+            if (i + 2 >= n) return false;
+            unsigned char c1 = static_cast<unsigned char>(s[i + 1]);
+            unsigned char c2 = static_cast<unsigned char>(s[i + 2]);
+            if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80) return false;
+            if (c == 0xE0 && c1 < 0xA0) return false;   // overlong
+            if (c == 0xED && c1 >= 0xA0) return false;  // UTF-16 surrogates U+D800..U+DFFF
             i += 3;
         } else if ((c & 0xF8) == 0xF0) {
-            if (i + 3 >= n || (static_cast<unsigned char>(s[i + 1]) & 0xC0) != 0x80 ||
-                (static_cast<unsigned char>(s[i + 2]) & 0xC0) != 0x80 ||
-                (static_cast<unsigned char>(s[i + 3]) & 0xC0) != 0x80 || c > 0xF4) return false;
+            if (c > 0xF4 || i + 3 >= n) return false;
+            unsigned char c1 = static_cast<unsigned char>(s[i + 1]);
+            unsigned char c2 = static_cast<unsigned char>(s[i + 2]);
+            unsigned char c3 = static_cast<unsigned char>(s[i + 3]);
+            if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c3 & 0xC0) != 0x80) return false;
+            if (c == 0xF0 && c1 < 0x90) return false;   // overlong
+            if (c == 0xF4 && c1 >= 0x90) return false;  // > U+10FFFF
             i += 4;
         } else {
             return false;
@@ -447,13 +457,20 @@ bool JsonGetString(const std::string& json, const char* key, std::string& out) {
                     uint32_t cp = 0;
                     if (ParseHex4(json, pos, cp)) {
                         pos += 4;
-                        if (cp >= 0xD800 && cp <= 0xDBFF && pos + 6 <= json.size() &&
-                            json[pos] == '\\' && json[pos + 1] == 'u') {
-                            uint32_t lo = 0;
-                            if (ParseHex4(json, pos + 2, lo) && lo >= 0xDC00 && lo <= 0xDFFF) {
-                                cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
-                                pos += 6;
+                        if (cp >= 0xD800 && cp <= 0xDBFF) {
+                            if (pos + 6 <= json.size() && json[pos] == '\\' && json[pos + 1] == 'u') {
+                                uint32_t lo = 0;
+                                if (ParseHex4(json, pos + 2, lo) && lo >= 0xDC00 && lo <= 0xDFFF) {
+                                    cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
+                                    pos += 6;
+                                } else {
+                                    cp = 0xFFFD;
+                                }
+                            } else {
+                                cp = 0xFFFD;
                             }
+                        } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+                            cp = 0xFFFD;
                         }
                         AppendUtf8Codepoint(out, cp);
                     }
@@ -513,27 +530,30 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
     switch (rpcID) {
         case 99: {
             FLog("RPC_CHECK_CASH");
-            uint8_t bLen, bLen1;
-            uint16_t bVersion;
+            if (!m_pRakClient) return;
+
+            uint8_t bLen = 0, bLen1 = 0;
+            uint16_t bVersion = 0;
             char szText[30];
             char szText1[30];
 
-            memset(szText, 0, 30);
-            memset(szText1, 0, 30);
+            memset(szText, 0, sizeof(szText));
+            memset(szText1, 0, sizeof(szText1));
 
-            bs.Read(bLen);
-            if (bLen >= sizeof(szText) - 1)
+            if (!bs.Read(bLen) || bLen >= sizeof(szText) - 1)
                 return;
 
-            bs.Read(&szText[0], bLen);
-
-            bs.Read(bLen1);
-            if (bLen1 >= sizeof(szText1) - 1)
+            if (bLen > 0 && !bs.Read(&szText[0], bLen))
                 return;
 
-            bs.Read(&szText1[0], bLen1);
+            if (!bs.Read(bLen1) || bLen1 >= sizeof(szText1) - 1)
+                return;
 
-            bs.Read(bVersion);
+            if (bLen1 > 0 && !bs.Read(&szText1[0], bLen1))
+                return;
+
+            if (!bs.Read(bVersion))
+                return;
 
             RwTexture *pCashTexture = nullptr;
             pCashTexture = (RwTexture *) CUtil::LoadTextureFromDB(szText1, szText);
@@ -551,7 +571,9 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
 
             bsParams.Write(iVersion);
 
-            m_pRakClient->Send(&bsParams, SYSTEM_PRIORITY, RELIABLE, 0);
+            if (m_pRakClient) {
+                m_pRakClient->Send(&bsParams, SYSTEM_PRIORITY, RELIABLE, 0);
+            }
 
 //			bsParams.Write(iVersion);
 //			m_pRakClient->RPC(&RPC_CustomHash, &bsParams, HIGH_PRIORITY, RELIABLE, 0, false, UNASSIGNED_NETWORK_ID, NULL);
