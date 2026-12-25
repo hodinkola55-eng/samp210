@@ -79,6 +79,7 @@ public:
     void SetHudExtras(int hunger, int fuel, const char* bonusText);
     void ShowAuthUI(const char* jsonUtf8);
     void ShowAuthError(const char* errorUtf8);
+    void ShowFamilyUI(const char* jsonUtf8);
 
     jobject activity = nullptr;
     jmethodID s_setPauseState = nullptr;
@@ -107,4 +108,5 @@ public:
     jmethodID s_setHudExtras = nullptr;
     jmethodID s_showAuthUI = nullptr;
     jmethodID s_showAuthError = nullptr;
+    jmethodID s_showFamilyUI = nullptr;
 };

@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -587,7 +588,11 @@ public class TabletManager {
     private void updateProfileUi() {
         mPlayerNick.setText(TextUtils.isEmpty(mNick) ? "Игрок" : mNick);
         if (!TextUtils.isEmpty(mFamily)) {
-            mPlayerSub.setText("Семья: " + mFamily + "  ·  ID " + mPlayerId);
+            int baseColor = mPlayerSub.getCurrentTextColor();
+            SpannableStringBuilder sb = new SpannableStringBuilder("Семья: ");
+            sb.append(FamilyOverlayManager.parseColorCodes(mFamily, baseColor));
+            sb.append("  ·  ID ").append(String.valueOf(mPlayerId));
+            mPlayerSub.setText(sb);
         } else {
             mPlayerSub.setText("ID: " + mPlayerId + "  ·  Сервер Москва");
         }

@@ -17,6 +17,7 @@ import com.samp.mobile.game.ui.dialog.DialogManager;
 import com.samp.mobile.launcher.util.FullscreenHelper;
 import com.samp.mobile.game.ui.hud.AuthOverlayManager;
 import com.samp.mobile.game.ui.hud.CleanMapManager;
+import com.samp.mobile.game.ui.hud.FamilyOverlayManager;
 import com.samp.mobile.game.ui.hud.HudManager;
 import com.samp.mobile.game.ui.hud.TabletManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
@@ -51,6 +52,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private TabletManager mTablet;
     private CleanMapManager mCleanMap;
     private AuthOverlayManager mAuthOverlay;
+    private FamilyOverlayManager mFamilyOverlay;
     private Thread mSkyboxThread;
     private Thread mHudIconThread;
     private boolean mExitDialogShowing = false;
@@ -78,6 +80,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private native void nativePreviewSkin(int skinId, float deltaYaw);
     private native void nativeAuthSubmit(int rpcId, byte[] jsonUtf8);
     private native void nativeSetAuthVisible(boolean visible);
+    private native void nativeFamilyAction(byte[] jsonUtf8);
+    private native void nativeSetFamilyVisible(boolean visible);
     private native void nativeApplySettings(
             int preset, int resolution, int drawDist, int shadows, int carRef, int fxQuality,
             int brightness, int atmosphere, int colorBoost,
@@ -153,6 +157,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         runOnUiThread(() -> {
             if (mHud != null) {
                 boolean blocked = (mAuthOverlay != null && mAuthOverlay.isVisible())
+                        || (mFamilyOverlay != null && mFamilyOverlay.isVisible())
                         || (mTablet != null && mTablet.isVisible())
                         || (mCleanMap != null && mCleanMap.isVisible());
                 mHud.setVisible(visible && !blocked);
@@ -223,6 +228,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             if (mCleanMap == null) return;
             if (show) {
                 if (mAuthOverlay != null && mAuthOverlay.isVisible()) return;
+                if (mFamilyOverlay != null && mFamilyOverlay.isVisible()) return;
                 if (mTablet != null) mTablet.hide();
                 if (mHud != null) mHud.setVisible(false);
                 mCleanMap.show();
@@ -230,6 +236,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 mCleanMap.hide();
                 if (mHud != null && mHudStarted
                         && (mAuthOverlay == null || !mAuthOverlay.isVisible())
+                        && (mFamilyOverlay == null || !mFamilyOverlay.isVisible())
                         && (mTablet == null || !mTablet.isVisible())) {
                     mHud.setVisible(true);
                 }
@@ -310,6 +317,25 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
+    private void showFamilyUI(String json) {
+        runOnUiThread(() -> {
+            if (mFamilyOverlay == null || json == null) return;
+            try {
+                JSONObject peek = new JSONObject(json);
+                String mode = peek.optString("mode", "update");
+                if ("show".equals(mode) || "create".equals(mode)) {
+                    if (mAuthOverlay != null && mAuthOverlay.isVisible()) return;
+                    if (mLoadingScreen != null) mLoadingScreen.hide();
+                    if (mTablet != null && mTablet.isVisible()) mTablet.hide();
+                    if (mCleanMap != null && mCleanMap.isVisible()) mCleanMap.hide();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "showFamilyUI peek error", t);
+            }
+            mFamilyOverlay.handleServerJson(json);
+        });
+    }
+
     private static int[] parseIntArray(JSONArray arr) {
         if (arr == null || arr.length() == 0) return null;
         int[] out = new int[arr.length()];
@@ -335,6 +361,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             if (mTablet == null) return;
             if (show) {
                 if (mAuthOverlay != null && mAuthOverlay.isVisible()) return;
+                if (mFamilyOverlay != null && mFamilyOverlay.isVisible()) return;
                 if (mCleanMap != null) mCleanMap.hide();
                 if (mHud != null) mHud.setVisible(false);
                 mTablet.show(nick, playerId);
@@ -342,6 +369,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 mTablet.hide();
                 if (mHud != null && mHudStarted
                         && (mAuthOverlay == null || !mAuthOverlay.isVisible())
+                        && (mFamilyOverlay == null || !mFamilyOverlay.isVisible())
                         && (mCleanMap == null || !mCleanMap.isVisible())) {
                     mHud.setVisible(true);
                 }
@@ -363,6 +391,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                         return;
                     }
                     if (mAuthOverlay != null && mAuthOverlay.isVisible()) {
+                        return;
+                    }
+                    if (mFamilyOverlay != null && mFamilyOverlay.isVisible()) {
                         return;
                     }
                     if (mDialog != null && mDialog.isShow)
@@ -748,6 +779,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 } else {
                     mLastSentPreviewSkin = -1;
                     if (mHud != null && mHudStarted
+                            && (mFamilyOverlay == null || !mFamilyOverlay.isVisible())
                             && (mTablet == null || !mTablet.isVisible())
                             && (mCleanMap == null || !mCleanMap.isVisible())) {
                         mHud.setVisible(true);
@@ -757,6 +789,49 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     nativeSetAuthVisible(visible);
                 } catch (UnsatisfiedLinkError e) {
                     Log.w(TAG, "nativeSetAuthVisible unavailable", e);
+                }
+            }
+        });
+
+        mFamilyOverlay = new FamilyOverlayManager(this, new FamilyOverlayManager.Callbacks() {
+            @Override
+            public void onFamilyAction(JSONObject payload) {
+                if (payload == null) return;
+                try {
+                    byte[] utf8 = payload.toString().getBytes(StandardCharsets.UTF_8);
+                    nativeFamilyAction(utf8);
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeFamilyAction unavailable", e);
+                } catch (Throwable t) {
+                    Log.e(TAG, "onFamilyAction error", t);
+                }
+            }
+
+            @Override
+            public void onClose() {
+                try {
+                    nativeResumeGame();
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeResumeGame unavailable", e);
+                }
+            }
+
+            @Override
+            public void onVisibilityChanged(boolean visible) {
+                if (visible) {
+                    if (mHud != null) mHud.setVisible(false);
+                } else {
+                    if (mHud != null && mHudStarted
+                            && (mAuthOverlay == null || !mAuthOverlay.isVisible())
+                            && (mTablet == null || !mTablet.isVisible())
+                            && (mCleanMap == null || !mCleanMap.isVisible())) {
+                        mHud.setVisible(true);
+                    }
+                }
+                try {
+                    nativeSetFamilyVisible(visible);
+                } catch (UnsatisfiedLinkError e) {
+                    Log.w(TAG, "nativeSetFamilyVisible unavailable", e);
                 }
             }
         });
@@ -955,6 +1030,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         if (mAuthOverlay != null && mAuthOverlay.isVisible()) {
             return;
         }
+        if (mFamilyOverlay != null && mFamilyOverlay.handleBack()) {
+            return;
+        }
         if (mCleanMap != null && mCleanMap.handleBack()) {
             return;
         }
@@ -972,6 +1050,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             if (mAuthOverlay != null && mAuthOverlay.isVisible()) {
+                return true;
+            }
+            if (mFamilyOverlay != null && mFamilyOverlay.handleBack()) {
                 return true;
             }
             if (mCleanMap != null && mCleanMap.handleBack()) {
@@ -1032,6 +1113,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         }
         if (mAuthOverlay != null) {
             mAuthOverlay.destroy();
+        }
+        if (mFamilyOverlay != null) {
+            mFamilyOverlay.destroy();
         }
         if (mHeightProvider != null) {
             try {

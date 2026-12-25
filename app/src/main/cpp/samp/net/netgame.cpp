@@ -517,10 +517,10 @@ bool JsonGetInt(const std::string& json, const char* key, int& out) {
     return true;
 }
 
-bool ReadCustomJsonPayload(RakNet::BitStream& bs, std::string& outUtf8) {
+bool ReadCustomJsonPayload(RakNet::BitStream& bs, std::string& outUtf8, uint16_t maxLen = 4096) {
     uint16_t jsonLen = 0;
     if (!bs.Read(jsonLen)) return false;
-    if (jsonLen == 0 || jsonLen > 4096) return false;
+    if (jsonLen == 0 || jsonLen > maxLen) return false;
     if (bs.GetNumberOfUnreadBits() < static_cast<uint32_t>(jsonLen) * 8u) return false;
 
     std::string raw(jsonLen, '\0');
@@ -682,6 +682,14 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
             std::string json;
             if (!ReadCustomJsonPayload(bs, json)) break;
             GraphicsTweaks::SetTrafficLightsFromJson(json);
+            break;
+        }
+
+        case 243: { // ShowFamilyUI (Green City RP Family system JSON, up to 32 KB)
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json, 32768)) break;
+            pJavaWrapper->ShowFamilyUI(json.c_str());
             break;
         }
     }
