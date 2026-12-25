@@ -169,7 +169,7 @@ public class UpdateService extends Service {
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setProgress(100, Math.max(0, Math.min(100, percent)), indeterminate)
                 .setContentIntent(pi)
                 .build();
