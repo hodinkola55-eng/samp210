@@ -85,21 +85,21 @@ public class TabletManager {
 
     private static final TileDef[][] PAGES = new TileDef[][] {
         {
-            new TileDef("info",      "Информация",   R.drawable.gc_tab_info,    -1, false),
-            new TileDef("factions",  "Фракции",      R.drawable.gc_tab_faction, -1, false),
-            new TileDef("event",     "Событие",      R.drawable.gc_tab_event,   -1, true),
-            new TileDef("storm_cup", "Кубок Шторма", R.drawable.gc_tab_cup,     -1, false),
-            new TileDef("donate",    "Донат",        R.drawable.gc_tab_donate,  -1, true),
-            new TileDef("rewards",   "Добыча",       R.drawable.gc_tab_trophy,  -1, false),
-            new TileDef("inventory", "Инвентарь",    R.drawable.gc_tab_bag,     -1, false),
-            new TileDef("market",    "Маркетплейс",  R.drawable.gc_tab_shop,    -1, false),
-            new TileDef("taxi",      "Вызов такси",  R.drawable.gc_tab_taxi,    -1, false),
-            new TileDef("promo",     "Промокод",     R.drawable.gc_tab_promo,   -1, false),
-            new TileDef("vehicles",  "Транспорт",    R.drawable.gc_tab_car,     -1, false),
-            new TileDef("gps",       "Навигатор",    R.drawable.gc_tab_gps,     -1, false),
-            new TileDef("family",    "Семья",        R.drawable.gc_tab_family,  -1, false),
-            new TileDef("news",      "Новости",      R.drawable.gc_tab_news,    -1, false),
-            new TileDef("anim",      "Анимация",     R.drawable.gc_tab_anim,    -1, false),
+            new TileDef("info",      "Информация",   R.drawable.gc_tab_v_info,      -1, false),
+            new TileDef("factions",  "Фракции",      R.drawable.gc_tab_v_factions,  -1, false),
+            new TileDef("event",     "Событие",      R.drawable.gc_tab_v_event,     -1, false),
+            new TileDef("storm_cup", "Кубок Шторма", R.drawable.gc_tab_v_storm_cup, -1, false),
+            new TileDef("donate",    "Донат",        R.drawable.gc_tab_v_donate,    -1, false),
+            new TileDef("rewards",   "Добыча",       R.drawable.gc_tab_v_rewards,   -1, false),
+            new TileDef("inventory", "Инвентарь",    R.drawable.gc_tab_v_inventory, -1, false),
+            new TileDef("market",    "Маркетплейс",  R.drawable.gc_tab_v_market,    -1, false),
+            new TileDef("taxi",      "Вызов такси",  R.drawable.gc_tab_v_taxi,      -1, false),
+            new TileDef("promo",     "Промокод",     R.drawable.gc_tab_v_promo,     -1, false),
+            new TileDef("vehicles",  "Транспорт",    R.drawable.gc_tab_v_vehicles,  -1, false),
+            new TileDef("gps",       "Навигатор",    R.drawable.gc_tab_v_gps,       -1, false),
+            new TileDef("family",    "Семья",        R.drawable.gc_tab_v_family,    -1, false),
+            new TileDef("news",      "Новости",      R.drawable.gc_tab_v_news,      -1, false),
+            new TileDef("anim",      "Анимация",     R.drawable.gc_tab_v_anim,      -1, false),
         },
         {
             new TileDef("jobs",      "Работа",       R.drawable.gc_tab_job,     -1, false),
@@ -491,7 +491,7 @@ public class TabletManager {
                 tile.setPadding(dp(4), dp(4), dp(4), dp(4));
 
                 ImageView ico = new ImageView(mActivity);
-                int icoSize = def.highlight ? dp(40) : dp(36);
+                int icoSize = (pageIdx == 0) ? dp(28) : (def.highlight ? dp(40) : dp(36));
                 ico.setLayoutParams(new LinearLayout.LayoutParams(icoSize, icoSize));
                 ico.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 ico.setImageResource(def.iconRes);

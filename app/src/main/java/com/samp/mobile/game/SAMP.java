@@ -51,12 +51,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private CleanMapManager mCleanMap;
     private AuthOverlayManager mAuthOverlay;
     private Thread mSkyboxThread;
+    private Thread mHudIconThread;
     private int mLastSentPreviewSkin = -1;
 
     private native void nativeSetAimState(boolean enabled);
     private native void nativeCycleWeapon();
     private native void nativeEnterPassenger();
     private native void nativeUploadSkyboxTex(int slot, int width, int height, byte[] rgba);
+    private native void nativeUploadHudIcon(int slot, int width, int height, byte[] rgba);
     private native void nativeToggleEngine();
     private native void nativeToggleLights();
     private native void nativeToggleLock();
@@ -773,6 +775,66 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         }
 
         preloadSkyboxAssets();
+        preloadHudIcons();
+    }
+
+    private void preloadHudIcons() {
+        final String[] files = {
+            "hud_icons/run.png",
+            "hud_icons/jump.png",
+            "hud_icons/crouch.png",
+            "hud_icons/fist.png",
+            "hud_icons/shoot.png",
+            "hud_icons/reload.png",
+            "hud_icons/swap_gun.png",
+            "hud_icons/enter_car.png",
+            "hud_icons/exit_car.png",
+            "hud_icons/steer_left.png",
+            "hud_icons/steer_right.png",
+            "hud_icons/gas.png",
+            "hud_icons/brake.png",
+            "hud_icons/handbrake.png",
+            "hud_icons/horn.png",
+            "hud_icons/camera.png",
+            "hud_icons/dive.png",
+            "hud_icons/parachute.png",
+            "hud_icons/aim.png"
+        };
+        Thread t = new Thread(() -> {
+            for (int slot = 0; slot < files.length; slot++) {
+                if (Thread.currentThread().isInterrupted() || isDestroyed()) {
+                    break;
+                }
+                try (InputStream is = getAssets().open(files[slot])) {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                    opts.inScaled = false;
+                    Bitmap bmp = BitmapFactory.decodeStream(is, null, opts);
+                    if (bmp != null) {
+                        if (Thread.currentThread().isInterrupted() || isDestroyed()) {
+                            bmp.recycle();
+                            break;
+                        }
+                        int w = bmp.getWidth();
+                        int h = bmp.getHeight();
+                        ByteBuffer buf = ByteBuffer.allocate(bmp.getByteCount());
+                        bmp.copyPixelsToBuffer(buf);
+                        bmp.recycle();
+                        try {
+                            nativeUploadHudIcon(slot, w, h, buf.array());
+                        } catch (UnsatisfiedLinkError e) {
+                            Log.w(TAG, "nativeUploadHudIcon unavailable", e);
+                            break;
+                        }
+                    }
+                } catch (Throwable ex) {
+                    Log.w(TAG, "HUD icon load failed for " + files[slot], ex);
+                }
+            }
+        }, "HudIconLoader");
+        t.setDaemon(true);
+        mHudIconThread = t;
+        t.start();
     }
 
     private void preloadSkyboxAssets() {
@@ -908,6 +970,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         if (mSkyboxThread != null) {
             mSkyboxThread.interrupt();
             mSkyboxThread = null;
+        }
+        if (mHudIconThread != null) {
+            mHudIconThread.interrupt();
+            mHudIconThread = null;
         }
         if (mHud != null) {
             mHud.destroy();

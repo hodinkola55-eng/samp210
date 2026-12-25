@@ -143,7 +143,16 @@ public class UpdateChecker {
         dialog.setContentView(R.layout.dialog_obsidian);
         dialog.setCancelable(cancelable);
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            Window w = dialog.getWindow();
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(0.84f);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                android.view.WindowManager.LayoutParams lp = w.getAttributes();
+                lp.setBlurBehindRadius(28);
+                w.setAttributes(lp);
+            }
         }
 
         TextView badgeView = dialog.findViewById(R.id.obsidian_badge);

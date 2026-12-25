@@ -230,23 +230,31 @@ input {
   color: var(--text-main);
   font-family: inherit;
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
-.uid-pill:active { transform: scale(0.96); }
-.uid-pill__label { color: var(--text-muted); font-weight: 800; }
-.uid-pill__val {
-  max-width: 112px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: ui-monospace, Menlo, monospace;
+.uid-pill:active {
+  transform: scale(0.95);
+  border-color: var(--glass-border-em);
+  color: var(--emerald-bright);
+}
+.uid-pill__icon {
+  width: 13px;
+  height: 13px;
+  color: var(--emerald-bright);
+  flex-shrink: 0;
+}
+.uid-pill__label {
+  color: var(--text-main);
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .icon-circle-btn {
@@ -518,17 +526,19 @@ input {
 .ping-pill {
   padding: 1px 6px;
   border-radius: 5px;
-  background: rgba(34, 212, 113, 0.14);
-  color: #7ee8a9;
+  background: rgba(176, 190, 206, 0.14);
+  color: var(--text-soft);
   font-size: 9.5px;
   font-weight: 800;
 }
+.ping-pill.is-ping-good { background: rgba(34, 212, 113, 0.16); color: #7ee8a9; }
+.ping-pill.is-ping-mid  { background: rgba(245, 179, 54, 0.18); color: #ffd166; }
+.ping-pill.is-ping-bad  { background: rgba(240, 86, 99, 0.2);   color: #ff8b95; }
 
 .server-ip {
   font-size: 10px;
   font-weight: 600;
   color: var(--text-muted);
-  font-family: ui-monospace, Menlo, monospace;
 }
 
 .swap-btn {
@@ -918,7 +928,12 @@ input {
 
 .modal-backdrop.is-open .modal-window { transform: scale(1); }
 .modal-window--wide     { width: min(740px, 94vw); }
-.modal-window--settings { width: min(700px, 94vw); }
+.modal-window--settings {
+  width: min(720px, 95vw);
+  max-height: 94vh;
+  padding: 11px 14px;
+  gap: 8px;
+}
 .modal-window--sm       { width: min(410px, 92vw); }
 
 .modal-head {
@@ -951,7 +966,15 @@ input {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.26) transparent;
+}
+.modal-body-scroll::-webkit-scrollbar { width: 4px; }
+.modal-body-scroll::-webkit-scrollbar-track { background: transparent; }
+.modal-body-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
 }
 
 .modal-foot {
@@ -1073,7 +1096,10 @@ input {
 }
 
 .srv-tile__name { font-size: 15px; font-weight: 900; }
-.srv-tile__ping { font-size: 10.5px; font-weight: 800; color: #7ee8a9; }
+.srv-tile__ping { font-size: 10.5px; font-weight: 800; color: var(--text-soft); }
+.srv-tile__ping.is-ping-good { color: #7ee8a9; }
+.srv-tile__ping.is-ping-mid  { color: #ffd166; }
+.srv-tile__ping.is-ping-bad  { color: #ff8b95; }
 
 .srv-load-bar {
   width: 100%;
@@ -1223,38 +1249,41 @@ input {
   cursor: pointer;
 }
 
-/* Настройки: 2 компактные колонки под горизонт */
+/* Настройки: 2 выровненные колонки (4x2) — все пункты помещаются в landscape */
 .settings-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 9px;
+  gap: 7px;
+  align-items: stretch;
 }
 
 .settings-col {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-rows: repeat(4, minmax(46px, 1fr));
+  gap: 6px;
 }
 
 .setting-box,
 .setting-row {
-  padding: 8px 10px;
-  border-radius: 11px;
+  padding: 6px 9px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  min-width: 0;
 }
 
 .setting-box {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
+  gap: 4px;
 }
 
 .setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .setting-row__top {
@@ -1263,24 +1292,24 @@ input {
   justify-content: space-between;
 }
 
-.setting-name { font-size: 11.5px; font-weight: 800; }
-.setting-desc { font-size: 9.5px; color: var(--text-muted); margin-top: 1px; }
-.setting-val  { font-size: 11px; color: #7ee8a9; font-weight: 800; }
+.setting-name { font-size: 11px; font-weight: 800; line-height: 1.15; }
+.setting-desc { font-size: 9px; color: var(--text-muted); margin-top: 1px; line-height: 1.15; }
+.setting-val  { font-size: 10.5px; color: #7ee8a9; font-weight: 800; }
 
 .chip-group {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
+  gap: 4px;
 }
 
 .opt-chip {
-  height: 27px;
-  border-radius: 7px;
+  height: 24px;
+  border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-soft);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   cursor: pointer;
 }
@@ -1299,8 +1328,8 @@ input {
 
 .gc-switch {
   position: relative;
-  width: 42px;
-  height: 24px;
+  width: 38px;
+  height: 21px;
   display: inline-block;
   flex-shrink: 0;
 }
@@ -1317,15 +1346,15 @@ input {
   content: "";
   position: absolute;
   left: 3px;
-  top: 3px;
-  width: 18px;
-  height: 18px;
+  top: 2.5px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #ffffff;
   transition: transform 0.16s ease;
 }
 .gc-switch input:checked + span { background: var(--emerald-deep); }
-.gc-switch input:checked + span::before { transform: translateX(18px); }
+.gc-switch input:checked + span::before { transform: translateX(16px); }
 
 /* Кнопки */
 .btn-secondary,
@@ -1431,6 +1460,16 @@ input {
   .dock-pill-btn, .dock-icon-btn { height: 34px; }
   .dock-icon-btn { width: 34px; }
   .server-mini-status { height: 29px; font-size: 9.8px; }
+
+  .modal-window--settings { padding: 9px 12px; gap: 6px; }
+  .modal-window--settings .modal-head h2 { font-size: 15px; }
+  .modal-window--settings .modal-sub { font-size: 9.5px; }
+  .settings-grid-2 { gap: 6px; }
+  .settings-col { grid-template-rows: repeat(4, minmax(40px, 1fr)); gap: 5px; }
+  .setting-box, .setting-row { padding: 5px 8px; }
+  .setting-name { font-size: 10.5px; }
+  .opt-chip { height: 22px; font-size: 9px; }
+  .gc-range { height: 15px; }
 }
 
 @media (max-height: 355px) {

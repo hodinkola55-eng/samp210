@@ -36,7 +36,7 @@ ImVec2 UISettings::m_splashScreenPBarSize = ImVec2(440.0f, 10.0f);
 /* chat */
 int UISettings::m_chatDispMesssages = 9;
 int UISettings::m_chatMaxMessages = 30;
-ImVec2 UISettings::m_chatPos = ImVec2(102.0f, 14.0f);
+ImVec2 UISettings::m_chatPos = ImVec2(122.0f, 22.0f);
 ImVec2 UISettings::m_chatSize = ImVec2(345.0f, 0.0f);
 ImVec2 UISettings::m_chatItemSize = ImVec2(345.0f, 13.0f);
 

@@ -49,7 +49,6 @@
     btnVersionCheck: $('btnVersionCheck'),
     btnCacheChip: $('btnCacheChip'),
     cacheChipText: $('cacheChipText'),
-    uidValue: $('uidValue'),
     btnCopyUid: $('btnCopyUid'),
     btnTg: $('btnTg'),
 
@@ -70,6 +69,7 @@
     btnPlay: $('btnPlay'),
     btnPlayLabel: $('btnPlayLabel'),
 
+    rightStack: $('rightStack'),
     statsConnectedCard: $('statsConnectedCard'),
     statsEmptyCard: $('statsEmptyCard'),
     statLevel: $('statLevel'),
@@ -226,6 +226,21 @@
     }
   }
 
+  function pingLevelClass(ping) {
+    const p = Number(ping) || 0;
+    if (p <= 0) return '';
+    if (p < 100) return 'is-ping-good';
+    if (p <= 250) return 'is-ping-mid';
+    return 'is-ping-bad';
+  }
+
+  function applyPingColor(node, ping) {
+    if (!node) return;
+    node.classList.remove('is-ping-good', 'is-ping-mid', 'is-ping-bad');
+    const cls = pingLevelClass(ping);
+    if (cls) node.classList.add(cls);
+  }
+
   /* ---------- РЕНДЕР СЕРВЕРОВ, СТАТИСТИКИ, НОВОСТЕЙ, НАСТРОЕК ---------- */
   function renderCurrentServer() {
     const srv = getSelectedServer();
@@ -237,13 +252,14 @@
 
     el.curServerOnline.textContent = `${srv.online || 0} / ${srv.maxOnline || 1000} онлайн`;
     el.curServerPing.textContent = srv.ping > 0 ? `${srv.ping} ms` : '— ms';
-    el.curServerIp.textContent = `${srv.ip}:${srv.port}`;
+    applyPingColor(el.curServerPing, srv.ping);
+    el.curServerIp.textContent = srv.subtitle || 'Ролевой сервер';
 
     el.curServerDot.classList.toggle('is-offline', !srv.queried);
     el.miniDot.classList.toggle('is-off', !srv.queried);
     el.miniStatusText.textContent = srv.queried
-      ? `${srv.name}: ${srv.online}/${srv.maxOnline}${srv.ping > 0 ? ' · ' + srv.ping + ' ms' : ''}`
-      : `${srv.name}: ожидание ответа сервера`;
+      ? 'Сервер доступен · готов к запуску'
+      : 'Ожидание ответа сервера';
 
     updateProfileEmptyCard();
   }
@@ -293,6 +309,7 @@
       const pingEl = document.createElement('span');
       pingEl.className = 'srv-tile__ping';
       pingEl.textContent = srv.ping > 0 ? `${srv.ping} ms` : '— ms';
+      applyPingColor(pingEl, srv.ping);
       titleRow.append(nameEl, pingEl);
 
       const maxP = Math.max(1, Number(srv.maxOnline) || 1000);
@@ -341,6 +358,7 @@
   function renderStats() {
     const s = state.stats || {};
     if (s.connected) {
+      if (el.rightStack) el.rightStack.classList.remove('hidden');
       el.statsConnectedCard.classList.remove('hidden');
       el.statsEmptyCard.classList.add('hidden');
       el.statLevel.textContent = String(s.level ?? 1);
@@ -352,9 +370,8 @@
       el.statCash.textContent = formatMoney(s.cash || 0);
     } else {
       el.statsConnectedCard.classList.add('hidden');
-      el.statsEmptyCard.classList.remove('hidden');
-      el.statsStateText.textContent = s.statusText || 'Не подключена';
-      updateProfileEmptyCard();
+      el.statsEmptyCard.classList.add('hidden');
+      if (el.rightStack) el.rightStack.classList.add('hidden');
     }
   }
 
@@ -656,7 +673,6 @@
       }
       if (typeof payload.uid === 'string' && payload.uid) {
         state.uid = payload.uid;
-        el.uidValue.textContent = payload.uid;
       }
       if (typeof payload.version === 'string' && payload.version) {
         state.version = payload.version;

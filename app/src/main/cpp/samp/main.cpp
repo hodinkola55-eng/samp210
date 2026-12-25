@@ -13,6 +13,7 @@
 
 #include "main.h"
 #include "game/game.h"
+#include "game/Widgets/WidgetGta.h"
 #include "net/netgame.h"
 #include "gui/gui.h"
 #include "playertags.h"
@@ -1507,6 +1508,17 @@ extern "C" {
 		jbyte* ptr = pEnv->GetByteArrayElements(rgbaArr, nullptr);
 		if (ptr && len > 0) {
 			GraphicsTweaks::QueueSkyboxImage(static_cast<int>(slot), static_cast<int>(width), static_cast<int>(height),
+				reinterpret_cast<const uint8_t*>(ptr), static_cast<size_t>(len));
+		}
+		if (ptr) pEnv->ReleaseByteArrayElements(rgbaArr, ptr, JNI_ABORT);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeUploadHudIcon(JNIEnv* pEnv, jobject thiz, jint slot, jint width, jint height, jbyteArray rgbaArr)
+	{
+		if (!rgbaArr || width <= 0 || height <= 0) return;
+		jsize len = pEnv->GetArrayLength(rgbaArr);
+		jbyte* ptr = pEnv->GetByteArrayElements(rgbaArr, nullptr);
+		if (ptr && len > 0) {
+			WidgetIcons::QueueIcon(static_cast<int>(slot), static_cast<int>(width), static_cast<int>(height),
 				reinterpret_cast<const uint8_t*>(ptr), static_cast<size_t>(len));
 		}
 		if (ptr) pEnv->ReleaseByteArrayElements(rgbaArr, ptr, JNI_ABORT);

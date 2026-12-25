@@ -11,6 +11,10 @@
 #include "game/Enums/HIDMapping.h"
 #include "../common.h"
 
+namespace WidgetIcons {
+    void QueueIcon(int slot, int width, int height, const uint8_t* rgba, size_t byteLen);
+}
+
 class CWidgetGta {
 public:
     uintptr* vtable;

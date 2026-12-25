@@ -53,7 +53,7 @@
     <!-- ==================== TOP-RIGHT: GREEN CITY RP HUD v2 ==================== -->
     <LinearLayout
         android:id="@+id/hud_top_right"
-        android:layout_width="196dp"
+        android:layout_width="218dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="14dp"
@@ -62,7 +62,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Brand Bar: Logo G + GREEN CITY RP + x2 | online | ping -->
+        <!-- Brand Bar: Logo GC Shield + GREEN CITY RP + x2 | online | ping -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="24dp"
@@ -73,10 +73,10 @@
             android:paddingEnd="8dp">
 
             <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/gc_hud_logo_g" />
+                android:src="@drawable/gc_auth_logo" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -522,7 +522,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
+                android:breakStrategy="simple"
                 android:fontFamily="@font/muller_medium"
+                android:hyphenationFrequency="none"
                 android:includeFontPadding="false"
                 android:text=""
                 android:textColor="#FFB7C9DB"
@@ -533,10 +535,10 @@
     <!-- ==================== ON-FOOT (NEAR VEHICLE): PASSENGER SEAT BUTTON ==================== -->
     <FrameLayout
         android:id="@+id/hud_passenger_button"
-        android:layout_width="50dp"
-        android:layout_height="50dp"
-        android:layout_marginEnd="106dp"
-        android:layout_marginBottom="150dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginEnd="162dp"
+        android:layout_marginBottom="164dp"
         android:background="@drawable/hud_circle_btn"
         android:clickable="true"
         android:focusable="false"
@@ -545,11 +547,11 @@
         app:layout_constraintEnd_toEndOf="parent">
 
         <ImageView
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="25dp"
+            android:layout_height="25dp"
             android:layout_gravity="center"
             android:scaleType="fitCenter"
-            android:src="@drawable/gc_hud_passenger" />
+            android:src="@drawable/gc_hud_ic_passenger" />
     </FrameLayout>
 
     <!-- ==================== ON-FOOT (FIREARM ONLY): AIM TOGGLE BUTTON ==================== -->
@@ -557,8 +559,8 @@
         android:id="@+id/hud_aim_button"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:layout_marginEnd="106dp"
-        android:layout_marginBottom="92dp"
+        android:layout_marginEnd="162dp"
+        android:layout_marginBottom="102dp"
         android:background="@drawable/hud_circle_btn"
         android:clickable="true"
         android:focusable="false"
@@ -568,11 +570,11 @@
 
         <ImageView
             android:id="@+id/hud_aim_icon"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:layout_gravity="center"
             android:scaleType="fitCenter"
-            android:src="@drawable/gc_hud_crosshair" />
+            android:src="@drawable/gc_hud_ic_aim" />
     </FrameLayout>
 
     <!-- ==================== CONTEXTUAL MOD PROMPT (HIDDEN BY DEFAULT) ==================== -->
@@ -628,14 +630,14 @@
         android:id="@+id/hud_speedo_panel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="2dp"
         android:background="@drawable/gc_hud_status_card"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="9dp"
-        android:paddingTop="7dp"
-        android:paddingEnd="11dp"
-        android:paddingBottom="7dp"
+        android:paddingStart="8dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="5dp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -643,8 +645,8 @@
 
         <!-- Gradient Arc Gauge -->
         <FrameLayout
-            android:layout_width="74dp"
-            android:layout_height="74dp">
+            android:layout_width="62dp"
+            android:layout_height="62dp">
 
             <com.samp.mobile.game.ui.hud.SpeedometerView
                 android:id="@+id/hud_speedo_arc"
@@ -657,7 +659,7 @@
                 android:layout_gravity="center"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingTop="3dp">
+                android:paddingTop="2dp">
 
                 <TextView
                     android:id="@+id/hud_gear_badge"
@@ -666,13 +668,13 @@
                     android:background="@drawable/hud_ind_off"
                     android:fontFamily="@font/montserrat_black"
                     android:includeFontPadding="false"
-                    android:paddingStart="5dp"
+                    android:paddingStart="4dp"
                     android:paddingTop="0.5dp"
-                    android:paddingEnd="5dp"
+                    android:paddingEnd="4dp"
                     android:paddingBottom="0.5dp"
                     android:text="N"
                     android:textColor="#FF1EE66C"
-                    android:textSize="6.8sp" />
+                    android:textSize="6.4sp" />
 
                 <TextView
                     android:id="@+id/hud_speed_val"
@@ -682,7 +684,7 @@
                     android:includeFontPadding="false"
                     android:text="0"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="21sp" />
+                    android:textSize="18sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -692,15 +694,15 @@
                     android:letterSpacing="0.1"
                     android:text="KM/H"
                     android:textColor="#80FFFFFF"
-                    android:textSize="5.5sp" />
+                    android:textSize="5.2sp" />
             </LinearLayout>
         </FrameLayout>
 
         <!-- Right Telemetry Column -->
         <LinearLayout
-            android:layout_width="112dp"
+            android:layout_width="136dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="9dp"
             android:orientation="vertical">
 
             <TextView
@@ -793,8 +795,8 @@
             <!-- 4 Dashboard Toggle Buttons -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="24dp"
-                android:layout_marginTop="7dp"
+                android:layout_height="30dp"
+                android:layout_marginTop="5dp"
                 android:orientation="horizontal">
 
                 <FrameLayout
@@ -808,9 +810,10 @@
 
                     <ImageView
                         android:id="@+id/hud_ind_engine_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/ico_engine_off" />
                 </FrameLayout>
 
@@ -826,9 +829,10 @@
 
                     <ImageView
                         android:id="@+id/hud_ind_lights_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/ico_lights_off" />
                 </FrameLayout>
 
@@ -844,9 +848,10 @@
 
                     <ImageView
                         android:id="@+id/hud_ind_lock_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/ico_lock_off" />
                 </FrameLayout>
 
@@ -862,9 +867,10 @@
 
                     <ImageView
                         android:id="@+id/hud_ind_belt_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/ico_seatbelt_off" />
                 </FrameLayout>
             </LinearLayout>

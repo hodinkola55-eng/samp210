@@ -79,6 +79,25 @@ void Chat::addPlayerMessage(const std::string& message, const std::string& nick,
 
 void Chat::draw(ImGuiRenderer* renderer)
 {
+	int count = this->itemsCount();
+	if (count > 0 && renderer)
+	{
+		float itemH = this->itemSize().y;
+		if (itemH < 1.0f) itemH = 16.0f;
+		float contentH = std::min(static_cast<float>(count) * itemH, this->height());
+		if (contentH > 1.0f)
+		{
+			ImVec2 p = this->absolutePosition();
+			float padX = 6.0f;
+			float padY = 4.0f;
+			renderer->drawRect(
+				ImVec2(p.x - padX, p.y - padY),
+				ImVec2(p.x + this->width() + padX, p.y + contentH + padY),
+				ImColor(8, 12, 16, 82),
+				true
+			);
+		}
+	}
 	ListBox::draw(renderer);
 }
 

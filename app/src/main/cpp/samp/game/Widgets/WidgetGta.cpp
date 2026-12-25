@@ -11,6 +11,312 @@
 #include "TouchInterface.h"
 #include "WidgetButton.h"
 #include "settings.h"
+#include "game/RW/RenderWare.h"
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+
+namespace {
+
+enum HudIconSlot : int {
+    ICON_NONE = -1,
+    ICON_RUN = 0,
+    ICON_JUMP = 1,
+    ICON_CROUCH = 2,
+    ICON_FIST = 3,
+    ICON_SHOOT = 4,
+    ICON_RELOAD = 5,
+    ICON_SWAP_GUN = 6,
+    ICON_ENTER_CAR = 7,
+    ICON_EXIT_CAR = 8,
+    ICON_STEER_LEFT = 9,
+    ICON_STEER_RIGHT = 10,
+    ICON_GAS = 11,
+    ICON_BRAKE = 12,
+    ICON_HANDBRAKE = 13,
+    ICON_HORN = 14,
+    ICON_CAMERA = 15,
+    ICON_DIVE = 16,
+    ICON_PARACHUTE = 17,
+    ICON_AIM = 18,
+    ICON_COUNT = 19
+};
+
+struct PendingIcon {
+    int width = 0;
+    int height = 0;
+    std::vector<uint8_t> rgba;
+    bool ready = false;
+};
+
+static std::mutex s_iconMtx;
+static std::atomic<bool> s_anyIconPending{false};
+static PendingIcon s_pendingIcons[ICON_COUNT];
+static RwRaster* s_iconRasters[ICON_COUNT] = {};
+static std::unordered_map<const CWidgetButton*, int> s_widgetIconMap;
+
+static void UploadPendingIcons()
+{
+    if (!s_anyIconPending.load(std::memory_order_acquire)) return;
+    std::lock_guard<std::mutex> lock(s_iconMtx);
+    s_anyIconPending.store(false, std::memory_order_release);
+    for (int i = 0; i < ICON_COUNT; i++) {
+        PendingIcon& p = s_pendingIcons[i];
+        if (!p.ready) continue;
+        p.ready = false;
+        if (p.width <= 0 || p.height <= 0 || p.rgba.size() < static_cast<size_t>(p.width) * static_cast<size_t>(p.height) * 4u) {
+            p.rgba.clear();
+            continue;
+        }
+        RwImage* img = RwImageCreate(p.width, p.height, 32);
+        if (!img) {
+            p.rgba.clear();
+            continue;
+        }
+        RwImageAllocatePixels(img);
+        if (!img->cpPixels || img->stride <= 0) {
+            RwImageDestroy(img);
+            p.rgba.clear();
+            continue;
+        }
+        const size_t srcStride = static_cast<size_t>(p.width) * 4u;
+        const size_t copyBytes = std::min(srcStride, static_cast<size_t>(img->stride));
+        for (int y = 0; y < p.height && y < img->height; y++) {
+            memcpy(img->cpPixels + static_cast<size_t>(y) * static_cast<size_t>(img->stride),
+                   p.rgba.data() + static_cast<size_t>(y) * srcStride,
+                   copyBytes);
+        }
+        RwInt32 rw = 0, rh = 0, rd = 0, rflags = 0;
+        RwImageFindRasterFormat(img, rwRASTERTYPETEXTURE, &rw, &rh, &rd, &rflags);
+        RwRaster* raster = RwRasterCreate(rw, rh, rd, rflags);
+        if (raster) {
+            raster = RwRasterSetFromImage(raster, img);
+            if (s_iconRasters[i]) {
+                RwRasterDestroy(s_iconRasters[i]);
+            }
+            s_iconRasters[i] = raster;
+        }
+        RwImageDestroy(img);
+        p.rgba.clear();
+        p.rgba.shrink_to_fit();
+    }
+}
+
+static void SetWidgetVert(RwIm2DVertex& v, float x, float y, float u, float tv, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    RwIm2DVertexSetScreenX(&v, x);
+    RwIm2DVertexSetScreenY(&v, y);
+    RwIm2DVertexSetScreenZ(&v, 0.0f);
+    RwIm2DVertexSetRecipCameraZ(&v, 1.0f);
+    RwIm2DVertexSetIntRGBA(&v, r, g, b, a);
+    RwIm2DVertexSetU(&v, u, 1.0f);
+    RwIm2DVertexSetV(&v, tv, 1.0f);
+}
+
+static void DrawGlassDisc(float cx, float cy, float radius, float borderW,
+                          uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
+                          uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
+{
+    constexpr int kSegs = 28;
+    constexpr float kTwoPi = 6.2831853f;
+    RwIm2DVertex fillVerts[kSegs * 3];
+    RwIm2DVertex ringVerts[kSegs * 6];
+    const float rIn = std::max(1.0f, radius - borderW);
+    int fi = 0, ri = 0;
+    for (int i = 0; i < kSegs; i++) {
+        float a0 = (kTwoPi * i) / kSegs;
+        float a1 = (kTwoPi * (i + 1)) / kSegs;
+        float c0 = cosf(a0), s0 = sinf(a0);
+        float c1 = cosf(a1), s1 = sinf(a1);
+        SetWidgetVert(fillVerts[fi++], cx, cy, 0.0f, 0.0f, fr, fg, fb, fa);
+        SetWidgetVert(fillVerts[fi++], cx + c0 * rIn, cy + s0 * rIn, 0.0f, 0.0f, fr, fg, fb, fa);
+        SetWidgetVert(fillVerts[fi++], cx + c1 * rIn, cy + s1 * rIn, 0.0f, 0.0f, fr, fg, fb, fa);
+
+        float ix0 = cx + c0 * rIn, iy0 = cy + s0 * rIn;
+        float ox0 = cx + c0 * radius, oy0 = cy + s0 * radius;
+        float ix1 = cx + c1 * rIn, iy1 = cy + s1 * rIn;
+        float ox1 = cx + c1 * radius, oy1 = cy + s1 * radius;
+        SetWidgetVert(ringVerts[ri++], ix0, iy0, 0.0f, 0.0f, br, bg, bb, ba);
+        SetWidgetVert(ringVerts[ri++], ox0, oy0, 0.0f, 0.0f, br, bg, bb, ba);
+        SetWidgetVert(ringVerts[ri++], ox1, oy1, 0.0f, 0.0f, br, bg, bb, ba);
+        SetWidgetVert(ringVerts[ri++], ix0, iy0, 0.0f, 0.0f, br, bg, bb, ba);
+        SetWidgetVert(ringVerts[ri++], ox1, oy1, 0.0f, 0.0f, br, bg, bb, ba);
+        SetWidgetVert(ringVerts[ri++], ix1, iy1, 0.0f, 0.0f, br, bg, bb, ba);
+    }
+    RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, fillVerts, fi);
+    RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, ringVerts, ri);
+}
+
+static void DrawIconQuad(RwRaster* raster, float cx, float cy, float halfSz, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+{
+    if (!raster) return;
+    RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, RWRSTATE(rwFILTERLINEAR));
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(raster));
+    RwIm2DVertex q[6];
+    float x1 = cx - halfSz, y1 = cy - halfSz;
+    float x2 = cx + halfSz, y2 = cy + halfSz;
+    SetWidgetVert(q[0], x1, y1, 0.0f, 0.0f, r, g, b, a);
+    SetWidgetVert(q[1], x2, y1, 1.0f, 0.0f, r, g, b, a);
+    SetWidgetVert(q[2], x2, y2, 1.0f, 1.0f, r, g, b, a);
+    SetWidgetVert(q[3], x1, y1, 0.0f, 0.0f, r, g, b, a);
+    SetWidgetVert(q[4], x2, y2, 1.0f, 1.0f, r, g, b, a);
+    SetWidgetVert(q[5], x1, y2, 0.0f, 1.0f, r, g, b, a);
+    RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, q, 6);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(NULL));
+}
+
+static int MapNameToIcon(const char* name)
+{
+    if (!name || !name[0]) return ICON_NONE;
+    if (!strcmp(name, "accelerate")) return ICON_GAS;
+    if (!strcmp(name, "brake")) return ICON_BRAKE;
+    if (!strcmp(name, "handbrake")) return ICON_HANDBRAKE;
+    if (!strcmp(name, "horn")) return ICON_HORN;
+    if (!strcmp(name, "hud_car")) return ICON_ENTER_CAR;
+    if (!strcmp(name, "punch")) return ICON_FIST;
+    if (!strcmp(name, "shoot") || !strcmp(name, "leftshoot")) return ICON_SHOOT;
+    if (!strcmp(name, "cam-toggle")) return ICON_CAMERA;
+    if (!strcmp(name, "hud_swapgun")) return ICON_SWAP_GUN;
+    if (!strcmp(name, "hud_dive")) return ICON_DIVE;
+    if (!strcmp(name, "hud_parachute")) return ICON_PARACHUTE;
+    if (!strcmp(name, "hud_reload")) return ICON_RELOAD;
+    if (!strcmp(name, "hud_jump")) return ICON_JUMP;
+    if (!strcmp(name, "hud_crouch")) return ICON_CROUCH;
+    if (!strcmp(name, "hud_sprint")) return ICON_RUN;
+    return ICON_NONE;
+}
+
+static int ResolveWidgetIcon(CWidgetButton* thiz)
+{
+    if (!thiz) return ICON_NONE;
+    int slot = ICON_NONE;
+
+    switch (thiz->m_HIDMapping) {
+        case HID_MAPPING_SPRINT: slot = ICON_RUN; break;
+        case HID_MAPPING_JUMP: slot = ICON_JUMP; break;
+        case HID_MAPPING_CROUCH: slot = ICON_CROUCH; break;
+        case HID_MAPPING_ATTACK: slot = ICON_FIST; break;
+        case HID_MAPPING_ALT_ATTACK: slot = ICON_SHOOT; break;
+        case HID_MAPPING_ENTER_CAR: slot = ICON_ENTER_CAR; break;
+        case HID_MAPPING_BRAKE: slot = ICON_BRAKE; break;
+        case HID_MAPPING_HANDBRAKE: slot = ICON_HANDBRAKE; break;
+        case HID_MAPPING_ACCELERATE: slot = ICON_GAS; break;
+        case HID_MAPPING_HORN: slot = ICON_HORN; break;
+        case HID_MAPPING_VEHICLE_STEER_LEFT: slot = ICON_STEER_LEFT; break;
+        case HID_MAPPING_VEHICLE_STEER_RIGHT: slot = ICON_STEER_RIGHT; break;
+        case HID_MAPPING_SWAP_WEAPONS_AND_PURCHASE: slot = ICON_SWAP_GUN; break;
+        case HID_MAPPING_CAMERA_CLOSER:
+        case HID_MAPPING_CAMERA_FARTHER: slot = ICON_CAMERA; break;
+        case HID_MAPPING_ENTER_AND_EXIT_TARGETING: slot = ICON_AIM; break;
+        default: break;
+    }
+
+    if (slot == ICON_NONE && CTouchInterface::m_pWidgets) {
+        auto** w = CTouchInterface::m_pWidgets;
+        if (thiz == w[WidgetIDs::WIDGET_ENTER_CAR]) slot = ICON_ENTER_CAR;
+        else if (thiz == w[WidgetIDs::WIDGET_ATTACK]) slot = ICON_FIST;
+        else if (thiz == w[WidgetIDs::WIDGET_VC_SHOOT] || thiz == w[WidgetIDs::WIDGET_VC_SHOOT_ALT]) slot = ICON_SHOOT;
+        else if (thiz == w[WidgetIDs::WIDGET_ACCELERATE]) slot = ICON_GAS;
+        else if (thiz == w[WidgetIDs::WIDGET_BRAKE]) slot = ICON_BRAKE;
+        else if (thiz == w[WidgetIDs::WIDGET_HANDBRAKE]) slot = ICON_HANDBRAKE;
+        else if (thiz == w[WidgetIDs::WIDGET_VEHICLE_STEER_LEFT]) slot = ICON_STEER_LEFT;
+        else if (thiz == w[WidgetIDs::WIDGET_VEHICLE_STEER_RIGHT]) slot = ICON_STEER_RIGHT;
+        else if (thiz == w[WidgetIDs::WIDGET_HORN]) slot = ICON_HORN;
+        else if (thiz == w[WidgetIDs::WIDGET_CAM_TOGGLE]) slot = ICON_CAMERA;
+        else if (thiz == w[WidgetIDs::WIDGET_SWAP_WEAPONS]) slot = ICON_SWAP_GUN;
+        else if (thiz == w[WidgetIDs::WIDGET_BUTTON_SPRINT] || thiz == w[WidgetIDs::WIDGET_BUTTON_SWIM]) slot = ICON_RUN;
+        else if (thiz == w[WidgetIDs::WIDGET_BUTTON_CROUCH]) slot = ICON_CROUCH;
+        else if (thiz == w[WidgetIDs::WIDGET_BUTTON_DIVE]) slot = ICON_DIVE;
+        else if (thiz == w[WidgetIDs::WIDGET_ENTER_TARGETING] || thiz == w[WidgetIDs::WIDGET_EXIT_TARGETING]) slot = ICON_AIM;
+    }
+
+    if (slot == ICON_NONE) {
+        auto it = s_widgetIconMap.find(thiz);
+        if (it != s_widgetIconMap.end()) slot = it->second;
+    }
+
+    // Dynamic contextual icons
+    if (pGame) {
+        CPlayerPed* ped = pGame->FindPlayerPed();
+        if (ped) {
+            if (slot == ICON_ENTER_CAR && ped->IsInVehicle()) {
+                slot = ICON_EXIT_CAR;
+            } else if (slot == ICON_FIST && ped->GetCurrentWeapon() >= 22) {
+                slot = ICON_SHOOT;
+            }
+        }
+    }
+    return slot;
+}
+
+static bool DrawStyledWidgetButton(CWidgetButton* thiz, int iconSlot)
+{
+    if (iconSlot < 0 || iconSlot >= ICON_COUNT) return false;
+    if (!thiz->m_bEnabled || thiz->m_Color.a == 0) return true;
+
+    UploadPendingIcons();
+    RwRaster* raster = s_iconRasters[iconSlot];
+    if (!raster) return false; // Fall back to stock draw until icon finishes loading
+
+    float x1 = std::min(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
+    float x2 = std::max(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
+    float y1 = std::min(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
+    float y2 = std::max(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
+    float bw = x2 - x1;
+    float bh = y2 - y1;
+    if (bw < 10.0f || bh < 10.0f || bw > 600.0f || bh > 600.0f) return false;
+
+    float cx = (x1 + x2) * 0.5f;
+    float cy = (y1 + y2) * 0.5f;
+    float radius = std::min(bw, bh) * 0.46f;
+    bool pressed = (thiz->m_nTouchIndex != -1);
+    if (pressed) radius *= 0.94f;
+    float borderW = std::max(1.8f, radius * (pressed ? 0.056f : 0.042f));
+    float alphaMul = std::max(0.0f, std::min(1.0f, thiz->m_Color.a / 255.0f));
+
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(TRUE));
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(rwBLENDSRCALPHA));
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(rwBLENDINVSRCALPHA));
+    RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(NULL));
+
+    if (pressed) {
+        DrawGlassDisc(cx, cy, radius, borderW,
+            20, 48, 30, static_cast<uint8_t>(208.0f * alphaMul),
+            30, 215, 96, static_cast<uint8_t>(255.0f * alphaMul));
+        DrawIconQuad(raster, cx, cy, radius * 0.56f, 255, 255, 255, static_cast<uint8_t>(255.0f * alphaMul));
+    } else {
+        DrawGlassDisc(cx, cy, radius, borderW,
+            18, 22, 26, static_cast<uint8_t>(174.0f * alphaMul),
+            255, 255, 255, static_cast<uint8_t>(42.0f * alphaMul));
+        DrawIconQuad(raster, cx, cy, radius * 0.56f, 242, 244, 247, static_cast<uint8_t>(248.0f * alphaMul));
+    }
+    return true;
+}
+
+} // namespace
+
+namespace WidgetIcons {
+void QueueIcon(int slot, int width, int height, const uint8_t* rgba, size_t byteLen)
+{
+    if (slot < 0 || slot >= ICON_COUNT || width <= 0 || height <= 0 || !rgba) return;
+    size_t expected = static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
+    if (byteLen < expected) return;
+
+    std::lock_guard<std::mutex> lock(s_iconMtx);
+    s_pendingIcons[slot].width = width;
+    s_pendingIcons[slot].height = height;
+    s_pendingIcons[slot].rgba.assign(rgba, rgba + expected);
+    s_pendingIcons[slot].ready = true;
+    s_anyIconPending.store(true, std::memory_order_release);
+}
+}
 
 extern CNetGame *pNetGame;
 extern CGame *pGame;
@@ -186,6 +492,10 @@ uintptr_t CWidget_hook(CWidgetButton* thiz, const char* name, uintptr_t*  a3, in
     FLog("New Widget: \"%s\" 0x%X", name, thiz-g_libGTASA);
 
     SetWidgetFromName(name, thiz);
+    int iconSlot = MapNameToIcon(name);
+    if (iconSlot != ICON_NONE) {
+        s_widgetIconMap[thiz] = iconSlot;
+    }
     return CWidget(thiz, name, a3, a4, a5);
 }
 
@@ -250,6 +560,11 @@ void CWidgetButton__Draw_hook(CWidgetButton* thiz)
     if (pNetGame && ShouldForceHideWidget(thiz))
     {
         ForceHideFireWidget(thiz);
+        return;
+    }
+    int iconSlot = ResolveWidgetIcon(thiz);
+    if (iconSlot != ICON_NONE && DrawStyledWidgetButton(thiz, iconSlot))
+    {
         return;
     }
     CWidgetButton__Draw(thiz);

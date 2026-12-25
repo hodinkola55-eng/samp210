@@ -461,16 +461,16 @@ public class AuthOverlayManager {
             mLastSub.setText(TextUtils.isEmpty(mLastDesc) ? "Точка последнего выхода" : mLastDesc);
             mLastSub.setTextColor(Color.parseColor(sel ? "#FF82F0B1" : "#FFB8C8D8"));
         } else {
-            mCardLast.setAlpha(0.55f);
+            mCardLast.setAlpha(0.78f);
             mCardLast.setBackgroundResource(R.drawable.gc_spawn_card_locked);
             mLastIcon.setImageResource(R.drawable.ic_auth_pin);
             mLastIcon.setBackgroundResource(R.drawable.gc_auth_pill_muted);
             mLastBadge.setText(mLastExpired ? "ИСТЕКЛО" : "НЕТ ТОЧКИ");
             mLastBadge.setBackgroundResource(R.drawable.gc_auth_pill_muted);
-            mLastBadge.setTextColor(Color.parseColor("#FF9AA5B4"));
-            mLastTitle.setTextColor(Color.parseColor("#FF9AA5B4"));
+            mLastBadge.setTextColor(Color.parseColor("#FFB8C5D4"));
+            mLastTitle.setTextColor(Color.parseColor("#FFCBD5E1"));
             mLastSub.setText(mLastExpired ? "Время выхода истекло" : "Ещё нет точки выхода");
-            mLastSub.setTextColor(Color.parseColor("#FF8B99AA"));
+            mLastSub.setTextColor(Color.parseColor("#FFA8B5C4"));
         }
 
         // 3. Мой дом / квартира — золотистый акцент #FFD700 при hasHome == true, иначе замочек
@@ -488,16 +488,16 @@ public class AuthOverlayManager {
             mHomeSub.setText(TextUtils.isEmpty(mHomeDesc) ? "Личный дом / квартира" : mHomeDesc);
             mHomeSub.setTextColor(Color.parseColor("#FFFFD700"));
         } else {
-            mCardHome.setAlpha(0.55f);
+            mCardHome.setAlpha(0.78f);
             mCardHome.setBackgroundResource(R.drawable.gc_spawn_card_locked);
             mHomeIcon.setImageResource(R.drawable.ic_auth_lock);
             mHomeIcon.setBackgroundResource(R.drawable.gc_auth_pill_muted);
             mHomeBadge.setText("ЗАКРЫТО");
             mHomeBadge.setBackgroundResource(R.drawable.gc_auth_pill_muted);
-            mHomeBadge.setTextColor(Color.parseColor("#FF9AA5B4"));
-            mHomeTitle.setTextColor(Color.parseColor("#FF9AA5B4"));
+            mHomeBadge.setTextColor(Color.parseColor("#FFB8C5D4"));
+            mHomeTitle.setTextColor(Color.parseColor("#FFCBD5E1"));
             mHomeSub.setText("Нет недвижимости");
-            mHomeSub.setTextColor(Color.parseColor("#FF8B99AA"));
+            mHomeSub.setTextColor(Color.parseColor("#FFA8B5C4"));
         }
 
         String name = mSelectedSpawn == 1 ? "Последнее место выхода"

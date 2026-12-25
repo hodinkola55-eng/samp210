@@ -481,10 +481,11 @@ public class HudManager {
         else if (type == 3) bg = R.drawable.gc_hud_notify_err;
         else bg = R.drawable.gc_hud_notify_ok;
 
+        String safeText = text == null ? "" : text.replaceAll("/(?=\\p{L}|\\p{N}|_)", "/\u2060");
         mNotifyCard.setBackgroundResource(bg);
         mNotifyTitle.setText(TextUtils.isEmpty(title) ? "GREEN CITY RP" : title);
-        mNotifyText.setText(text == null ? "" : text);
-        mNotifyText.setVisibility(TextUtils.isEmpty(text) ? View.GONE : View.VISIBLE);
+        mNotifyText.setText(safeText);
+        mNotifyText.setVisibility(TextUtils.isEmpty(safeText) ? View.GONE : View.VISIBLE);
         mNotifyCard.animate().cancel();
         mNotifyCard.setAlpha(0f);
         mNotifyCard.setTranslationX(20f);
