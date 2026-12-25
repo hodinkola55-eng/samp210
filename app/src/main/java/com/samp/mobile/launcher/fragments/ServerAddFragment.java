@@ -50,7 +50,7 @@ public class ServerAddFragment extends Dialog {
         findViewById(R.id.server_add).setOnClickListener(view -> {
             String raw = editText.getText().toString().trim();
             if (!HOST_PORT.matcher(raw).matches() && !HOST_ONLY.matcher(raw).matches()) {
-                Toast.makeText(activity, "Неверный адрес. Пример: 188.127.241.74:3428", Toast.LENGTH_LONG).show();
+                Toast.makeText(activity, "Неверный адрес. Пример: " + Config.DEFAULT_HOST + ":" + Config.DEFAULT_PORT, Toast.LENGTH_LONG).show();
                 return;
             }
             if (!raw.contains(":")) {

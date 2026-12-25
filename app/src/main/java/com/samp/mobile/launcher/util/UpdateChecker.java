@@ -46,17 +46,9 @@ public class UpdateChecker {
         return sQueue;
     }
 
-    public static final String VERSION_API_URL = "https://api.github.com/repos/hodinkola55-eng/samp210/contents/version.json?ref=main";
-
     public static void fetchRemoteConfig(Context context, Callback callback) {
-        // Prefer GitHub Contents API first (no Fastly CDN 5-min stale cache), fallback to raw URL.
-        fetchFromUrl(context, Config.cacheBust(VERSION_API_URL), true, ok -> {
-            if (ok) {
-                if (callback != null) callback.onResult(true);
-            } else {
-                fetchFromUrl(context, Config.cacheBust(Config.VERSION_URL), false, callback);
-            }
-        });
+        // Use direct GitHub raw URL (no api.github.com 60 req/hr unauthenticated IP rate limit).
+        fetchFromUrl(context, Config.cacheBust(Config.VERSION_URL), false, callback);
     }
 
     private static void fetchFromUrl(Context context, String url, boolean isGitHubApi, Callback callback) {

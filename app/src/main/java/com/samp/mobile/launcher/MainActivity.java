@@ -39,6 +39,7 @@ import com.android.volley.toolbox.Volley;
 import com.samp.mobile.R;
 import com.samp.mobile.game.SAMP;
 import com.samp.mobile.launcher.config.Config;
+import com.samp.mobile.launcher.config.SettingsRepository;
 import com.samp.mobile.launcher.data.FavoriteServerData;
 import com.samp.mobile.launcher.data.FavoritesInfo;
 import com.samp.mobile.launcher.data.StoryItem;
@@ -52,7 +53,6 @@ import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.UpdateChecker;
 import com.samp.mobile.launcher.util.Util;
 
-import org.ini4j.Wini;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -61,7 +61,6 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.net.DatagramSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -91,7 +90,6 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main_lobby);
         FullscreenHelper.apply(this);
 
-        Config.currentContext = this;
         ConfigValidator.validateConfigFiles(this);
 
         // Clean leftover update APK
@@ -319,19 +317,23 @@ public class MainActivity extends AppCompatActivity {
         boolean fpsCounter = false;
 
         try {
-            File file = new File(getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                preset = parseIniInt(wini.get("graphics", "preset"), 2);
-                atmo = parseIniInt(wini.get("graphics", "atmosphere"), 2);
-                drawDist = parseIniInt(wini.get("graphics", "draw_distance"), 85);
-                fpsLimit = parseIniInt(wini.get("gui", "FPSLimit"), 60);
-                chatLines = parseIniInt(wini.get("gui", "ChatMaxMessages"), 9);
-                androidKb = parseIniBool(wini.get("gui", "androidkeyboard"), true);
-                autoAim = parseIniBool(wini.get("client", "autoaim"), false);
-                fpsCounter = parseIniBool(wini.get("gui", "fps"), false);
-            }
-        } catch (Exception ignored) {}
+            SettingsRepository.EngineSettings s = SettingsRepository.loadEngineSettings(this);
+            preset = s.preset;
+            atmo = s.atmo;
+            drawDist = s.dd;
+            fpsLimit = s.fps;
+            autoAim = s.autoAim;
+            int[] extras = SettingsRepository.read(this, wini -> new int[]{
+                    SettingsRepository.getInt(wini, "gui", "ChatMaxMessages", 9),
+                    SettingsRepository.getBool(wini, "gui", "androidkeyboard", true) ? 1 : 0,
+                    SettingsRepository.getBool(wini, "gui", "fps", false) ? 1 : 0
+            }, new int[]{9, 1, 0});
+            chatLines = extras[0];
+            androidKb = extras[1] != 0;
+            fpsCounter = extras[2] != 0;
+        } catch (Exception e) {
+            Log.w(Config.TAG, "Failed reading settings in MainActivity", e);
+        }
 
         try {
             o.put("preset", preset);
@@ -347,39 +349,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void writeIni(String section, String key, String value) {
-        try {
-            ConfigValidator.validateConfigFiles(this);
-            File file = new File(getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                wini.put(section, key, value);
-                wini.store();
-            }
-        } catch (IOException ignored) {}
+        SettingsRepository.put(this, section, key, value);
     }
 
     private void applyGfxPreset(int preset) {
-        int res = 90, dd = 85, sh = 2, cr = 2, fx = 2, bri = 62, atmo = 2, boost = 55;
-        if (preset == 0) { res = 60; dd = 45; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 35; }
-        else if (preset == 1) { res = 80; dd = 65; sh = 1; cr = 1; fx = 1; bri = 60; atmo = 2; boost = 45; }
-        else if (preset == 3) { res = 100; dd = 100; sh = 2; cr = 3; fx = 3; bri = 64; atmo = 1; boost = 75; }
-        try {
-            ConfigValidator.validateConfigFiles(this);
-            File file = new File(getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                wini.put("graphics", "preset", preset);
-                wini.put("graphics", "resolution", res);
-                wini.put("graphics", "draw_distance", dd);
-                wini.put("graphics", "shadows", sh);
-                wini.put("graphics", "car_reflections", cr);
-                wini.put("graphics", "fx_quality", fx);
-                wini.put("graphics", "brightness", bri);
-                wini.put("graphics", "atmosphere", atmo);
-                wini.put("graphics", "color_boost", boost);
-                wini.store();
-            }
-        } catch (IOException ignored) {}
+        SettingsRepository.applyGraphicsPreset(this, preset);
     }
 
     private void fetchPlayerStats(String nick) {
@@ -761,15 +735,12 @@ public class MainActivity extends AppCompatActivity {
     private void pingServerAsync(SAMPServerInfo target, boolean official) {
         if (target == null) return;
         mExecutor.execute(() -> {
-            DatagramSocket socket = null;
-            try {
-                SampQueryAPI query = new SampQueryAPI(target.getAddress(), target.getPort());
-                socket = query.f7277a;
+            try (SampQueryAPI query = new SampQueryAPI(target.getAddress(), target.getPort())) {
                 long t0 = System.currentTimeMillis();
-                if (!query.mo7166d()) {
+                if (!query.ping()) {
                     return;
                 }
-                String[] info = query.mo7164b();
+                String[] info = query.queryInfo();
                 int rtt = (int) Math.max(1L, System.currentTimeMillis() - t0);
                 if (info == null || info.length < 6) {
                     return;
@@ -793,11 +764,8 @@ public class MainActivity extends AppCompatActivity {
                     target.setQueried(true);
                     pushServersToWeb();
                 });
-            } catch (Throwable ignored) {
-            } finally {
-                if (socket != null) {
-                    try { socket.close(); } catch (Throwable ignored) {}
-                }
+            } catch (Throwable t) {
+                Log.w(Config.TAG, "pingServerAsync failed for " + target.getAddress() + ":" + target.getPort(), t);
             }
         });
     }
@@ -854,19 +822,6 @@ public class MainActivity extends AppCompatActivity {
         if (imm != null && focused != null) {
             imm.hideSoftInputFromWindow(focused.getWindowToken(), InputMethodManager.HIDE_NOT_ALWAYS);
         }
-    }
-
-    private static boolean parseIniBool(String v, boolean def) {
-        if (v == null || v.trim().isEmpty()) return def;
-        v = v.trim();
-        if ("1".equals(v) || "true".equalsIgnoreCase(v)) return true;
-        if ("0".equals(v) || "false".equalsIgnoreCase(v)) return false;
-        return def;
-    }
-
-    private static int parseIniInt(String v, int def) {
-        if (v == null || v.trim().isEmpty()) return def;
-        try { return Integer.parseInt(v.trim()); } catch (Exception e) { return def; }
     }
 
     @Override

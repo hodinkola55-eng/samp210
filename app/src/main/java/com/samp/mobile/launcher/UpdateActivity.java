@@ -140,7 +140,6 @@ public class UpdateActivity extends AppCompatActivity {
         setContentView(R.layout.activity_update);
         FullscreenHelper.apply(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        Config.currentContext = this;
 
         mTitleText = findViewById(R.id.installation_text);
         mSubtitleText = findViewById(R.id.update_subtitle);

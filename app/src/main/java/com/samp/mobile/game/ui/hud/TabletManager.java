@@ -27,7 +27,7 @@ import androidx.viewpager.widget.ViewPager;
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.util.ConfigValidator;
 
-import org.ini4j.Wini;
+import com.samp.mobile.launcher.config.SettingsRepository;
 
 import java.io.File;
 import java.io.IOException;
@@ -802,46 +802,25 @@ public class TabletManager {
     }
 
     private void loadFromIni() {
-        ConfigValidator.validateConfigFiles(mActivity);
-        File file = new File(mActivity.getExternalFilesDir(null), "SAMP/settings.ini");
-        if (!file.exists()) return;
-        try {
-            Wini wini = new Wini(file);
-            mPreset = getInt(wini, "graphics", "preset", 2);
-            mRes = getInt(wini, "graphics", "resolution", 90);
-            mDd = getInt(wini, "graphics", "draw_distance", 85);
-            mShadows = getInt(wini, "graphics", "shadows", 2);
-            mCarRef = getInt(wini, "graphics", "car_reflections", 2);
-            mFx = getInt(wini, "graphics", "fx_quality", 2);
-            mBri = getInt(wini, "graphics", "brightness", 62);
-            mAtmo = getInt(wini, "graphics", "atmosphere", 2);
-            mBoost = getInt(wini, "graphics", "color_boost", 55);
-
-            mSens = getInt(wini, "controls", "sensitivity", 50);
-            mInvertY = getInt(wini, "controls", "invert_y", 0) != 0;
-            mSteer = getInt(wini, "controls", "steering", 1);
-            mVib = getInt(wini, "controls", "vibration", 1) != 0;
-
-            mSfx = getInt(wini, "audio", "sfx_volume", 80);
-            mMusic = getInt(wini, "audio", "music_volume", 60);
-            mMute = getInt(wini, "audio", "mute", 0) != 0;
-
-            mFps = getInt(wini, "gui", "FPSLimit", 60);
-            mAutoAim = getInt(wini, "client", "autoaim", 0) != 0;
-        } catch (Exception ignored) {}
-    }
-
-    private static int getInt(Wini wini, String sec, String key, int def) {
-        try {
-            String v = wini.get(sec, key);
-            if (v == null || v.trim().isEmpty()) return def;
-            v = v.trim();
-            if ("true".equalsIgnoreCase(v)) return 1;
-            if ("false".equalsIgnoreCase(v)) return 0;
-            return Integer.parseInt(v);
-        } catch (Exception e) {
-            return def;
-        }
+        SettingsRepository.EngineSettings s = SettingsRepository.loadEngineSettings(mActivity);
+        mPreset = s.preset;
+        mRes = s.res;
+        mDd = s.dd;
+        mShadows = s.shadows;
+        mCarRef = s.carRef;
+        mFx = s.fx;
+        mBri = s.bri;
+        mAtmo = s.atmo;
+        mBoost = s.boost;
+        mSens = s.sens;
+        mInvertY = s.invertY;
+        mSteer = s.steer;
+        mVib = s.vib;
+        mSfx = s.sfx;
+        mMusic = s.music;
+        mMute = s.mute;
+        mFps = s.fps;
+        mAutoAim = s.autoAim;
     }
 
     private void applyNativeOnly() {
@@ -857,34 +836,25 @@ public class TabletManager {
 
     private void applyAndSave() {
         applyNativeOnly();
-        try {
-            ConfigValidator.validateConfigFiles(mActivity);
-            File file = new File(mActivity.getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                wini.put("graphics", "preset", mPreset);
-                wini.put("graphics", "resolution", mRes);
-                wini.put("graphics", "draw_distance", mDd);
-                wini.put("graphics", "shadows", mShadows);
-                wini.put("graphics", "car_reflections", mCarRef);
-                wini.put("graphics", "fx_quality", mFx);
-                wini.put("graphics", "brightness", mBri);
-                wini.put("graphics", "atmosphere", mAtmo);
-                wini.put("graphics", "color_boost", mBoost);
-
-                wini.put("controls", "sensitivity", mSens);
-                wini.put("controls", "invert_y", mInvertY ? 1 : 0);
-                wini.put("controls", "steering", mSteer);
-                wini.put("controls", "vibration", mVib ? 1 : 0);
-
-                wini.put("audio", "sfx_volume", mSfx);
-                wini.put("audio", "music_volume", mMusic);
-                wini.put("audio", "mute", mMute ? 1 : 0);
-
-                wini.put("gui", "FPSLimit", mFps);
-                wini.put("client", "autoaim", mAutoAim ? 1 : 0);
-                wini.store();
-            }
-        } catch (IOException ignored) {}
+        SettingsRepository.EngineSettings s = new SettingsRepository.EngineSettings();
+        s.preset = mPreset;
+        s.res = mRes;
+        s.dd = mDd;
+        s.shadows = mShadows;
+        s.carRef = mCarRef;
+        s.fx = mFx;
+        s.bri = mBri;
+        s.atmo = mAtmo;
+        s.boost = mBoost;
+        s.sens = mSens;
+        s.invertY = mInvertY;
+        s.steer = mSteer;
+        s.vib = mVib;
+        s.sfx = mSfx;
+        s.music = mMusic;
+        s.mute = mMute;
+        s.fps = mFps;
+        s.autoAim = mAutoAim;
+        SettingsRepository.saveEngineSettings(mActivity, s);
     }
 }

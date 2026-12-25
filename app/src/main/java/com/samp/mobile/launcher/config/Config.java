@@ -1,20 +1,14 @@
 package com.samp.mobile.launcher.config;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.text.TextUtils;
-import android.util.Log;
 
-import com.samp.mobile.launcher.util.ConfigValidator;
 import com.samp.mobile.launcher.util.SAMPServerInfo;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 
-import org.ini4j.Wini;
-
 import java.io.File;
-import java.io.IOException;
 import java.util.regex.Pattern;
 
 public class Config {
@@ -42,8 +36,6 @@ public class Config {
     public static final String PREF_CLIENT_UID = "CLIENT_UID";
 
     private static final Pattern NICK_PATTERN = Pattern.compile("^[A-Za-z0-9_.\\[\\]()\\-]{3,20}$");
-
-    public static Activity currentContext;
 
     // Latest remote metadata populated from version.json
     public static volatile boolean sConfigLoaded = false;
@@ -163,21 +155,18 @@ public class Config {
     }
 
     public static String loadNickname(Context context) {
-        ConfigValidator.validateConfigFiles(context);
-        File iniFile = new File(context.getExternalFilesDir(null), "SAMP/settings.ini");
-        if (iniFile.exists()) {
-            try {
-                Wini wini = new Wini(iniFile);
-                String name = wini.get("client", "name");
-                if (name != null) {
-                    name = name.trim();
-                    if (!name.isEmpty() && !"Nick_Name".equals(name)) {
-                        return name;
-                    }
+        String name = SettingsRepository.read(context, wini -> {
+            String val = wini.get("client", "name");
+            if (val != null) {
+                val = val.trim();
+                if (!val.isEmpty() && !"Nick_Name".equals(val)) {
+                    return val;
                 }
-            } catch (Exception e) {
-                Log.w(TAG, "Failed reading nickname from ini", e);
             }
+            return null;
+        }, null);
+        if (name != null) {
+            return name;
         }
         String saved = new SharedPreferenceCore().getString(context, PREF_NICKNAME);
         return saved != null ? saved : "";
@@ -186,17 +175,7 @@ public class Config {
     public static void saveNickname(Context context, String rawNick) {
         String nick = rawNick == null ? "" : rawNick.trim();
         new SharedPreferenceCore().setString(context, PREF_NICKNAME, nick);
-        ConfigValidator.validateConfigFiles(context);
-        File iniFile = new File(context.getExternalFilesDir(null), "SAMP/settings.ini");
-        if (iniFile.exists()) {
-            try {
-                Wini wini = new Wini(iniFile);
-                wini.put("client", "name", nick);
-                wini.store();
-            } catch (IOException e) {
-                Log.w(TAG, "Failed saving nickname to ini", e);
-            }
-        }
+        SettingsRepository.put(context, "client", "name", nick);
     }
 
     public static void saveServer(Context context, String host, int port) {
@@ -205,18 +184,10 @@ public class Config {
         SharedPreferenceCore prefs = new SharedPreferenceCore();
         prefs.setString(context, PREF_LAST_HOST, cleanHost);
         prefs.setInt(context, PREF_LAST_PORT, cleanPort);
-        ConfigValidator.validateConfigFiles(context);
-        File iniFile = new File(context.getExternalFilesDir(null), "SAMP/settings.ini");
-        if (iniFile.exists()) {
-            try {
-                Wini wini = new Wini(iniFile);
-                wini.put("client", "host", cleanHost);
-                wini.put("client", "port", cleanPort);
-                wini.store();
-            } catch (IOException e) {
-                Log.w(TAG, "Failed saving server to ini", e);
-            }
-        }
+        SettingsRepository.update(context, wini -> {
+            wini.put("client", "host", cleanHost);
+            wini.put("client", "port", cleanPort);
+        });
     }
 
     public static SAMPServerInfo createDefaultServer() {

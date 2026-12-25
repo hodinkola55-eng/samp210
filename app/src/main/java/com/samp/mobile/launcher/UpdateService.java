@@ -443,13 +443,7 @@ public class UpdateService extends Service {
     }
 
     private String fetchManifestJson(String manifestUrl) {
-        if (manifestUrl.contains("raw.githubusercontent.com/hodinkola55-eng/samp210/main/cache_manifest.json")) {
-            String apiBody = httpGetStringWithHeaders(
-                    Config.cacheBust("https://api.github.com/repos/hodinkola55-eng/samp210/contents/cache_manifest.json?ref=main"),
-                    "application/vnd.github.raw+json"
-            );
-            if (!TextUtils.isEmpty(apiBody)) return apiBody;
-        }
+        // Always fetch directly via raw/CDN URL to avoid api.github.com 60 req/hr IP rate limit.
         return httpGetString(Config.cacheBust(manifestUrl));
     }
 

@@ -19,14 +19,9 @@ import androidx.fragment.app.Fragment;
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.MainActivity;
 import com.samp.mobile.launcher.config.Config;
-import com.samp.mobile.launcher.util.ConfigValidator;
+import com.samp.mobile.launcher.config.SettingsRepository;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.UpdateChecker;
-
-import org.ini4j.Wini;
-
-import java.io.File;
-import java.io.IOException;
 
 public class SettingsFragment extends Fragment {
 
@@ -168,28 +163,8 @@ public class SettingsFragment extends Fragment {
 
     private void applyGfxPreset(int preset) {
         mGfxPreset = preset;
-        int res = 90, dd = 85, sh = 2, cr = 2, fx = 2, bri = 62, atmo = 2, boost = 55;
-        if (preset == 0) { res = 60; dd = 45; sh = 0; cr = 0; fx = 0; bri = 60; atmo = 0; boost = 35; }
-        else if (preset == 1) { res = 80; dd = 65; sh = 1; cr = 1; fx = 1; bri = 60; atmo = 2; boost = 45; }
-        else if (preset == 3) { res = 100; dd = 100; sh = 2; cr = 3; fx = 3; bri = 64; atmo = 1; boost = 75; }
-        mAtmo = atmo;
-        try {
-            ConfigValidator.validateConfigFiles(requireContext());
-            File file = new File(requireContext().getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                wini.put("graphics", "preset", preset);
-                wini.put("graphics", "resolution", res);
-                wini.put("graphics", "draw_distance", dd);
-                wini.put("graphics", "shadows", sh);
-                wini.put("graphics", "car_reflections", cr);
-                wini.put("graphics", "fx_quality", fx);
-                wini.put("graphics", "brightness", bri);
-                wini.put("graphics", "atmosphere", atmo);
-                wini.put("graphics", "color_boost", boost);
-                wini.store();
-            }
-        } catch (IOException ignored) {}
+        SettingsRepository.GfxPreset p = SettingsRepository.applyGraphicsPreset(requireContext(), preset);
+        mAtmo = p.atmo;
         syncGfxChips();
     }
 
@@ -205,15 +180,7 @@ public class SettingsFragment extends Fragment {
     }
 
     private void writeIni(String section, String key, String value) {
-        try {
-            ConfigValidator.validateConfigFiles(requireContext());
-            File file = new File(requireContext().getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                wini.put(section, key, value);
-                wini.store();
-            }
-        } catch (IOException ignored) {}
+        SettingsRepository.put(requireContext(), section, key, value);
     }
 
     @Override
@@ -230,24 +197,19 @@ public class SettingsFragment extends Fragment {
         }
 
         mSuppressUi = true;
-        boolean androidKb = true;
-        boolean autoAim = false;
-        boolean fpsDisplay = false;
-        int fps = 60;
-        int msgCount = 9;
-        try {
-            File file = new File(requireContext().getExternalFilesDir(null), "SAMP/settings.ini");
-            if (file.exists()) {
-                Wini wini = new Wini(file);
-                androidKb = parseIniBool(wini.get("gui", "androidkeyboard"), true);
-                autoAim = parseIniBool(wini.get("client", "autoaim"), false);
-                fpsDisplay = parseIniBool(wini.get("gui", "fps"), false);
-                fps = parseIniInt(wini.get("gui", "FPSLimit"), 60);
-                msgCount = parseIniInt(wini.get("gui", "ChatMaxMessages"), 9);
-                mGfxPreset = parseIniInt(wini.get("graphics", "preset"), 2);
-                mAtmo = parseIniInt(wini.get("graphics", "atmosphere"), 2);
-            }
-        } catch (Exception ignored) {}
+        SettingsRepository.EngineSettings s = SettingsRepository.loadEngineSettings(requireContext());
+        int[] extras = SettingsRepository.read(requireContext(), wini -> new int[]{
+                SettingsRepository.getBool(wini, "gui", "androidkeyboard", true) ? 1 : 0,
+                SettingsRepository.getBool(wini, "gui", "fps", false) ? 1 : 0,
+                SettingsRepository.getInt(wini, "gui", "ChatMaxMessages", 9)
+        }, new int[]{1, 0, 9});
+        boolean androidKb = extras[0] != 0;
+        boolean autoAim = s.autoAim;
+        boolean fpsDisplay = extras[1] != 0;
+        int fps = s.fps;
+        int msgCount = extras[2];
+        mGfxPreset = s.preset;
+        mAtmo = s.atmo;
 
         mKeyboardSwitch.setChecked(androidKb);
         mAimSwitch.setChecked(autoAim);
@@ -266,18 +228,5 @@ public class SettingsFragment extends Fragment {
 
         syncGfxChips();
         mSuppressUi = false;
-    }
-
-    private static boolean parseIniBool(String v, boolean def) {
-        if (v == null || v.trim().isEmpty()) return def;
-        v = v.trim();
-        if ("1".equals(v) || "true".equalsIgnoreCase(v)) return true;
-        if ("0".equals(v) || "false".equalsIgnoreCase(v)) return false;
-        return def;
-    }
-
-    private static int parseIniInt(String v, int def) {
-        if (v == null || v.trim().isEmpty()) return def;
-        try { return Integer.parseInt(v.trim()); } catch (Exception e) { return def; }
     }
 }
