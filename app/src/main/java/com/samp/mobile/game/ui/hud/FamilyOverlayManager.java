@@ -143,11 +143,7 @@ public class FamilyOverlayManager {
     private int mMemberFilter = 0;    // 0=all, 1=online, 2=rank
     private String mMemberQuery = "";
 
-    private final Runnable mHideToastTask = () -> {
-        if (mToastView != null) {
-            mToastView.setVisibility(View.GONE);
-        }
-    };
+    private final Runnable mHideToastTask;
 
     public FamilyOverlayManager(Activity activity, Callbacks callbacks) {
         mActivity = activity;
@@ -325,6 +321,7 @@ public class FamilyOverlayManager {
         mRoot.addView(mToastView, toastLp);
 
         activity.addContentView(mRoot, new FrameLayout.LayoutParams(-1, -1));
+        mHideToastTask = () -> mToastView.setVisibility(View.GONE);
         updateNavHighlights();
     }
 
