@@ -24,4 +24,10 @@ namespace GraphicsTweaks {
 
     // Render glowing Red/Yellow/Green coronas for CRMP custom traffic light model 18227 (svetofor).
     void RenderSvetoforCorona(CEntityGTA* pEntity);
+
+    // Fast inline/branch check for measured Atrium streetlamp model IDs.
+    bool IsStreetLampModel(int modelId);
+
+    // Render warm sodium/LED coronas & bounded dynamic ground light pools on Atrium streetlamps at dusk/night.
+    void RenderStreetLampCorona(CEntityGTA* pEntity);
 }

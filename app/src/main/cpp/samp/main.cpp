@@ -452,23 +452,24 @@ void ApplyVisualEnhancer() {
 		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - 0.25f * duskFactor) + 60.0f * (0.25f * duskFactor));
 	}
 	if (nightFactor > 0.01f) {
-		float ambScale = 1.0f - 0.56f * nightFactor; // down to 44% at full midnight
-		float dirScale = 1.0f - 0.62f * nightFactor; // down to 38% at full midnight
-		c.m_fAmbientRed   = ClampFloat(c.m_fAmbientRed   * ambScale * (1.0f - 0.22f * nightFactor), 0.0f, 255.0f);
-		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * ambScale * (1.0f - 0.12f * nightFactor), 0.0f, 255.0f);
-		c.m_fAmbientBlue  = ClampFloat(c.m_fAmbientBlue  * ambScale * (1.0f + 0.16f * nightFactor), 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * dirScale * (1.0f - 0.26f * nightFactor), 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dirScale * (1.0f - 0.14f * nightFactor), 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * dirScale * (1.0f + 0.18f * nightFactor), 0.0f, 255.0f);
-		c.m_nSkyTopRed    = ClampU16Color(c.m_nSkyTopRed    * (1.0f - 0.90f * nightFactor));
-		c.m_nSkyTopGreen  = ClampU16Color(c.m_nSkyTopGreen  * (1.0f - 0.86f * nightFactor));
-		c.m_nSkyTopBlue   = ClampU16Color(c.m_nSkyTopBlue   * (1.0f - 0.72f * nightFactor));
-		c.m_nSkyBottomRed   = ClampU16Color(c.m_nSkyBottomRed   * (1.0f - nightFactor) + 5.0f  * nightFactor);
-		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * (1.0f - nightFactor) + 8.0f  * nightFactor);
-		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - nightFactor) + 18.0f * nightFactor);
-		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.0f - 0.30f * nightFactor), 0.35f, 2.0f);
-		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.0f + 0.75f * nightFactor), 0.2f, 4.0f);
-		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.0f + 0.85f * nightFactor), 0.2f, 4.5f);
+		// Atmospheric moonlit urban night: deep cool indigo shadows + vibrant warm lamp/headlight pools
+		float ambScale = 1.0f - 0.42f * nightFactor; // readable 58% ambient floor at midnight
+		float dirScale = 1.0f - 0.48f * nightFactor; // 52% silver-blue moonlight directional
+		c.m_fAmbientRed   = ClampFloat(c.m_fAmbientRed   * ambScale * (1.0f - 0.12f * nightFactor), 18.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * ambScale * (1.0f - 0.04f * nightFactor), 22.0f, 255.0f);
+		c.m_fAmbientBlue  = ClampFloat(c.m_fAmbientBlue  * ambScale * (1.0f + 0.22f * nightFactor), 34.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed   = ClampFloat(c.m_fAmbientBeforeBrightnessRed   * dirScale * (1.0f - 0.14f * nightFactor), 24.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dirScale * (1.0f - 0.04f * nightFactor), 30.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue  = ClampFloat(c.m_fAmbientBeforeBrightnessBlue  * dirScale * (1.0f + 0.24f * nightFactor), 44.0f, 255.0f);
+		c.m_nSkyTopRed    = ClampU16Color(c.m_nSkyTopRed    * (1.0f - 0.86f * nightFactor));
+		c.m_nSkyTopGreen  = ClampU16Color(c.m_nSkyTopGreen  * (1.0f - 0.80f * nightFactor));
+		c.m_nSkyTopBlue   = ClampU16Color(c.m_nSkyTopBlue   * (1.0f - 0.62f * nightFactor));
+		c.m_nSkyBottomRed   = ClampU16Color(c.m_nSkyBottomRed   * (1.0f - nightFactor) + 8.0f  * nightFactor);
+		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * (1.0f - nightFactor) + 14.0f * nightFactor);
+		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - nightFactor) + 30.0f * nightFactor);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.0f - 0.18f * nightFactor), 0.50f, 2.0f);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.0f + 1.05f * nightFactor), 0.2f, 4.5f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.0f + 1.25f * nightFactor), 0.2f, 5.0f);
 	}
 }
 

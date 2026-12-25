@@ -561,7 +561,12 @@ public class FamilyOverlayManager {
             }
 
             if ("create".equals(mode)) {
+                boolean wasHidden = !mVisible || !mCreateMode;
                 mCreateMode = true;
+                if (wasHidden && mCreateNameInput != null) {
+                    mCreateNameInput.setText("");
+                    mCreatePreview.setText("Предпросмотр: —");
+                }
                 mCreateCostLabel.setText("Стоимость: " + fmtMoney(mCreateCost));
                 mMainView.setVisibility(View.GONE);
                 mCreateView.setVisibility(View.VISIBLE);
@@ -609,6 +614,7 @@ public class FamilyOverlayManager {
         boolean wasVisible = mVisible;
         mVisible = true;
         mRoot.setVisibility(View.VISIBLE);
+        mRoot.bringToFront();
         if (!wasVisible && mCallbacks != null) mCallbacks.onVisibilityChanged(true);
     }
 
@@ -703,8 +709,9 @@ public class FamilyOverlayManager {
         root.addView(top);
 
         ScrollView sv = new ScrollView(mActivity);
+        sv.setScrollbarFadingEnabled(true);
         LinearLayout list = col();
-        list.setPadding(0, dp(6), 0, dp(6));
+        list.setPadding(0, dp(6), 0, dp(10));
         if (mBoardArr.length() == 0) {
             TextView empty = text("На доске пока нет объявлений.", 11.5f, Color.parseColor("#9EB0AC"), false);
             empty.setBackgroundResource(R.drawable.gc_fam_glass);
@@ -1044,6 +1051,19 @@ public class FamilyOverlayManager {
                 blp.leftMargin = dp(6);
                 head.addView(btnSave, blp);
                 card.addView(head);
+                TextView rkPreview = text("", 9.6f, Color.WHITE, true);
+                rkPreview.setText(parseColorCodes("Вид: " + rk.name, Color.WHITE));
+                LinearLayout.LayoutParams rvp = new LinearLayout.LayoutParams(-1, -2);
+                rvp.topMargin = dp(3);
+                card.addView(rkPreview, rvp);
+                nameInp.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                    @Override public void afterTextChanged(Editable s) {
+                        String cur = s == null ? "" : s.toString().trim();
+                        rkPreview.setText(parseColorCodes("Вид: " + (cur.isEmpty() ? defaultRankName(rk.id) : cur), Color.WHITE));
+                    }
+                });
                 card.addView(buildColorChipRow(nameInp));
 
                 LinearLayout pRow = row();

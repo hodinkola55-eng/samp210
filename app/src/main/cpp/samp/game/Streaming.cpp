@@ -87,7 +87,30 @@ void CStreaming::RemoveTxdModel(int32 modelId) {
     RemoveModel(TXDToModelId(modelId));
 }
 
+static bool IsModelUsedByActivePlayerPed(int32 modelId) {
+    if (!pNetGame || modelId < 0) return false;
+    CPlayerPool* pool = pNetGame->GetPlayerPool();
+    if (!pool) return false;
+    CLocalPlayer* lp = pool->GetLocalPlayer();
+    if (lp && lp->GetPlayerPed() && lp->GetPlayerPed()->m_pPed &&
+        static_cast<int32>(lp->GetPlayerPed()->m_pPed->m_nModelIndex) == modelId) {
+        return true;
+    }
+    for (PLAYERID i = 0; i < MAX_PLAYERS; i++) {
+        if (!pool->GetSlotState(i)) continue;
+        CRemotePlayer* rp = pool->GetAt(i);
+        if (rp && rp->GetPlayerPed() && rp->GetPlayerPed()->m_pPed &&
+            static_cast<int32>(rp->GetPlayerPed()->m_pPed->m_nModelIndex) == modelId) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void CStreaming::RemoveModelIfNoRefs(int32 modelId) {
+    if (IsModelUsedByActivePlayerPed(modelId)) {
+        return;
+    }
     CStreamingInfo& streamingInfo = GetInfo(modelId);
     if(streamingInfo.IsLoaded() && !CModelInfo::GetModelInfo(modelId)->m_nRefCount) {
         RemoveModel(modelId);
@@ -492,6 +515,13 @@ void CStreaming::Update() {
     auto* pLocalPed = pLocalPlayerPed ? pLocalPlayerPed->m_pPed : nullptr;
     if (!pLocalPed)
         return;
+
+    if (pLocalPed && pLocalPed->m_nModelIndex > 0 && pLocalPed->m_nModelIndex < RESOURCE_ID_TOTAL) {
+        CBaseModelInfo* skinMi = CModelInfo::GetModelInfo(pLocalPed->m_nModelIndex);
+        if (skinMi && skinMi->m_nRefCount < 2) {
+            GetInfo(pLocalPed->m_nModelIndex).SetFlags(STREAMING_KEEP_IN_MEMORY);
+        }
+    }
 
     const CVector& playerPos = pLocalPed->GetPosition();
 //    if (!ms_disableStreaming
@@ -1010,7 +1040,7 @@ bool CStreaming::RemoveLeastUsedModel(int32 streamingFlags) {
         if (!streamingInfo->AreAnyFlagsSetOutOf(streamingFlags)) {
             switch (GetModelType(modelId)) {
                 case eModelType::DFF: {
-                    if (!CModelInfo::GetModelInfo(modelId)->m_nRefCount) {
+                    if (!CModelInfo::GetModelInfo(modelId)->m_nRefCount && !IsModelUsedByActivePlayerPed(modelId)) {
                         RemoveModel(modelId);
                         return true;
                     }

@@ -215,6 +215,33 @@ void Render2dStuff()
     if( CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x001BB7F4 + 1 : 0x24EA90)) ) // emu_IsAltRenderTarget()
         CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x001BC20C + 1 : 0x24F5B8)); // emu_FlushAltRenderTarget()
 
+    // Save/restore RW render states across all exit paths so 2D HUD never leaks ZWRITE=0 / CULL=NONE into 3D peds!
+    struct Rw2dStateGuard {
+        bool valid = false;
+        uintptr_t zTest = 0, zWrite = 0, alpha = 0, src = 0, dst = 0, fog = 0, cull = 0;
+        Rw2dStateGuard() {
+            if (!RwRenderStateGet) return;
+            valid = true;
+            RwRenderStateGet(rwRENDERSTATEZTESTENABLE, &zTest);
+            RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &zWrite);
+            RwRenderStateGet(rwRENDERSTATEVERTEXALPHAENABLE, &alpha);
+            RwRenderStateGet(rwRENDERSTATESRCBLEND, &src);
+            RwRenderStateGet(rwRENDERSTATEDESTBLEND, &dst);
+            RwRenderStateGet(rwRENDERSTATEFOGENABLE, &fog);
+            RwRenderStateGet(rwRENDERSTATECULLMODE, &cull);
+        }
+        ~Rw2dStateGuard() {
+            if (!valid) return;
+            RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(cull));
+            RwRenderStateSet(rwRENDERSTATEFOGENABLE, RWRSTATE(fog));
+            RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(dst));
+            RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(src));
+            RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(alpha));
+            RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(zWrite));
+            RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(zTest));
+        }
+    } rwGuard;
+
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(TRUE));
@@ -374,6 +401,8 @@ void CEntity_Render_hook(CEntityGTA* pEntity)
     g_iLastRenderedObject = pEntity->GetModelId();
     if (g_iLastRenderedObject == 18227) {
         GraphicsTweaks::RenderSvetoforCorona(pEntity);
+    } else if (GraphicsTweaks::IsStreetLampModel(g_iLastRenderedObject)) {
+        GraphicsTweaks::RenderStreetLampCorona(pEntity);
     }
     CEntity_Render(pEntity);
 }
@@ -1842,7 +1871,8 @@ void RLEDecompress_hook(uint8_t* pDest, size_t uiDestSize, const uint8_t* pSrc, 
     }
 
     t_rleSourceSize = 0;
-    t_rleExactOverride = 0;
+    // Note: t_rleExactOverride is restored by RleScopeGuard when LoadFullTexture exits
+    // so multi-pass RLE textures don't zero out subsequent decompress calls.
 }
 
 void (*CGame_Process)();

@@ -18,6 +18,7 @@
 #include "../vendor/armhook/patch.h"
 #include "Coronas.h"
 #include "TimeCycle.h"
+#include "Timer.h"
 #include "Entity/CEntityGTA.h"
 
 extern CSettings* pSettings;
@@ -455,9 +456,9 @@ void ComputeSkyWeights(float& wDay, float& wDusk, float& wNight, float& bright) 
         wDay = k;
         bright = 0.96f;
     } else {
-        // True dark midnight sky
+        // Rich moonlit midnight sky (deep indigo, readable horizon silhouettes)
         wNight = 1.0f;
-        bright = 0.88f;
+        bright = 0.96f;
     }
 }
 
@@ -560,9 +561,9 @@ void Hook_RenderSkyPolys() {
     float fogB = ClampF(static_cast<float>(c.m_nSkyBottomBlue) / 255.0f, 0.0f, 1.0f);
     // Anchor horizon color cleanly at dusk and night so fog never washes sky to bright grey
     if (wNight > 0.0f) {
-        fogR = fogR * (1.0f - wNight) + 0.018f * wNight;
-        fogG = fogG * (1.0f - wNight) + 0.028f * wNight;
-        fogB = fogB * (1.0f - wNight) + 0.062f * wNight;
+        fogR = fogR * (1.0f - wNight) + 0.030f * wNight;
+        fogG = fogG * (1.0f - wNight) + 0.052f * wNight;
+        fogB = fogB * (1.0f - wNight) + 0.115f * wNight;
     } else if (wDusk > 0.0f) {
         fogR = fogR * (1.0f - 0.55f * wDusk) + 0.34f * (0.55f * wDusk);
         fogG = fogG * (1.0f - 0.55f * wDusk) + 0.21f * (0.55f * wDusk);
@@ -862,6 +863,183 @@ void RenderSvetoforCorona(CEntityGTA* pEntity) {
             false,
             false
         );
+    }
+#else
+    (void)pEntity;
+#endif
+}
+
+bool IsStreetLampModel(int modelId) {
+    switch (modelId) {
+        case 4100: // fonar_lamp (295x, 5-head road row)
+        case 4102: // fonar_lamp_2 (336x, 2-head road row)
+        case 4117: // lamp2 (14x)
+        case 4119: // lamppark (93x)
+        case 4155: // stolbakk (24x bollard)
+        case 4161: // rom_lampb (471x main streetlamp)
+        case 4458: // ul_fonar (148x courtyard/street)
+            return true;
+        default:
+            return false;
+    }
+}
+
+void RenderStreetLampCorona(CEntityGTA* pEntity) {
+#if !VER_x32
+    if (!pEntity || !g_libGTASA) return;
+    if (GetGfxPreset() <= 0) return;
+
+    const int modelId = pEntity->GetModelId();
+    if (!IsStreetLampModel(modelId)) return;
+
+    // Smooth dusk/night fade-in: 0.0 by day, ramps 18:30->20:00, full 20:00..05:30, fades 05:30->07:00
+    uint8_t hr = 12, mn = 0;
+    GetCurrentWorldHourMin(hr, mn);
+    const float t = static_cast<float>(hr % 24) + static_cast<float>(mn % 60) / 60.0f;
+    float nightMul = 0.0f;
+    if (t >= 20.0f || t < 5.5f) nightMul = 1.0f;
+    else if (t >= 18.5f) nightMul = (t - 18.5f) / 1.5f;
+    else if (t < 7.0f) nightMul = 1.0f - (t - 5.5f) / 1.5f;
+    if (nightMul <= 0.02f) return;
+
+    if (!CHook::CallFunction<bool>("_ZN5CGame25CanSeeOutSideFromCurrAreaEv")) return;
+
+    uintptr_t camMatPtr = *reinterpret_cast<uintptr_t*>(g_libGTASA + 0xBBA8D0 + 0x18);
+    if (!camMatPtr) return;
+
+    // Per-frame safety caps (well below GTA SA corona=64 & pointlight=32 limits -> zero crash/overflow)
+    static uint32_t s_lastFrame = 0;
+    static int s_coronasUsed = 0;
+    static int s_lightsUsed = 0;
+    const uint32_t curFrame = CTimer::GetFrameCounter();
+    if (curFrame != s_lastFrame) {
+        s_lastFrame = curFrame;
+        s_coronasUsed = 0;
+        s_lightsUsed = 0;
+    }
+    if (s_coronasUsed >= 56) return;
+
+    // Resolve CPointLights::AddLight safely once via dlsym (optional dynamic ground light pools)
+    using AddLightFn = void (*)(uint8_t, CVector, CVector, float, float, float, float, uint8_t, bool, CEntityGTA*);
+    static bool s_lightSymChecked = false;
+    static AddLightFn s_fnAddLight = nullptr;
+    if (!s_lightSymChecked) {
+        s_lightSymChecked = true;
+        s_fnAddLight = reinterpret_cast<AddLightFn>(dlsym(CHook::lib, "_ZN12CPointLights8AddLightEh7CVectorS0_ffffhbP7CEntity"));
+        FLog("GraphicsTweaks: CPointLights::AddLight=%p", s_fnAddLight);
+    }
+
+    CVector right{1.0f, 0.0f, 0.0f}, fwd{0.0f, 1.0f, 0.0f}, up{0.0f, 0.0f, 1.0f}, pos{};
+    if (pEntity->m_matrix) {
+        right = pEntity->m_matrix->GetRight();
+        fwd   = pEntity->m_matrix->GetForward();
+        up    = pEntity->m_matrix->GetUp();
+        pos   = pEntity->m_matrix->GetPosition();
+    } else {
+        pos = pEntity->GetPosition();
+        float h = pEntity->m_placement.m_fHeading;
+        float cs = cosf(h), sn = sinf(h);
+        right = CVector(cs, sn, 0.0f);
+        fwd   = CVector(-sn, cs, 0.0f);
+    }
+
+    const float* camPos = reinterpret_cast<const float*>(camMatPtr + 0x30);
+    const float edx = pos.x - camPos[0];
+    const float edy = pos.y - camPos[1];
+    const float edz = pos.z - camPos[2];
+    const float maxEntityDist = (modelId == 4100 || modelId == 4102) ? 165.0f : 125.0f;
+    if (edx * edx + edy * edy + edz * edz > maxEntityDist * maxEntityDist) return;
+
+    struct Bulb { float lx, ly, lz, rad, poolRad; };
+    static const Bulb kFonar5[5] = {
+        { -39.86f, -1.16f, 6.02f, 1.45f, 15.5f },
+        { -20.67f, -1.16f, 6.02f, 1.45f, 15.5f },
+        {   0.00f, -1.16f, 6.02f, 1.45f, 15.5f },
+        {  19.64f, -1.16f, 6.02f, 1.45f, 15.5f },
+        {  41.49f, -0.86f, 5.98f, 1.45f, 15.5f },
+    };
+    static const Bulb kFonar2[2] = {
+        {  0.00f, -1.14f, 6.02f, 1.45f, 15.5f },
+        { 19.64f, -1.14f, 6.02f, 1.45f, 15.5f },
+    };
+    static const Bulb kRomLamp = { 0.55f, -0.09f, 4.22f, 1.25f, 13.5f };
+    static const Bulb kLampPark = { 0.40f, 0.01f, 4.94f, 1.30f, 13.5f };
+    static const Bulb kLamp2 = { -0.83f, 0.16f, 3.67f, 1.15f, 12.0f };
+    static const Bulb kStolb = { 0.00f, -0.29f, 2.09f, 0.72f, 8.5f };
+    static const Bulb kUlFonar = { 0.00f, 0.14f, 2.36f, 0.85f, 9.5f };
+
+    const Bulb* bulbs = &kRomLamp;
+    uint32_t count = 1u;
+    uint8_t r = 255, g = 216, b = 158;
+    float lr = 1.0f, lg = 0.80f, lb = 0.52f;
+
+    switch (modelId) {
+        case 4100: bulbs = kFonar5; count = 5u; r = 255; g = 198; b = 118; lr = 1.0f; lg = 0.72f; lb = 0.38f; break;
+        case 4102: bulbs = kFonar2; count = 2u; r = 255; g = 198; b = 118; lr = 1.0f; lg = 0.72f; lb = 0.38f; break;
+        case 4161: bulbs = &kRomLamp; count = 1u; r = 255; g = 224; b = 172; lr = 1.0f; lg = 0.84f; lb = 0.58f; break;
+        case 4119: bulbs = &kLampPark; count = 1u; r = 255; g = 208; b = 136; lr = 1.0f; lg = 0.77f; lb = 0.44f; break;
+        case 4117: bulbs = &kLamp2; count = 1u; r = 255; g = 202; b = 128; lr = 1.0f; lg = 0.74f; lb = 0.42f; break;
+        case 4155: bulbs = &kStolb; count = 1u; r = 255; g = 214; b = 148; lr = 1.0f; lg = 0.80f; lb = 0.48f; break;
+        case 4458: bulbs = &kUlFonar; count = 1u; r = 255; g = 228; b = 186; lr = 1.0f; lg = 0.86f; lb = 0.64f; break;
+        default: return;
+    }
+
+    const uint8_t alpha = static_cast<uint8_t>(ClampF(205.0f * nightMul, 0.0f, 235.0f));
+    const float poolStrength = 0.88f * nightMul;
+    const uint32_t baseId = 0x7B000000u ^ (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pEntity) >> 3) * 17u);
+
+    for (uint32_t i = 0; i < count; i++) {
+        if (s_coronasUsed >= 56) break;
+        CVector wp{
+            pos.x + right.x * bulbs[i].lx + fwd.x * bulbs[i].ly + up.x * bulbs[i].lz,
+            pos.y + right.y * bulbs[i].lx + fwd.y * bulbs[i].ly + up.y * bulbs[i].lz,
+            pos.z + right.z * bulbs[i].lx + fwd.z * bulbs[i].ly + up.z * bulbs[i].lz
+        };
+        const float dx = wp.x - camPos[0];
+        const float dy = wp.y - camPos[1];
+        const float dz = wp.z - camPos[2];
+        const float distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq > 125.0f * 125.0f) continue;
+
+        CCoronas::RegisterCorona(
+            baseId + i,
+            nullptr,
+            r, g, b, alpha,
+            &wp,
+            bulbs[i].rad * (0.85f + 0.30f * nightMul),
+            125.0f,
+            eCoronaType::CORONATYPE_HEADLIGHT,
+            eCoronaFlareType::FLARETYPE_NONE,
+            false,
+            false,
+            0,
+            0.0f,
+            false,
+            1.4f,
+            255,
+            12.0f,
+            false,
+            false
+        );
+        s_coronasUsed++;
+
+        if (s_fnAddLight && s_lightsUsed < 12 && distSq <= 52.0f * 52.0f) {
+            CVector groundPos{ wp.x, wp.y, wp.z - 2.2f };
+            CVector zeroDir{ 0.0f, 0.0f, 0.0f };
+            s_fnAddLight(
+                0u, // PLTYPE_POINTLIGHT
+                groundPos,
+                zeroDir,
+                bulbs[i].poolRad,
+                lr * poolStrength,
+                lg * poolStrength,
+                lb * poolStrength,
+                0u,
+                false,
+                nullptr
+            );
+            s_lightsUsed++;
+        }
     }
 #else
     (void)pEntity;

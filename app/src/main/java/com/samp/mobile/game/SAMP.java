@@ -323,6 +323,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             try {
                 JSONObject peek = new JSONObject(json);
                 String mode = peek.optString("mode", "update");
+                Log.i(TAG, "showFamilyUI mode=" + mode + " len=" + json.length());
                 if ("show".equals(mode) || "create".equals(mode)) {
                     if (mAuthOverlay != null && mAuthOverlay.isVisible()) return;
                     if (mLoadingScreen != null) mLoadingScreen.hide();

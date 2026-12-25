@@ -688,7 +688,11 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
         case 243: { // ShowFamilyUI (Green City RP Family system JSON, up to 32 KB)
             if (!pJavaWrapper) break;
             std::string json;
-            if (!ReadCustomJsonPayload(bs, json, 32768)) break;
+            if (!ReadCustomJsonPayload(bs, json, 32768)) {
+                FLog("Packet 251/243: rejected invalid payload");
+                break;
+            }
+            FLog("Packet 251/243: len=%u", static_cast<unsigned>(json.size()));
             pJavaWrapper->ShowFamilyUI(json.c_str());
             break;
         }
