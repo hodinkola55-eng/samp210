@@ -154,6 +154,7 @@ void Render2dStuff_hook()
 }*/
 extern std::atomic<bool> g_bCustomPauseOpen;
 extern std::atomic<bool> g_bCustomMapOpen;
+bool ShouldSuppressAutoMap();
 void OpenCustomPauseMenu();
 void OpenCleanMap();
 void TrackCustomMapTouch(int type, int num, int posX, int posY);
@@ -179,6 +180,10 @@ void MobileMenu__InitForPause_hook(uintptr_t thiz)
 {
     if (bGameInited && pNetGame && pGame && !pGame->bIsGameExiting)
     {
+        if (ShouldSuppressAutoMap())
+        {
+            return;
+        }
         OpenCleanMap();
         return;
     }

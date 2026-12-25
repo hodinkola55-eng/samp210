@@ -102,14 +102,14 @@ public class TabletManager {
             new TileDef("anim",      "Анимация",     R.drawable.gc_tab_v_anim,      -1, false),
         },
         {
-            new TileDef("jobs",      "Работа",       R.drawable.gc_tab_job,     -1, false),
-            new TileDef("business",  "Бизнес",       R.drawable.gc_tab_biz,     -1, false),
-            new TileDef("house",     "Жильё",        R.drawable.gc_tab_home,    -1, false),
-            new TileDef("bank",      "Банк",         R.drawable.gc_tab_bank,    -1, false),
-            new TileDef("phone",     "Телефон",      R.drawable.gc_tab_phone,   -1, false),
-            new TileDef("report",    "Репорт",       R.drawable.gc_tab_report,  -1, false),
-            new TileDef("rules",     "Правила",      R.drawable.gc_tab_rules,   -1, false),
-            new TileDef("settings",  "Настройки",    R.drawable.gc_tab_gear,     2, false),
+            new TileDef("jobs",      "Работа",       R.drawable.gc_tab_v_jobs,     -1, false),
+            new TileDef("business",  "Бизнес",       R.drawable.gc_tab_v_business, -1, false),
+            new TileDef("house",     "Жильё",        R.drawable.gc_tab_v_house,    -1, false),
+            new TileDef("bank",      "Банк",         R.drawable.gc_tab_v_bank,     -1, false),
+            new TileDef("phone",     "Телефон",      R.drawable.gc_tab_v_phone,    -1, false),
+            new TileDef("report",    "Репорт",       R.drawable.gc_tab_v_report,   -1, false),
+            new TileDef("rules",     "Правила",      R.drawable.gc_tab_v_rules,    -1, false),
+            new TileDef("settings",  "Настройки",    R.drawable.gc_tab_v_settings,  2, false),
             null, null, null, null, null, null, null
         }
     };
@@ -491,7 +491,7 @@ public class TabletManager {
                 tile.setPadding(dp(4), dp(4), dp(4), dp(4));
 
                 ImageView ico = new ImageView(mActivity);
-                int icoSize = (pageIdx == 0) ? dp(28) : (def.highlight ? dp(40) : dp(36));
+                int icoSize = dp(28);
                 ico.setLayoutParams(new LinearLayout.LayoutParams(icoSize, icoSize));
                 ico.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 ico.setImageResource(def.iconRes);

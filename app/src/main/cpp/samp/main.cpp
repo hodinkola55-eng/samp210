@@ -203,6 +203,16 @@ static std::atomic<bool> g_pendingEnterPassenger{false};
 static std::atomic<int> g_pendingPadKey{-1};
 static std::atomic<bool> g_pendingApplySettings{false};
 static std::atomic<int> g_pendingPauseAction{0}; // 1=open_tablet, 2=resume, 3=map_open, 4=map_close, 5=exit
+static std::atomic<bool> g_bAppBackgrounded{false};
+static std::atomic<int64_t> g_uIgnoreAutoMapUntilMs{0};
+static int64_t NowMonotonicMs();
+
+bool ShouldSuppressAutoMap() {
+	if (g_bAppBackgrounded.load(std::memory_order_acquire)) return true;
+	int64_t until = g_uIgnoreAutoMapUntilMs.load(std::memory_order_acquire);
+	if (until > 0 && NowMonotonicMs() < until) return true;
+	return false;
+}
 static std::atomic<bool> g_bShowHouseIcons{true};
 static std::atomic<int> g_pendingMapZoom{0};
 static std::atomic<bool> g_pendingMapRecenter{false};
@@ -1286,6 +1296,7 @@ void SetCustomMapOpen(bool open);
 void OpenCleanMap() {
 	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
 	if (g_authOverlayOpen.load()) return;
+	if (ShouldSuppressAutoMap()) return;
 	if (g_bCustomMapOpen.load()) return;
 	if (pJavaWrapper) {
 		pJavaWrapper->ShowPauseMenu(false, "", 0);
@@ -1552,6 +1563,15 @@ extern "C" {
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetMapOpen(JNIEnv* pEnv, jobject thiz, jboolean open)
 	{
 		g_pendingPauseAction.store(open == JNI_TRUE ? 3 : 4);
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetAppPaused(JNIEnv* pEnv, jobject thiz, jboolean paused)
+	{
+		if (paused == JNI_TRUE) {
+			g_bAppBackgrounded.store(true, std::memory_order_release);
+		} else {
+			g_uIgnoreAutoMapUntilMs.store(NowMonotonicMs() + 1800, std::memory_order_release);
+			g_bAppBackgrounded.store(false, std::memory_order_release);
+		}
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeMapZoom(JNIEnv* pEnv, jobject thiz, jint delta)
 	{

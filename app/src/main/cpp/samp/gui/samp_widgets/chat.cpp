@@ -30,7 +30,7 @@ void Chat::addInfoMessage(const std::string& format, ...)
 
 	va_list args;
 	va_start(args, format);
-	vsprintf(tmp_buf, format.c_str(), args);
+	vsnprintf(tmp_buf, sizeof(tmp_buf), format.c_str(), args);
 	va_end(args);
 
 	addMessage(std::string(tmp_buf), ImColor(0x00, 0xc8, 0xc8));
@@ -42,7 +42,7 @@ void Chat::addDebugMessage(const std::string& format, ...)
 
 	va_list args;
 	va_start(args, format);
-	vsprintf(tmp_buf, format.c_str(), args);
+	vsnprintf(tmp_buf, sizeof(tmp_buf), format.c_str(), args);
 	va_end(args);
 
 	addMessage(std::string(tmp_buf), ImColor(0xbe, 0xbe, 0xbe));
@@ -94,7 +94,9 @@ void Chat::draw(ImGuiRenderer* renderer)
 				ImVec2(p.x - padX, p.y - padY),
 				ImVec2(p.x + this->width() + padX, p.y + contentH + padY),
 				ImColor(8, 12, 16, 82),
-				true
+				true,
+				1.0f,
+				8.0f
 			);
 		}
 	}

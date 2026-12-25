@@ -100,11 +100,15 @@ static void UploadPendingIcons()
         RwImageFindRasterFormat(img, rwRASTERTYPETEXTURE, &rw, &rh, &rd, &rflags);
         RwRaster* raster = RwRasterCreate(rw, rh, rd, rflags);
         if (raster) {
-            raster = RwRasterSetFromImage(raster, img);
-            if (s_iconRasters[i]) {
-                RwRasterDestroy(s_iconRasters[i]);
+            RwRaster* updated = RwRasterSetFromImage(raster, img);
+            if (updated) {
+                if (s_iconRasters[i]) {
+                    RwRasterDestroy(s_iconRasters[i]);
+                }
+                s_iconRasters[i] = updated;
+            } else {
+                RwRasterDestroy(raster);
             }
-            s_iconRasters[i] = raster;
         }
         RwImageDestroy(img);
         p.rgba.clear();
@@ -127,7 +131,7 @@ static void DrawGlassDisc(float cx, float cy, float radius, float borderW,
                           uint8_t fr, uint8_t fg, uint8_t fb, uint8_t fa,
                           uint8_t br, uint8_t bg, uint8_t bb, uint8_t ba)
 {
-    constexpr int kSegs = 28;
+    constexpr int kSegs = 40;
     constexpr float kTwoPi = 6.2831853f;
     RwIm2DVertex fillVerts[kSegs * 3];
     RwIm2DVertex ringVerts[kSegs * 6];
@@ -251,8 +255,11 @@ static int ResolveWidgetIcon(CWidgetButton* thiz)
         if (ped) {
             if (slot == ICON_ENTER_CAR && ped->IsInVehicle()) {
                 slot = ICON_EXIT_CAR;
-            } else if (slot == ICON_FIST && ped->GetCurrentWeapon() >= 22) {
-                slot = ICON_SHOOT;
+            } else if (slot == ICON_FIST) {
+                uint8_t curWep = ped->GetCurrentWeapon();
+                if (curWep >= 22 && curWep <= 38) {
+                    slot = ICON_SHOOT;
+                }
             }
         }
     }
@@ -284,6 +291,17 @@ static bool DrawStyledWidgetButton(CWidgetButton* thiz, int iconSlot)
     float borderW = std::max(1.8f, radius * (pressed ? 0.056f : 0.042f));
     float alphaMul = std::max(0.0f, std::min(1.0f, thiz->m_Color.a / 255.0f));
 
+    uintptr_t prevZTest = 0, prevZWrite = 0, prevAlpha = 0;
+    uintptr_t prevSrc = 0, prevDst = 0, prevCull = 0, prevFilter = 0, prevRaster = 0;
+    RwRenderStateGet(rwRENDERSTATEZTESTENABLE, &prevZTest);
+    RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &prevZWrite);
+    RwRenderStateGet(rwRENDERSTATEVERTEXALPHAENABLE, &prevAlpha);
+    RwRenderStateGet(rwRENDERSTATESRCBLEND, &prevSrc);
+    RwRenderStateGet(rwRENDERSTATEDESTBLEND, &prevDst);
+    RwRenderStateGet(rwRENDERSTATECULLMODE, &prevCull);
+    RwRenderStateGet(rwRENDERSTATETEXTUREFILTER, &prevFilter);
+    RwRenderStateGet(rwRENDERSTATETEXTURERASTER, &prevRaster);
+
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(TRUE));
@@ -303,6 +321,15 @@ static bool DrawStyledWidgetButton(CWidgetButton* thiz, int iconSlot)
             255, 255, 255, static_cast<uint8_t>(42.0f * alphaMul));
         DrawIconQuad(raster, cx, cy, radius * 0.56f, 242, 244, 247, static_cast<uint8_t>(248.0f * alphaMul));
     }
+
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(prevRaster));
+    RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, RWRSTATE(prevFilter));
+    RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(prevCull));
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(prevDst));
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(prevSrc));
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(prevAlpha));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(prevZWrite));
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(prevZTest));
     return true;
 }
 
@@ -489,7 +516,7 @@ bool CWidget__IsTouched_hook(uintptr_t *thiz, CVector2D *pVecOut) {
 uintptr_t (*CWidget)(CWidgetButton* thiz, const char* name, uintptr_t* a3, int a4, uintptr_t* a5);
 uintptr_t CWidget_hook(CWidgetButton* thiz, const char* name, uintptr_t*  a3, int a4, uintptr_t* a5)
 {
-    FLog("New Widget: \"%s\" 0x%X", name, thiz-g_libGTASA);
+    FLog("New Widget: \"%s\" 0x%llX", name, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(thiz) - g_libGTASA));
 
     SetWidgetFromName(name, thiz);
     int iconSlot = MapNameToIcon(name);

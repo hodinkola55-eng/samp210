@@ -21,6 +21,7 @@ import com.samp.mobile.game.ui.hud.HudManager;
 import com.samp.mobile.game.ui.hud.TabletManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.SignatureChecker;
+import com.samp.mobile.launcher.util.UpdateChecker;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -52,6 +53,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private AuthOverlayManager mAuthOverlay;
     private Thread mSkyboxThread;
     private Thread mHudIconThread;
+    private boolean mExitDialogShowing = false;
     private int mLastSentPreviewSkin = -1;
 
     private native void nativeSetAimState(boolean enabled);
@@ -59,6 +61,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private native void nativeEnterPassenger();
     private native void nativeUploadSkyboxTex(int slot, int width, int height, byte[] rgba);
     private native void nativeUploadHudIcon(int slot, int width, int height, byte[] rgba);
+    private native void nativeSetAppPaused(boolean paused);
     private native void nativeToggleEngine();
     private native void nativeToggleLights();
     private native void nativeToggleLock();
@@ -809,6 +812,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     BitmapFactory.Options opts = new BitmapFactory.Options();
                     opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
                     opts.inScaled = false;
+                    opts.inPremultiplied = false;
                     Bitmap bmp = BitmapFactory.decodeStream(is, null, opts);
                     if (bmp != null) {
                         if (Thread.currentThread().isInterrupted() || isDestroyed()) {
@@ -848,6 +852,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                     BitmapFactory.Options opts = new BitmapFactory.Options();
                     opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
                     opts.inScaled = false;
+                    opts.inPremultiplied = false;
                     Bitmap bmp = BitmapFactory.decodeStream(is, null, opts);
                     if (bmp != null) {
                         if (Thread.currentThread().isInterrupted() || isDestroyed()) {
@@ -896,10 +901,41 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     public void onResume() {
         Log.i(TAG, "**** onResume");
         super.onResume();
+        try {
+            nativeSetAppPaused(false);
+        } catch (UnsatisfiedLinkError e) {
+            Log.w(TAG, "nativeSetAppPaused unavailable", e);
+        }
         FullscreenHelper.apply(this);
         if (mHeightProvider != null && getWindow() != null) {
             mHeightProvider.init(getWindow().getDecorView());
         }
+    }
+
+    private void showExitConfirmDialog() {
+        if (mExitDialogShowing || isFinishing() || isDestroyed()) {
+            return;
+        }
+        mExitDialogShowing = true;
+        UpdateChecker.showObsidianDialog(
+                this,
+                "ВЫХОД",
+                "Выйти из игры?",
+                "Закрыть GREEN CITY RP и отключиться от сервера?",
+                "Выйти",
+                () -> {
+                    mExitDialogShowing = false;
+                    try {
+                        nativeExitGame();
+                    } catch (UnsatisfiedLinkError e) {
+                        Log.w(TAG, "nativeExitGame unavailable", e);
+                    }
+                    exitGame();
+                },
+                "Остаться",
+                () -> mExitDialogShowing = false,
+                true
+        );
     }
 
     @Override
@@ -924,7 +960,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             return;
         }
         if (mHudStarted) {
-            try { nativeOpenPause(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeOpenPause unavailable", e); }
+            showExitConfirmDialog();
             return;
         }
         onEventBackPressed();
@@ -943,7 +979,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 return true;
             }
             if (mHudStarted) {
-                try { nativeOpenPause(); } catch (UnsatisfiedLinkError e) { Log.w(TAG, "nativeOpenPause unavailable", e); }
+                showExitConfirmDialog();
                 return true;
             }
             onEventBackPressed();
@@ -955,6 +991,11 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public void onPause() {
         Log.i(TAG, "**** onPause");
+        try {
+            nativeSetAppPaused(true);
+        } catch (UnsatisfiedLinkError e) {
+            Log.w(TAG, "nativeSetAppPaused unavailable", e);
+        }
         super.onPause();
     }
 

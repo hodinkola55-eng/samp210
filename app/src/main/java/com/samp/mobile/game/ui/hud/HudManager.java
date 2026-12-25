@@ -546,7 +546,7 @@ public class HudManager {
         if (mBeltOn) {
             mIndBelt.setBackgroundResource(R.drawable.hud_ind_green);
             mIndBeltIcon.setImageResource(R.drawable.ico_seatbelt_on);
-            mIndBeltIcon.setColorFilter(Color.parseColor("#FF38BDF8"));
+            mIndBeltIcon.setColorFilter(Color.parseColor("#FF1EE66C"));
         } else {
             mIndBelt.setBackgroundResource(R.drawable.hud_ind_off);
             mIndBeltIcon.setImageResource(R.drawable.ico_seatbelt_off);

@@ -25,16 +25,18 @@ public class SplashActivity extends AppCompatActivity {
     private boolean mNavigated = false;
 
     private void installLauncherCrashHandler() {
+        final android.content.Context appCtx = getApplicationContext();
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
             try {
-                java.io.File dir = getExternalFilesDir(null);
+                java.io.File dir = appCtx.getExternalFilesDir(null);
                 if (dir != null) {
                     java.io.File out = new java.io.File(dir, "launcher_crash.log");
-                    java.io.FileWriter fw = new java.io.FileWriter(out, true);
-                    fw.write("=== CRASH " + new java.util.Date() + " [" + thread.getName() + "] ===\n");
-                    fw.write(android.util.Log.getStackTraceString(throwable) + "\n");
-                    fw.close();
+                    boolean append = out.length() < 512L * 1024L;
+                    try (java.io.FileWriter fw = new java.io.FileWriter(out, append)) {
+                        fw.write("=== CRASH " + new java.util.Date() + " [" + thread.getName() + "] ===\n");
+                        fw.write(android.util.Log.getStackTraceString(throwable) + "\n");
+                    }
                 }
             } catch (Throwable ignored) {
             }

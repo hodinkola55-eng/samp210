@@ -101,7 +101,7 @@ void CStreaming::SetModelIsDeletable(int32 modelId) {
 }
 
 void CStreaming::RemoveModel(int32 modelId) {
-    if(modelId == MODEL_MALE01)
+    if(modelId < 0 || modelId >= RESOURCE_ID_TOTAL || modelId == MODEL_MALE01)
         return;
 
     CStreamingInfo& streamingInfo = GetInfo(modelId);
