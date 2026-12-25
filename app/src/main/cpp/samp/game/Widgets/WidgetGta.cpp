@@ -64,6 +64,8 @@ static std::mutex s_iconMtx;
 static std::atomic<bool> s_anyIconPending{false};
 static PendingIcon s_pendingIcons[ICON_COUNT];
 static RwRaster* s_iconRasters[ICON_COUNT] = {};
+static int s_iconSrcW[ICON_COUNT] = {};
+static int s_iconSrcH[ICON_COUNT] = {};
 static std::unordered_map<const CWidgetButton*, int> s_widgetIconMap;
 
 static void UploadPendingIcons()
@@ -107,6 +109,11 @@ static void UploadPendingIcons()
                     RwRasterDestroy(s_iconRasters[i]);
                 }
                 s_iconRasters[i] = updated;
+                s_iconSrcW[i] = p.width;
+                s_iconSrcH[i] = p.height;
+                if (updated->width != p.width || updated->height != p.height) {
+                    FLog("WidgetIcons[%d]: src=%dx%d raster=%dx%d", i, p.width, p.height, updated->width, updated->height);
+                }
             } else {
                 RwRasterDestroy(raster);
             }
@@ -162,20 +169,22 @@ static void DrawGlassDisc(float cx, float cy, float radius, float borderW,
     RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, ringVerts, ri);
 }
 
-static void DrawIconQuad(RwRaster* raster, float cx, float cy, float halfSz, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+static void DrawIconQuad(RwRaster* raster, int srcW, int srcH, float cx, float cy, float halfSz, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
     if (!raster) return;
+    float uMax = (raster->width > 0 && srcW > 0) ? std::min(1.0f, static_cast<float>(srcW) / static_cast<float>(raster->width)) : 1.0f;
+    float vMax = (raster->height > 0 && srcH > 0) ? std::min(1.0f, static_cast<float>(srcH) / static_cast<float>(raster->height)) : 1.0f;
     RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, RWRSTATE(rwFILTERLINEAR));
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(raster));
     RwIm2DVertex q[6];
     float x1 = cx - halfSz, y1 = cy - halfSz;
     float x2 = cx + halfSz, y2 = cy + halfSz;
     SetWidgetVert(q[0], x1, y1, 0.0f, 0.0f, r, g, b, a);
-    SetWidgetVert(q[1], x2, y1, 1.0f, 0.0f, r, g, b, a);
-    SetWidgetVert(q[2], x2, y2, 1.0f, 1.0f, r, g, b, a);
+    SetWidgetVert(q[1], x2, y1, uMax, 0.0f, r, g, b, a);
+    SetWidgetVert(q[2], x2, y2, uMax, vMax, r, g, b, a);
     SetWidgetVert(q[3], x1, y1, 0.0f, 0.0f, r, g, b, a);
-    SetWidgetVert(q[4], x2, y2, 1.0f, 1.0f, r, g, b, a);
-    SetWidgetVert(q[5], x1, y2, 0.0f, 1.0f, r, g, b, a);
+    SetWidgetVert(q[4], x2, y2, uMax, vMax, r, g, b, a);
+    SetWidgetVert(q[5], x1, y2, 0.0f, vMax, r, g, b, a);
     RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, q, 6);
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(NULL));
 }
@@ -286,10 +295,11 @@ static bool DrawStyledWidgetButton(CWidgetButton* thiz, int iconSlot)
 
     float cx = (x1 + x2) * 0.5f;
     float cy = (y1 + y2) * 0.5f;
-    float radius = std::min(bw, bh) * 0.46f;
-    bool pressed = (thiz->m_nTouchIndex != -1);
+    // Use 0.37 of button rect so adjacent circles have clean separation while hitboxes stay generous
+    float radius = std::min(bw, bh) * 0.37f;
+    bool pressed = thiz->IsTouched(nullptr);
     if (pressed) radius *= 0.94f;
-    float borderW = std::max(1.8f, radius * (pressed ? 0.056f : 0.042f));
+    float borderW = std::max(1.6f, radius * (pressed ? 0.056f : 0.042f));
     float alphaMul = std::max(0.0f, std::min(1.0f, thiz->m_Color.a / 255.0f));
 
     uintptr_t prevZTest = 0, prevZWrite = 0, prevAlpha = 0;
@@ -315,12 +325,12 @@ static bool DrawStyledWidgetButton(CWidgetButton* thiz, int iconSlot)
         DrawGlassDisc(cx, cy, radius, borderW,
             20, 48, 30, static_cast<uint8_t>(208.0f * alphaMul),
             30, 215, 96, static_cast<uint8_t>(255.0f * alphaMul));
-        DrawIconQuad(raster, cx, cy, radius * 0.56f, 255, 255, 255, static_cast<uint8_t>(255.0f * alphaMul));
+        DrawIconQuad(raster, s_iconSrcW[iconSlot], s_iconSrcH[iconSlot], cx, cy, radius * 0.56f, 255, 255, 255, static_cast<uint8_t>(255.0f * alphaMul));
     } else {
         DrawGlassDisc(cx, cy, radius, borderW,
-            18, 22, 26, static_cast<uint8_t>(174.0f * alphaMul),
-            255, 255, 255, static_cast<uint8_t>(42.0f * alphaMul));
-        DrawIconQuad(raster, cx, cy, radius * 0.56f, 242, 244, 247, static_cast<uint8_t>(248.0f * alphaMul));
+            18, 22, 26, static_cast<uint8_t>(166.0f * alphaMul),
+            255, 255, 255, static_cast<uint8_t>(51.0f * alphaMul));
+        DrawIconQuad(raster, s_iconSrcW[iconSlot], s_iconSrcH[iconSlot], cx, cy, radius * 0.56f, 245, 246, 248, static_cast<uint8_t>(248.0f * alphaMul));
     }
 
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, RWRSTATE(prevRaster));
@@ -349,6 +359,19 @@ void QueueIcon(int slot, int width, int height, const uint8_t* rgba, size_t byte
     s_pendingIcons[slot].rgba.assign(rgba, rgba + expected);
     s_pendingIcons[slot].ready = true;
     s_anyIconPending.store(true, std::memory_order_release);
+}
+
+void DestroyRasters()
+{
+    for (int i = 0; i < ICON_COUNT; i++) {
+        if (s_iconRasters[i]) {
+            RwRasterDestroy(s_iconRasters[i]);
+            s_iconRasters[i] = nullptr;
+        }
+        s_iconSrcW[i] = 0;
+        s_iconSrcH[i] = 0;
+    }
+    s_widgetIconMap.clear();
 }
 }
 

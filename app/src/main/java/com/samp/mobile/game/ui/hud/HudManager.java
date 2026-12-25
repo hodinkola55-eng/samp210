@@ -284,7 +284,19 @@ public class HudManager {
 
     public void setVisible(boolean visible) {
         mVisible = visible;
+        if (!visible) {
+            resetAimState();
+        }
         mRoot.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    public void resetAimState() {
+        if (mAimActive) {
+            setAimUi(false);
+            if (mCallbacks != null) {
+                mCallbacks.onSetAim(false);
+            }
+        }
     }
 
     public void setTabletUnread(boolean hasUnread) {
@@ -538,8 +550,10 @@ public class HudManager {
 
     private void setAimUi(boolean active) {
         mAimActive = active;
-        mAimButton.setBackgroundResource(active ? R.drawable.hud_circle_btn_active : R.drawable.hud_circle_btn);
-        mAimIcon.setColorFilter(active ? Color.parseColor("#FF82FFB2") : Color.WHITE);
+        // Keep circle neutral glass (green ring ONLY during real press via selector state_pressed);
+        // subtle emerald crosshair tint indicates active aim mode without looking "stuck green".
+        mAimButton.setBackgroundResource(R.drawable.hud_circle_btn);
+        mAimIcon.setColorFilter(active ? Color.parseColor("#FF1ED760") : Color.parseColor("#FFF2F4F7"));
     }
 
     private void updateBeltUi() {

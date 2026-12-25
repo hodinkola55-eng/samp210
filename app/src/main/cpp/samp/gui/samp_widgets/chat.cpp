@@ -90,13 +90,18 @@ void Chat::draw(ImGuiRenderer* renderer)
 			ImVec2 p = this->absolutePosition();
 			float padX = 6.0f;
 			float padY = 4.0f;
+			ImVec2 display = ImGui::GetIO().DisplaySize;
+			// Reserve space for top-right HUD card (218dp + 14dp marginEnd + 20dp gap = 252dp)
+			float dpScale = std::max(1.5f, display.y / 390.0f);
+			float maxRight = display.x > 0.0f ? (display.x - 252.0f * dpScale) : (p.x + this->width() + padX);
+			float boxRight = std::min(p.x + this->width() + padX, std::max(p.x + 120.0f, maxRight));
 			renderer->drawRect(
 				ImVec2(p.x - padX, p.y - padY),
-				ImVec2(p.x + this->width() + padX, p.y + contentH + padY),
-				ImColor(8, 12, 16, 82),
+				ImVec2(boxRight, p.y + contentH + padY),
+				ImColor(10, 14, 18, 72),
 				true,
 				1.0f,
-				8.0f
+				9.0f
 			);
 		}
 	}

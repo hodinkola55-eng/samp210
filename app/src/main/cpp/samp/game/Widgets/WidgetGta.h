@@ -13,6 +13,7 @@
 
 namespace WidgetIcons {
     void QueueIcon(int slot, int width, int height, const uint8_t* rgba, size_t byteLen);
+    void DestroyRasters();
 }
 
 class CWidgetGta {

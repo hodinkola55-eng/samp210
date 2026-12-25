@@ -1,5 +1,6 @@
 #include "../main.h"
 #include "imguiwrapper.h"
+#include "game/Widgets/WidgetGta.h"
 #include "uisettings.h"
 
 #include "../game/game.h"
@@ -122,6 +123,7 @@ void ImGuiWrapper::shutdown()
 	}*/
 
 	destroyFontTexture();
+	WidgetIcons::DestroyRasters();
 }
 
 void ImGuiWrapper::setupRenderState(ImDrawData* draw_data)

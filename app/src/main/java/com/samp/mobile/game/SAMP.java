@@ -943,6 +943,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             FullscreenHelper.apply(this);
+        } else if (mHud != null) {
+            mHud.resetAimState();
         }
     }
 
@@ -991,6 +993,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public void onPause() {
         Log.i(TAG, "**** onPause");
+        if (mHud != null) {
+            mHud.resetAimState();
+        }
         try {
             nativeSetAppPaused(true);
         } catch (UnsatisfiedLinkError e) {
