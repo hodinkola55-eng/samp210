@@ -468,8 +468,8 @@ void ApplyVisualEnhancer() {
 		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * (1.0f - nightFactor) + 14.0f * nightFactor);
 		c.m_nSkyBottomBlue  = ClampU16Color(c.m_nSkyBottomBlue  * (1.0f - nightFactor) + 30.0f * nightFactor);
 		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.0f - 0.18f * nightFactor), 0.50f, 2.0f);
-		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.0f + 1.05f * nightFactor), 0.2f, 4.5f);
-		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.0f + 1.25f * nightFactor), 0.2f, 5.0f);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.0f + 0.80f * nightFactor), 0.2f, 4.2f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.0f + 0.95f * nightFactor), 0.2f, 4.5f);
 	}
 }
 

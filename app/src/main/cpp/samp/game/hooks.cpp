@@ -217,28 +217,29 @@ void Render2dStuff()
 
     // Save/restore RW render states across all exit paths so 2D HUD never leaks ZWRITE=0 / CULL=NONE into 3D peds!
     struct Rw2dStateGuard {
-        bool valid = false;
-        uintptr_t zTest = 0, zWrite = 0, alpha = 0, src = 0, dst = 0, fog = 0, cull = 0;
+        struct Entry { RwRenderState state; uintptr_t val = 0; bool ok = false; };
+        Entry e[7] = {
+            { rwRENDERSTATEZTESTENABLE },
+            { rwRENDERSTATEZWRITEENABLE },
+            { rwRENDERSTATEVERTEXALPHAENABLE },
+            { rwRENDERSTATESRCBLEND },
+            { rwRENDERSTATEDESTBLEND },
+            { rwRENDERSTATEFOGENABLE },
+            { rwRENDERSTATECULLMODE },
+        };
         Rw2dStateGuard() {
             if (!RwRenderStateGet) return;
-            valid = true;
-            RwRenderStateGet(rwRENDERSTATEZTESTENABLE, &zTest);
-            RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &zWrite);
-            RwRenderStateGet(rwRENDERSTATEVERTEXALPHAENABLE, &alpha);
-            RwRenderStateGet(rwRENDERSTATESRCBLEND, &src);
-            RwRenderStateGet(rwRENDERSTATEDESTBLEND, &dst);
-            RwRenderStateGet(rwRENDERSTATEFOGENABLE, &fog);
-            RwRenderStateGet(rwRENDERSTATECULLMODE, &cull);
+            for (auto& item : e) {
+                item.ok = (RwRenderStateGet(item.state, &item.val) != 0);
+            }
         }
         ~Rw2dStateGuard() {
-            if (!valid) return;
-            RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(cull));
-            RwRenderStateSet(rwRENDERSTATEFOGENABLE, RWRSTATE(fog));
-            RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(dst));
-            RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(src));
-            RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(alpha));
-            RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(zWrite));
-            RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(zTest));
+            if (!RwRenderStateSet) return;
+            for (int i = 6; i >= 0; --i) {
+                if (e[i].ok) {
+                    RwRenderStateSet(e[i].state, RWRSTATE(e[i].val));
+                }
+            }
         }
     } rwGuard;
 

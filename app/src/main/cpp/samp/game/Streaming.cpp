@@ -21,6 +21,7 @@
 #include <iostream>
 
 extern UI *pUI;
+extern CNetGame *pNetGame;
 
 bool CStreaming::TryLoadModel(int modelId) {
     if (modelId < 0 || modelId >= RESOURCE_ID_TOTAL) {
@@ -462,7 +463,6 @@ void CStreaming::AddModelsToRequestList(const CVector* point, int32 streamingFla
 }
 
 #include "Textures/TextureDatabaseRuntime.h"
-extern CNetGame *pNetGame;
 void CStreaming::Update() {
 
     if (CTimer::GetIsPaused())
@@ -516,10 +516,20 @@ void CStreaming::Update() {
     if (!pLocalPed)
         return;
 
-    if (pLocalPed && pLocalPed->m_nModelIndex > 0 && pLocalPed->m_nModelIndex < RESOURCE_ID_TOTAL) {
-        CBaseModelInfo* skinMi = CModelInfo::GetModelInfo(pLocalPed->m_nModelIndex);
+    static int32 s_pinnedSkinModel = -1;
+    const int32 curSkin = (pLocalPed && pLocalPed->m_nModelIndex > 0 && pLocalPed->m_nModelIndex < TOTAL_DFF_MODEL_IDS)
+        ? static_cast<int32>(pLocalPed->m_nModelIndex)
+        : -1;
+    if (curSkin != s_pinnedSkinModel) {
+        if (s_pinnedSkinModel > 0 && s_pinnedSkinModel < TOTAL_DFF_MODEL_IDS) {
+            GetInfo(s_pinnedSkinModel).ClearFlags(STREAMING_KEEP_IN_MEMORY);
+        }
+        s_pinnedSkinModel = curSkin;
+    }
+    if (curSkin > 0) {
+        CBaseModelInfo* skinMi = CModelInfo::GetModelInfo(curSkin);
         if (skinMi && skinMi->m_nRefCount < 2) {
-            GetInfo(pLocalPed->m_nModelIndex).SetFlags(STREAMING_KEEP_IN_MEMORY);
+            GetInfo(curSkin).SetFlags(STREAMING_KEEP_IN_MEMORY);
         }
     }
 

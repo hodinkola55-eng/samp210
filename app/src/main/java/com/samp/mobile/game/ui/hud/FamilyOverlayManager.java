@@ -565,7 +565,6 @@ public class FamilyOverlayManager {
                 mCreateMode = true;
                 if (wasHidden && mCreateNameInput != null) {
                     mCreateNameInput.setText("");
-                    mCreatePreview.setText("Предпросмотр: —");
                 }
                 mCreateCostLabel.setText("Стоимость: " + fmtMoney(mCreateCost));
                 mMainView.setVisibility(View.GONE);
@@ -1026,7 +1025,7 @@ public class FamilyOverlayManager {
 
                 LinearLayout head = row();
                 head.addView(text(rk.id + ".", 11, Color.parseColor("#FF4EF293"), true));
-                EditText nameInp = makeInput("Ранг " + rk.id, 36);
+                EditText nameInp = makeInput("Ранг " + rk.id, 60);
                 nameInp.setText(rk.name);
                 LinearLayout.LayoutParams nilp = new LinearLayout.LayoutParams(0, dp(29), 1f);
                 nilp.leftMargin = dp(6);

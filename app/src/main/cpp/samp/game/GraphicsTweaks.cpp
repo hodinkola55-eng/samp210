@@ -917,7 +917,7 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         s_coronasUsed = 0;
         s_lightsUsed = 0;
     }
-    if (s_coronasUsed >= 56) return;
+    if (s_coronasUsed >= 36) return;
 
     // Resolve CPointLights::AddLight safely once via dlsym (optional dynamic ground light pools)
     using AddLightFn = void (*)(uint8_t, CVector, CVector, float, float, float, float, uint8_t, bool, CEntityGTA*);
@@ -947,7 +947,7 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
     const float edx = pos.x - camPos[0];
     const float edy = pos.y - camPos[1];
     const float edz = pos.z - camPos[2];
-    const float maxEntityDist = (modelId == 4100 || modelId == 4102) ? 165.0f : 125.0f;
+    const float maxEntityDist = (modelId == 4100 || modelId == 4102) ? 140.0f : 105.0f;
     if (edx * edx + edy * edy + edz * edz > maxEntityDist * maxEntityDist) return;
 
     struct Bulb { float lx, ly, lz, rad, poolRad; };
@@ -989,7 +989,7 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
     const uint32_t baseId = 0x7B000000u ^ (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pEntity) >> 3) * 17u);
 
     for (uint32_t i = 0; i < count; i++) {
-        if (s_coronasUsed >= 56) break;
+        if (s_coronasUsed >= 36) break;
         CVector wp{
             pos.x + right.x * bulbs[i].lx + fwd.x * bulbs[i].ly + up.x * bulbs[i].lz,
             pos.y + right.y * bulbs[i].lx + fwd.y * bulbs[i].ly + up.y * bulbs[i].lz,
@@ -999,7 +999,7 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         const float dy = wp.y - camPos[1];
         const float dz = wp.z - camPos[2];
         const float distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq > 125.0f * 125.0f) continue;
+        if (distSq > 105.0f * 105.0f) continue;
 
         CCoronas::RegisterCorona(
             baseId + i,
@@ -1007,7 +1007,7 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
             r, g, b, alpha,
             &wp,
             bulbs[i].rad * (0.85f + 0.30f * nightMul),
-            125.0f,
+            105.0f,
             eCoronaType::CORONATYPE_HEADLIGHT,
             eCoronaFlareType::FLARETYPE_NONE,
             false,
@@ -1024,7 +1024,8 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         s_coronasUsed++;
 
         if (s_fnAddLight && s_lightsUsed < 12 && distSq <= 52.0f * 52.0f) {
-            CVector groundPos{ wp.x, wp.y, wp.z - 2.2f };
+            const float lightZ = (bulbs[i].lz < 3.0f) ? (pos.z + 0.8f) : (wp.z - 2.2f);
+            CVector groundPos{ wp.x, wp.y, lightZ };
             CVector zeroDir{ 0.0f, 0.0f, 0.0f };
             s_fnAddLight(
                 0u, // PLTYPE_POINTLIGHT
