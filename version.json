@@ -1,8 +1,8 @@
 {
-  "version_code": 138,
-  "version_name": "0.9.3.10",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.10/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.10:\n• Новый кэш Atrium (карта, радар, АЗС SPB, деревья ORM/VILL, интерьеры art_int.IPL)\n• Увеличены пулы движка и защита от дублей modelId",
+  "version_code": 139,
+  "version_name": "0.9.3.11",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.11/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.11:\n• Нативная система семей (все 6 вкладок, создание, цвета {RRGGBB}, предпросмотр рангов)\n• Красивая лунная ночь и светящиеся фонари Atrium (7 типов, 1381 фонарь) с мягким светом\n• Фикс пропадающих частей персонажа (RLE, RenderWare guard, защита активных скинов)",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
