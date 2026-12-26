@@ -219,16 +219,21 @@ int Hook_BuildSource(uint32_t flags, const char** pxlsrc, const char** vtxsrc) {
     }
 
     if (isWorld3d) {
-        // Gentle saturation + shoulder-only anti-blowout rolloff; darks/midtones stay untouched,
-        // highlights above 0.58 smoothly compress so skin/clothes never clip to pure white.
+        // 1:1 Winter Twilight grade matching reference screenshot:
+        //  - Crisp cool-lavender shadow lift + subtle blush-warm bright highlights
+        //  - Smooth shoulder rolloff so bright snow/skin never clips to harsh white
         if (ReplaceFirst(
                 s_pxlMod,
                 "gl_FragColor = fcolor;",
                 "{ mediump float gcLum = dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)); "
-                "fcolor.rgb = mix(vec3(gcLum), fcolor.rgb, 1.06); "
+                "fcolor.rgb = mix(vec3(gcLum), fcolor.rgb, 1.07); "
+                "fcolor.rgb = (fcolor.rgb - 0.45) * 1.05 + 0.45; "
+                "mediump vec3 gcCool = vec3(0.985, 0.988, 1.040); "
+                "mediump vec3 gcWarm = vec3(1.028, 0.992, 1.008); "
+                "fcolor.rgb *= mix(gcCool, gcWarm, clamp(gcLum * 1.15, 0.0, 1.0)); "
                 "fcolor.rgb = max(fcolor.rgb, vec3(0.0)); "
-                "mediump vec3 gcOver = max(fcolor.rgb - vec3(0.58), vec3(0.0)); "
-                "fcolor.rgb = min(fcolor.rgb, vec3(0.58)) + gcOver / (vec3(1.0) + gcOver * 2.2); } "
+                "mediump vec3 gcOver = max(fcolor.rgb - vec3(0.62), vec3(0.0)); "
+                "fcolor.rgb = min(fcolor.rgb, vec3(0.62)) + gcOver / (vec3(1.0) + gcOver * 2.1); } "
                 "gl_FragColor = fcolor;")) {
             changed = true;
         }
@@ -561,15 +566,20 @@ void Hook_RenderSkyPolys() {
     float fogR = ClampF(static_cast<float>(c.m_nSkyBottomRed) / 255.0f, 0.0f, 1.0f);
     float fogG = ClampF(static_cast<float>(c.m_nSkyBottomGreen) / 255.0f, 0.0f, 1.0f);
     float fogB = ClampF(static_cast<float>(c.m_nSkyBottomBlue) / 255.0f, 0.0f, 1.0f);
-    // Anchor horizon color cleanly at dusk and night so fog never washes sky to bright grey
+    // Anchor horizon color cleanly to frosty blush-lavender haze at day/dusk & crisp indigo at night
     if (wNight > 0.0f) {
-        fogR = fogR * (1.0f - wNight) + 0.030f * wNight;
-        fogG = fogG * (1.0f - wNight) + 0.052f * wNight;
-        fogB = fogB * (1.0f - wNight) + 0.115f * wNight;
+        fogR = fogR * (1.0f - wNight) + 0.095f * wNight;
+        fogG = fogG * (1.0f - wNight) + 0.110f * wNight;
+        fogB = fogB * (1.0f - wNight) + 0.215f * wNight;
     } else if (wDusk > 0.0f) {
-        fogR = fogR * (1.0f - 0.55f * wDusk) + 0.34f * (0.55f * wDusk);
-        fogG = fogG * (1.0f - 0.55f * wDusk) + 0.21f * (0.55f * wDusk);
-        fogB = fogB * (1.0f - 0.55f * wDusk) + 0.24f * (0.55f * wDusk);
+        fogR = fogR * (1.0f - 0.80f * wDusk) + 0.945f * (0.80f * wDusk);
+        fogG = fogG * (1.0f - 0.80f * wDusk) + 0.785f * (0.80f * wDusk);
+        fogB = fogB * (1.0f - 0.80f * wDusk) + 0.835f * (0.80f * wDusk);
+    } else {
+        // Pastel blush-lavender horizon matching winter twilight screenshot (#EED4DF)
+        fogR = fogR * 0.25f + 0.933f * 0.75f;
+        fogG = fogG * 0.25f + 0.831f * 0.75f;
+        fogB = fogB * 0.25f + 0.875f * 0.75f;
     }
 
     glUseProgram(s_skyProg);

@@ -17,6 +17,7 @@ import com.samp.mobile.game.ui.dialog.DialogManager;
 import com.samp.mobile.launcher.util.FullscreenHelper;
 import com.samp.mobile.game.ui.hud.AdminOverlayManager;
 import com.samp.mobile.game.ui.hud.EconomyOverlayManager;
+import com.samp.mobile.game.ui.hud.SnowOverlayView;
 import com.samp.mobile.game.ui.hud.AuthOverlayManager;
 import com.samp.mobile.game.ui.hud.CleanMapManager;
 import com.samp.mobile.game.ui.hud.FamilyOverlayManager;
@@ -58,6 +59,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private FamilyOverlayManager mFamilyOverlay;
     private AdminOverlayManager mAdminOverlay;
     private EconomyOverlayManager mEconomyOverlay;
+    private SnowOverlayView mSnowOverlay;
     private Thread mSkyboxThread;
     private Thread mHudIconThread;
     private boolean mExitDialogShowing = false;
@@ -172,6 +174,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                         || (mTablet != null && mTablet.isVisible())
                         || (mCleanMap != null && mCleanMap.isVisible());
                 mHud.setVisible(visible && !blocked);
+                if (mSnowOverlay != null) mSnowOverlay.setActive(visible && !blocked);
             }
         });
     }
@@ -234,6 +237,11 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         });
     }
 
+    private void setHudAndSnow(boolean show) {
+        if (mHud != null) mHud.setVisible(show);
+        if (mSnowOverlay != null) mSnowOverlay.setActive(show);
+    }
+
     private void showCleanMap(boolean show) {
         runOnUiThread(() -> {
             if (mCleanMap == null) return;
@@ -243,16 +251,17 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 if (mEconomyOverlay != null && mEconomyOverlay.isVisible()) return;
                 if (mAdminOverlay != null && mAdminOverlay.isModalOpen()) return;
                 if (mTablet != null) mTablet.hide();
-                if (mHud != null) mHud.setVisible(false);
+                setHudAndSnow(false);
                 mCleanMap.show();
             } else {
                 mCleanMap.hide();
                 if (mHud != null && mHudStarted
                         && (mAuthOverlay == null || !mAuthOverlay.isVisible())
                         && (mFamilyOverlay == null || !mFamilyOverlay.isVisible())
+                        && (mEconomyOverlay == null || !mEconomyOverlay.isVisible())
                         && (mAdminOverlay == null || !mAdminOverlay.isVisible())
                         && (mTablet == null || !mTablet.isVisible())) {
-                    mHud.setVisible(true);
+                    setHudAndSnow(true);
                 }
             }
         });
@@ -423,16 +432,17 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 if (mEconomyOverlay != null && mEconomyOverlay.isVisible()) return;
                 if (mAdminOverlay != null && mAdminOverlay.isModalOpen()) return;
                 if (mCleanMap != null) mCleanMap.hide();
-                if (mHud != null) mHud.setVisible(false);
+                setHudAndSnow(false);
                 mTablet.show(nick, playerId);
             } else {
                 mTablet.hide();
                 if (mHud != null && mHudStarted
                         && (mAuthOverlay == null || !mAuthOverlay.isVisible())
                         && (mFamilyOverlay == null || !mFamilyOverlay.isVisible())
+                        && (mEconomyOverlay == null || !mEconomyOverlay.isVisible())
                         && (mAdminOverlay == null || !mAdminOverlay.isVisible())
                         && (mCleanMap == null || !mCleanMap.isVisible())) {
-                    mHud.setVisible(true);
+                    setHudAndSnow(true);
                 }
             }
         });
@@ -445,7 +455,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 if (pause) {
                     if (mDialog != null) mDialog.hideWithoutReset();
                     if (mAttachEdit != null) mAttachEdit.hideWithoutReset();
-                    if (mHud != null) mHud.setVisible(false);
+                    setHudAndSnow(false);
                 }
                 else {
                     if ((mTablet != null && mTablet.isVisible()) || (mCleanMap != null && mCleanMap.isVisible())) {
@@ -464,7 +474,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                         mDialog.showWithOldContent();
                     if (mAttachEdit != null && mAttachEdit.isShow)
                         mAttachEdit.showWithoutReset();
-                    if (mHud != null && mHudStarted) mHud.setVisible(true);
+                    if (mHud != null && mHudStarted) setHudAndSnow(true);
                 }
             }
         });
@@ -619,6 +629,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         //}
 
         mHeightProvider = new HeightProvider(this).setHeightListener(this);
+
+        mSnowOverlay = new SnowOverlayView(this);
+        mSnowOverlay.setVisibility(View.GONE);
+        addContentView(mSnowOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
 
         mHud = new HudManager(this, new HudManager.Callbacks() {
             @Override
@@ -840,14 +854,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             @Override
             public void onVisibilityChanged(boolean visible) {
                 if (visible) {
-                    if (mHud != null) mHud.setVisible(false);
+                    if (mHud != null) setHudAndSnow(false);
                 } else {
                     mLastSentPreviewSkin = -1;
                     if (mHud != null && mHudStarted
                             && (mFamilyOverlay == null || !mFamilyOverlay.isVisible())
                             && (mTablet == null || !mTablet.isVisible())
                             && (mCleanMap == null || !mCleanMap.isVisible())) {
-                        mHud.setVisible(true);
+                        setHudAndSnow(true);
                     }
                 }
                 try {
@@ -884,14 +898,14 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             @Override
             public void onVisibilityChanged(boolean visible) {
                 if (visible) {
-                    if (mHud != null) mHud.setVisible(false);
+                    if (mHud != null) setHudAndSnow(false);
                 } else {
                     if (mHud != null && mHudStarted
                             && (mAuthOverlay == null || !mAuthOverlay.isVisible())
                             && (mAdminOverlay == null || !mAdminOverlay.isVisible())
                             && (mTablet == null || !mTablet.isVisible())
                             && (mCleanMap == null || !mCleanMap.isVisible())) {
-                        mHud.setVisible(true);
+                        setHudAndSnow(true);
                     }
                 }
                 try {
@@ -919,7 +933,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             @Override
             public void onModeChanged(int mode) {
                 if (mode != AdminOverlayManager.MODE_HIDDEN) {
-                    if (mHud != null) mHud.setVisible(false);
+                    if (mHud != null) setHudAndSnow(false);
                 } else {
                     if (mHud != null && mHudStarted
                             && (mAuthOverlay == null || !mAuthOverlay.isVisible())
@@ -927,7 +941,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                             && (mEconomyOverlay == null || !mEconomyOverlay.isVisible())
                             && (mTablet == null || !mTablet.isVisible())
                             && (mCleanMap == null || !mCleanMap.isVisible())) {
-                        mHud.setVisible(true);
+                        setHudAndSnow(true);
                     }
                 }
                 try {
@@ -954,15 +968,16 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             @Override
             public void onVisibilityChanged(boolean visible) {
                 if (visible) {
-                    if (mHud != null) mHud.setVisible(false);
+                    setHudAndSnow(false);
                 } else {
                     if (mHud != null && mHudStarted
                             && (mAuthOverlay == null || !mAuthOverlay.isVisible())
                             && (mFamilyOverlay == null || !mFamilyOverlay.isVisible())
+                            && (mEconomyOverlay == null || !mEconomyOverlay.isVisible())
                             && (mAdminOverlay == null || !mAdminOverlay.isVisible())
                             && (mTablet == null || !mTablet.isVisible())
                             && (mCleanMap == null || !mCleanMap.isVisible())) {
-                        mHud.setVisible(true);
+                        setHudAndSnow(true);
                     }
                 }
                 try {
@@ -1066,7 +1081,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     }
 
     private void preloadSkyboxAssets() {
-        final String[] files = {"skybox/day.jpg", "skybox/dusk.jpg", "skybox/night.jpg"};
+        final String[] files = {"skybox/day.png", "skybox/dusk.png", "skybox/night.png"};
         Thread t = new Thread(() -> {
             for (int slot = 0; slot < files.length; slot++) {
                 if (Thread.currentThread().isInterrupted() || isDestroyed()) {
@@ -1283,6 +1298,9 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         }
         if (mEconomyOverlay != null) {
             mEconomyOverlay.destroy();
+        }
+        if (mSnowOverlay != null) {
+            mSnowOverlay.setActive(false);
         }
         if (mHeightProvider != null) {
             try {

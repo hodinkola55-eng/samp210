@@ -402,28 +402,35 @@ void ApplyVisualEnhancer() {
 		c.m_vRedGrade.x = ClampFloat(c.m_vRedGrade.x + 0.06f * boost, 0.5f, 1.6f);
 		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.04f * boost, 0.5f, 1.6f);
 	} else if (s.iAtmosphere == 2) {
-		// Vibrant (BR-style crisp daylight): clean skies, clear shadows, punchy greens/blues, less mud
-		float amb = (1.03f + 0.08f * boost) * briMult;
-		float dir = (1.12f + 0.18f * boost) * briMult;
-		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 0.99f, 0.0f, 255.0f);
-		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 1.03f, 0.0f, 255.0f);
-		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 1.04f, 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessRed = ClampFloat(c.m_fAmbientBeforeBrightnessRed * dir, 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dir * 1.02f, 0.0f, 255.0f);
-		c.m_fAmbientBeforeBrightnessBlue = ClampFloat(c.m_fAmbientBeforeBrightnessBlue * dir * 1.03f, 0.0f, 255.0f);
+		// Winter Twilight (1:1 match to reference screenshot):
+		// Soft lavender-periwinkle zenith, blush-pink horizon haze, crisp frosty cool ambient & clean depth fog
+		float amb = (1.06f + 0.06f * boost) * briMult;
+		float dir = (1.05f + 0.10f * boost) * briMult;
+		c.m_fAmbientRed = ClampFloat(c.m_fAmbientRed * amb * 0.99f + 16.0f * (1.0f - nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientGreen = ClampFloat(c.m_fAmbientGreen * amb * 1.00f + 14.0f * (1.0f - nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientBlue = ClampFloat(c.m_fAmbientBlue * amb * 1.09f + 26.0f * (1.0f - nightFactor), 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessRed = ClampFloat(c.m_fAmbientBeforeBrightnessRed * dir * 1.03f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessGreen = ClampFloat(c.m_fAmbientBeforeBrightnessGreen * dir * 0.99f, 0.0f, 255.0f);
+		c.m_fAmbientBeforeBrightnessBlue = ClampFloat(c.m_fAmbientBeforeBrightnessBlue * dir * 1.05f, 0.0f, 255.0f);
 
-		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * 0.85f);
-		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * (1.05f + 0.08f * boost));
-		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * (1.18f + 0.18f * boost) + 12.0f * boost);
-		c.m_nSkyBottomBlue = ClampU16Color(c.m_nSkyBottomBlue * (1.06f + 0.08f * boost));
-		c.m_fWaterGreen = ClampFloat(c.m_fWaterGreen * (1.10f + 0.12f * boost), 0.0f, 255.0f);
-		c.m_fWaterBlue = ClampFloat(c.m_fWaterBlue * (1.15f + 0.15f * boost), 0.0f, 255.0f);
-		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.12f + 0.18f * boost), 0.1f, 3.0f);
-		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.12f + 0.15f * boost), 0.1f, 3.5f);
-		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.10f + 0.15f * boost), 0.5f, 2.2f);
-		c.m_fFogStart = ClampFloat(c.m_fFogStart * 1.15f, 20.0f, c.m_fFarClip * 0.90f);
-		c.m_vGreenGrade.y = ClampFloat(c.m_vGreenGrade.y + 0.05f * boost, 0.5f, 1.6f);
-		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.06f * boost, 0.5f, 1.6f);
+		float dayBlend = 1.0f - nightFactor;
+		c.m_nSkyTopRed = ClampU16Color(c.m_nSkyTopRed * nightFactor + (170.0f) * dayBlend);
+		c.m_nSkyTopGreen = ClampU16Color(c.m_nSkyTopGreen * nightFactor + (178.0f) * dayBlend);
+		c.m_nSkyTopBlue = ClampU16Color(c.m_nSkyTopBlue * nightFactor + (222.0f) * dayBlend);
+		c.m_nSkyBottomRed = ClampU16Color(c.m_nSkyBottomRed * nightFactor + (236.0f + 8.0f * duskFactor) * dayBlend);
+		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * nightFactor + (206.0f) * dayBlend);
+		c.m_nSkyBottomBlue = ClampU16Color(c.m_nSkyBottomBlue * nightFactor + (219.0f) * dayBlend);
+
+		// Soft dreamy atmospheric haze pulling distant trees/fences smoothly into blush-lavender horizon
+		c.m_fFogStart = ClampFloat(48.0f + 16.0f * (1.0f - duskFactor), 32.0f, c.m_fFarClip * 0.55f);
+		c.m_fWaterRed = ClampFloat(c.m_fWaterRed * 1.05f, 0.0f, 255.0f);
+		c.m_fWaterGreen = ClampFloat(c.m_fWaterGreen * 1.04f, 0.0f, 255.0f);
+		c.m_fWaterBlue = ClampFloat(c.m_fWaterBlue * 1.14f, 0.0f, 255.0f);
+		c.m_fSpriteBrightness = ClampFloat(c.m_fSpriteBrightness * (1.10f + 0.14f * boost), 0.1f, 2.8f);
+		c.m_fLightsOnGroundBrightness = ClampFloat(c.m_fLightsOnGroundBrightness * (1.08f + 0.14f * boost), 0.1f, 3.0f);
+		c.m_fIllumination = ClampFloat(c.m_fIllumination * (1.04f + 0.08f * boost), 0.5f, 1.85f);
+		c.m_vRedGrade.x = ClampFloat(c.m_vRedGrade.x + 0.03f * boost, 0.5f, 1.6f);
+		c.m_vBlueGrade.z = ClampFloat(c.m_vBlueGrade.z + 0.07f * boost, 0.5f, 1.6f);
 	} else if (s.iAtmosphere == 3) {
 		// Clean Emerald-Night: crisp cool tones, glowing headlights & lamps
 		float amb = 0.84f * briMult;
