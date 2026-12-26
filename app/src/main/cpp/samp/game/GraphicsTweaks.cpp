@@ -85,6 +85,9 @@ GLint s_uBright = -1;
 GLint s_uTexDay = -1;
 GLint s_uTexDusk = -1;
 GLint s_uTexNight = -1;
+GLint s_uTime = -1;
+GLint s_uSunDir = -1;
+GLint s_uAtmoMode = -1;
 
 // Anisotropic filtering state
 bool s_anisoChecked = false;
@@ -204,36 +207,74 @@ int Hook_BuildSource(uint32_t flags, const char** pxlsrc, const char** vtxsrc) {
     bool changed = false;
 
     if (hasEnvMap) {
+        // Real view-angle Fresnel Automotive Clearcoat & Chrome Reflection!
+        // Glancing angles reflect rich sky/city light while facing panels keep deep saturated paint.
         if (ReplaceFirst(
                 s_pxlMod,
                 "fcolor.xyz = mix(fcolor.xyz,ReflTexture.xyz, EnvMapCoefficient);",
-                "fcolor.xyz = mix(fcolor.xyz, ReflTexture.xyz, clamp(EnvMapCoefficient * 1.25, 0.0, 0.45));")) {
+                "{ mediump float gcNdv = clamp(abs(Out_Refl.z), 0.0, 1.0); "
+                "mediump float gcFres = pow(max(1.0 - gcNdv, 0.0001), 2.6); "
+                "mediump float gcEnvMix = clamp(EnvMapCoefficient * (0.72 + gcFres * 1.90), 0.0, 0.68); "
+                "mediump vec3 gcRefl = pow(max(ReflTexture.xyz, vec3(0.0001)), vec3(0.90)) * (1.06 + gcFres * 0.58); "
+                "fcolor.xyz = mix(fcolor.xyz * (1.0 - gcFres * 0.14), gcRefl, gcEnvMix); }")) {
             changed = true;
         }
         if (ReplaceFirst(
                 s_pxlMod,
                 "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, EnvMapCoefficient);",
-                "fcolor.xyz = mix(fcolor.xyz, texture2D(EnvMap, Out_Tex1).xyz, clamp(EnvMapCoefficient * 1.20, 0.0, 0.40));")) {
+                "{ mediump vec3 gcEnv2 = texture2D(EnvMap, Out_Tex1).xyz * 1.12; "
+                "fcolor.xyz = mix(fcolor.xyz, gcEnv2, clamp(EnvMapCoefficient * 1.38, 0.0, 0.52)); }")) {
             changed = true;
         }
     }
 
     if (isWorld3d) {
-        // 1:1 Winter Twilight grade matching reference screenshot:
-        //  - Crisp cool-lavender shadow lift + subtle blush-warm bright highlights
-        //  - Smooth shoulder rolloff so bright snow/skin never clips to harsh white
+        // Photorealistic animated water caustics, deep sapphire absorption & sky sheen
+        if (ReplaceFirst(
+                s_pxlMod,
+                "fcolor *= vec4(Out_Color.xyz * waterDetail * 1.1, Out_Color.w);",
+                "{ mediump float gcWd = clamp(waterDetail * 0.55, 0.0, 1.4); "
+                "mediump vec3 gcDeepW = vec3(0.05, 0.19, 0.30); "
+                "mediump vec3 gcShallowW = vec3(0.14, 0.44, 0.56); "
+                "mediump vec3 gcCaust = vec3(0.75, 0.94, 1.0) * pow(max(gcWd * 0.78, 0.0001), 4.2) * 0.55; "
+                "fcolor.xyz = mix(fcolor.xyz, mix(gcDeepW, gcShallowW, clamp(gcWd, 0.0, 1.0)), 0.55) * (Out_Color.xyz * (0.72 + gcWd * 0.52)) + gcCaust; "
+                "fcolor.w *= Out_Color.w; }")) {
+            changed = true;
+        }
+
+        // Crisp metallic/paint sunlit specular pop without harsh white blowout
+        if (ReplaceFirst(
+                s_pxlMod,
+                "fcolor.xyz += Out_Spec;",
+                "fcolor.xyz += Out_Spec * (1.28 + 0.35 * clamp(dot(Out_Spec, vec3(0.333)), 0.0, 1.0));")) {
+            changed = true;
+        }
+
+        // Smooth non-linear aerial perspective fog: keeps nearby streets/cars razor sharp, melts skyline naturally
+        if (ReplaceFirst(
+                s_pxlMod,
+                "fcolor.xyz = mix(fcolor.xyz, FogColor, Out_FogAmt);",
+                "{ mediump float gcFog = clamp(Out_FogAmt, 0.0, 1.0); "
+                "gcFog = gcFog * gcFog * (1.55 - 0.55 * gcFog); "
+                "fcolor.xyz = mix(fcolor.xyz, FogColor, gcFog); }")) {
+            changed = true;
+        }
+
+        // Mega-Realism Filmic ACES Tone Mapping + Natural Split Toning + Grounded Shadows
+        // (Preserves .a / discard untouched for clean peds, foliage & UI!)
         if (ReplaceFirst(
                 s_pxlMod,
                 "gl_FragColor = fcolor;",
-                "{ mediump float gcLum = dot(fcolor.rgb, vec3(0.299, 0.587, 0.114)); "
-                "fcolor.rgb = mix(vec3(gcLum), fcolor.rgb, 1.07); "
-                "fcolor.rgb = (fcolor.rgb - 0.45) * 1.05 + 0.45; "
-                "mediump vec3 gcCool = vec3(0.985, 0.988, 1.040); "
-                "mediump vec3 gcWarm = vec3(1.028, 0.992, 1.008); "
-                "fcolor.rgb *= mix(gcCool, gcWarm, clamp(gcLum * 1.15, 0.0, 1.0)); "
-                "fcolor.rgb = max(fcolor.rgb, vec3(0.0)); "
-                "mediump vec3 gcOver = max(fcolor.rgb - vec3(0.62), vec3(0.0)); "
-                "fcolor.rgb = min(fcolor.rgb, vec3(0.62)) + gcOver / (vec3(1.0) + gcOver * 2.1); } "
+                "{ mediump vec3 gcC = max(fcolor.rgb, vec3(0.0)); "
+                "gcC *= 1.18; "
+                "gcC = clamp((gcC * (2.51 * gcC + 0.03)) / (gcC * (2.43 * gcC + 0.59) + 0.14), 0.0, 1.0); "
+                "mediump float gcLum = dot(gcC, vec3(0.2126, 0.7152, 0.0722)); "
+                "gcC = mix(vec3(gcLum), gcC, 1.14); "
+                "mediump vec3 gcShd = vec3(0.962, 0.985, 1.045); "
+                "mediump vec3 gcHi  = vec3(1.042, 1.005, 0.968); "
+                "gcC *= mix(gcShd, gcHi, smoothstep(0.18, 0.78, gcLum)); "
+                "gcC = clamp((gcC - 0.5) * 1.07 + 0.5, 0.0, 1.0); "
+                "fcolor.rgb = gcC; } "
                 "gl_FragColor = fcolor;")) {
             changed = true;
         }
@@ -286,25 +327,70 @@ bool EnsureSkyPipeline() {
         "uniform vec3 uCamUp;\n"
         "uniform vec2 uTanHalf;\n"
         "uniform float uRot;\n"
+        "uniform float uTime;\n"
+        "uniform vec3 uSunDir;\n"
         "uniform vec3 uWeights;\n"
         "uniform vec3 uFogColor;\n"
         "uniform float uBright;\n"
+        "uniform float uAtmoMode;\n"
         "uniform sampler2D uTexDay;\n"
         "uniform sampler2D uTexDusk;\n"
         "uniform sampler2D uTexNight;\n"
+        "float gcHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\n"
+        "float gcNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(gcHash(i), gcHash(i+vec2(1.0,0.0)), f.x), mix(gcHash(i+vec2(0.0,1.0)), gcHash(i+vec2(1.0,1.0)), f.x), f.y); }\n"
+        "float gcFbm(vec2 p){ float v = 0.0, a = 0.54; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); for(int i=0;i<3;i++){ v += a*gcNoise(p); p = m*p*2.05 + vec2(1.7, 9.2); a *= 0.48; } return v; }\n"
         "void main() {\n"
         "  vec3 dir = normalize(uCamFwd + vNdc.x * uTanHalf.x * uCamRight + vNdc.y * uTanHalf.y * uCamUp);\n"
-        "  float elev = asin(clamp(dir.z, 0.0, 1.0));\n"
-        "  float rad = (1.0 - elev / 1.5707963) * 0.482;\n"
+        "  float elev = clamp(dir.z, 0.0, 1.0);\n"
+        "  float hz = pow(max(1.0 - elev, 0.0001), 3.4);\n"
+        "  vec3 sunD = normalize(uSunDir);\n"
+        "  float sunDot = max(dot(dir, sunD), 0.0001);\n"
+        "  // True Rayleigh/Mie atmospheric sky palettes for Day / Golden Hour / Deep Night\n"
+        "  vec3 daySky = mix(vec3(0.11, 0.34, 0.72), vec3(0.68, 0.82, 0.96), hz);\n"
+        "  daySky += vec3(1.0, 0.88, 0.66) * pow(sunDot, 10.0) * 0.42;\n"
+        "  daySky += vec3(1.0, 0.96, 0.86) * pow(sunDot, 280.0) * 1.45;\n"
+        "  vec3 duskSky = mix(vec3(0.16, 0.17, 0.42), vec3(0.96, 0.52, 0.36), hz);\n"
+        "  duskSky += vec3(1.0, 0.46, 0.22) * pow(sunDot, 7.0) * 0.62;\n"
+        "  duskSky += vec3(1.0, 0.84, 0.52) * pow(sunDot, 160.0) * 1.5;\n"
+        "  vec3 nightSky = mix(vec3(0.015, 0.025, 0.068), vec3(0.065, 0.088, 0.185), hz);\n"
+        "  // Moon disc & cool lunar halo at night\n"
+        "  vec3 moonD = normalize(vec3(-sunD.x, -sunD.y, 0.48));\n"
+        "  float md = max(dot(dir, moonD), 0.0001);\n"
+        "  nightSky += vec3(0.28, 0.46, 0.85) * pow(md, 24.0) * 0.35;\n"
+        "  nightSky += vec3(0.88, 0.94, 1.0) * smoothstep(0.9965, 0.9978, md) * 1.25;\n"
+        "  // Subtle Milky Way + crisp twinkling starfield\n"
+        "  if (elev > 0.04) {\n"
+        "    float mw = gcFbm(vec2(dir.x * 3.5 + dir.y * 2.2, elev * 4.5));\n"
+        "    nightSky += vec3(0.14, 0.18, 0.34) * smoothstep(0.45, 0.88, mw) * elev * 0.55;\n"
+        "    vec2 suv = floor(dir.xy / (elev + 0.16) * 95.0);\n"
+        "    float st = gcHash(suv);\n"
+        "    if (st > 0.986) {\n"
+        "      float tw = 0.55 + 0.45 * sin(uTime * 2.6 + st * 90.0);\n"
+        "      nightSky += mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.90, 0.72), fract(st * 17.0)) * tw * smoothstep(0.04, 0.25, elev) * 0.9;\n"
+        "    }\n"
+        "  }\n"
+        "  vec3 procSky = daySky * uWeights.x + duskSky * uWeights.y + nightSky * uWeights.z;\n"
+        "  // Two-layer sunlit volumetric drifting cumulus + high wispy cirrus clouds!\n"
+        "  if (elev > 0.025) {\n"
+        "    vec2 cuv = dir.xy / (elev + 0.19) * 1.45 + vec2(uTime * 0.008, -uTime * 0.005);\n"
+        "    float cBase = gcFbm(cuv);\n"
+        "    float cLit  = gcFbm(cuv + sunD.xy * 0.18);\n"
+        "    float cloud = smoothstep(0.46, 0.78, cBase) * smoothstep(0.025, 0.18, elev);\n"
+        "    float shade = clamp(0.45 + (cBase - cLit) * 2.4 + pow(sunDot, 4.0) * 0.5, 0.0, 1.0);\n"
+        "    vec3 cDark = vec3(0.30, 0.36, 0.48) * uWeights.x + vec3(0.28, 0.18, 0.28) * uWeights.y + vec3(0.03, 0.04, 0.09) * uWeights.z;\n"
+        "    vec3 cBright = vec3(1.0, 0.98, 0.94) * uWeights.x + vec3(1.0, 0.68, 0.44) * uWeights.y + vec3(0.20, 0.28, 0.44) * uWeights.z;\n"
+        "    procSky = mix(procSky, mix(cDark, cBright, shade), cloud * (0.78 * (1.0 - uWeights.z * 0.45)));\n"
+        "  }\n"
+        "  // Subtle blend with user skybox textures when Winter Twilight (atmo=2) is chosen\n"
+        "  float eAng = asin(elev);\n"
+        "  float rad = (1.0 - eAng / 1.5707963) * 0.482;\n"
         "  float az = atan(dir.y, dir.x) + uRot;\n"
         "  vec2 uv = vec2(0.5 + cos(az) * rad, 0.5 + sin(az) * rad);\n"
-        "  vec3 cDay = texture2D(uTexDay, uv).rgb;\n"
-        "  vec3 cDusk = texture2D(uTexDusk, uv).rgb;\n"
-        "  vec3 cNight = texture2D(uTexNight, uv).rgb;\n"
-        "  vec3 sky = cDay * uWeights.x + cDusk * uWeights.y + cNight * uWeights.z;\n"
-        "  sky *= uBright;\n"
-        "  // Tight crisp horizon blend — no muddy fog band swallowing lower clouds!\n"
-        "  float hBlend = smoothstep(-0.04, 0.045, dir.z);\n"
+        "  vec3 texSky = texture2D(uTexDay, uv).rgb * uWeights.x + texture2D(uTexDusk, uv).rgb * uWeights.y + texture2D(uTexNight, uv).rgb * uWeights.z;\n"
+        "  float texBlend = (uAtmoMode < 0.0) ? 0.0 : ((uAtmoMode > 1.5 && uAtmoMode < 2.5) ? 0.30 : 0.10);\n"
+        "  vec3 sky = mix(procSky, texSky * uBright, texBlend) * uBright;\n"
+        "  // Crisp horizon atmospheric haze integration\n"
+        "  float hBlend = smoothstep(-0.045, 0.08, dir.z);\n"
         "  vec3 outCol = mix(uFogColor, sky, hBlend);\n"
         "  gl_FragColor = vec4(outCol, 1.0);\n"
         "}\n";
@@ -349,6 +435,9 @@ bool EnsureSkyPipeline() {
     s_uTexDay = glGetUniformLocation(prog, "uTexDay");
     s_uTexDusk = glGetUniformLocation(prog, "uTexDusk");
     s_uTexNight = glGetUniformLocation(prog, "uTexNight");
+    s_uTime = glGetUniformLocation(prog, "uTime");
+    s_uSunDir = glGetUniformLocation(prog, "uSunDir");
+    s_uAtmoMode = glGetUniformLocation(prog, "uAtmoMode");
 
     static const float kQuad[8] = {
         -1.0f, -1.0f,
@@ -484,7 +573,8 @@ void Hook_RenderSkyPolys() {
     }
 
     FlushPendingSkyTextures();
-    if (!s_skyUploaded[0] || !s_skyUploaded[1] || !s_skyUploaded[2]) {
+    // Procedural Rayleigh/Mie + volumetric cloud sky works even before skybox PNGs finish uploading!
+    if (!EnsureSkyPipeline()) {
         s_origRenderSkyPolys();
         return;
     }
@@ -566,21 +656,37 @@ void Hook_RenderSkyPolys() {
     float fogR = ClampF(static_cast<float>(c.m_nSkyBottomRed) / 255.0f, 0.0f, 1.0f);
     float fogG = ClampF(static_cast<float>(c.m_nSkyBottomGreen) / 255.0f, 0.0f, 1.0f);
     float fogB = ClampF(static_cast<float>(c.m_nSkyBottomBlue) / 255.0f, 0.0f, 1.0f);
-    // Anchor horizon color cleanly to frosty blush-lavender haze at day/dusk & crisp indigo at night
+    // Anchor horizon color cleanly by time-of-day & atmosphere mode
+    int atmoMode = pSettings ? pSettings->Get().iAtmosphere : 1;
     if (wNight > 0.0f) {
-        fogR = fogR * (1.0f - wNight) + 0.095f * wNight;
-        fogG = fogG * (1.0f - wNight) + 0.110f * wNight;
-        fogB = fogB * (1.0f - wNight) + 0.215f * wNight;
+        fogR = fogR * (1.0f - wNight) + 0.055f * wNight;
+        fogG = fogG * (1.0f - wNight) + 0.075f * wNight;
+        fogB = fogB * (1.0f - wNight) + 0.165f * wNight;
     } else if (wDusk > 0.0f) {
         fogR = fogR * (1.0f - 0.80f * wDusk) + 0.945f * (0.80f * wDusk);
-        fogG = fogG * (1.0f - 0.80f * wDusk) + 0.785f * (0.80f * wDusk);
-        fogB = fogB * (1.0f - 0.80f * wDusk) + 0.835f * (0.80f * wDusk);
+        fogG = fogG * (1.0f - 0.80f * wDusk) + 0.545f * (0.80f * wDusk);
+        fogB = fogB * (1.0f - 0.80f * wDusk) + 0.425f * (0.80f * wDusk);
+    } else if (atmoMode == 2) {
+        fogR = fogR * 0.28f + 0.92f * 0.72f;
+        fogG = fogG * 0.28f + 0.83f * 0.72f;
+        fogB = fogB * 0.28f + 0.88f * 0.72f;
     } else {
-        // Pastel blush-lavender horizon matching winter twilight screenshot (#EED4DF)
-        fogR = fogR * 0.25f + 0.933f * 0.75f;
-        fogG = fogG * 0.25f + 0.831f * 0.75f;
-        fogB = fogB * 0.25f + 0.875f * 0.75f;
+        // Crisp sunlit photorealistic blue-mist horizon
+        fogR = fogR * 0.22f + 0.68f * 0.78f;
+        fogG = fogG * 0.22f + 0.81f * 0.78f;
+        fogB = fogB * 0.22f + 0.95f * 0.78f;
     }
+
+    static int64_t s_skyT0 = NowMonotonicMs();
+    float skyTimeSec = static_cast<float>((NowMonotonicMs() - s_skyT0) % 10000000LL) * 0.001f;
+    uint8_t sHr = 12, sMin = 0;
+    GetCurrentWorldHourMin(sHr, sMin);
+    float hrF = static_cast<float>(sHr % 24) + static_cast<float>(sMin % 60) / 60.0f;
+    float sunAz = (hrF / 24.0f) * 6.2831853f - 1.57f;
+    float sunEl = ClampF(sinf(((hrF - 6.0f) / 12.0f) * 3.1415926f) * 0.78f, 0.08f, 0.82f);
+    float sunX = cosf(sunAz) * cosf(sunEl);
+    float sunY = sinf(sunAz) * cosf(sunEl);
+    float sunZ = sunEl;
 
     glUseProgram(s_skyProg);
     glUniform3f(s_uCamRight, mRight[0], mRight[1], mRight[2]);
@@ -588,6 +694,10 @@ void Hook_RenderSkyPolys() {
     glUniform3f(s_uCamUp, mUp[0], mUp[1], mUp[2]);
     glUniform2f(s_uTanHalf, tanHalfH, tanHalfV);
     glUniform1f(s_uRot, rot);
+    glUniform1f(s_uTime, skyTimeSec);
+    glUniform3f(s_uSunDir, sunX, sunY, sunZ);
+    const bool texReady = (s_skyUploaded[0] && s_skyUploaded[1] && s_skyUploaded[2]);
+    glUniform1f(s_uAtmoMode, texReady ? static_cast<float>(atmoMode) : -1.0f);
     glUniform3f(s_uWeights, wDay, wDusk, wNight);
     glUniform3f(s_uFogColor, fogR, fogG, fogB);
     glUniform1f(s_uBright, bright);
@@ -929,7 +1039,7 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         s_coronasUsed = 0;
         s_lightsUsed = 0;
     }
-    if (s_coronasUsed >= 36) return;
+    if (s_coronasUsed >= 46) return;
 
     // Resolve CPointLights::AddLight safely once via dlsym (optional dynamic ground light pools)
     using AddLightFn = void (*)(uint8_t, CVector, CVector, float, float, float, float, uint8_t, bool, CEntityGTA*);
@@ -998,12 +1108,12 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         default: return;
     }
 
-    const uint8_t alpha = static_cast<uint8_t>(ClampF(155.0f * nightMul, 0.0f, 175.0f));
-    const float poolStrength = 0.34f * nightMul;
+    const uint8_t alpha = static_cast<uint8_t>(ClampF(190.0f * nightMul, 0.0f, 215.0f));
+    const float poolStrength = 0.56f * nightMul;
     const uint32_t baseId = 0x7B000000u ^ (static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pEntity) >> 3) * 17u);
 
     for (uint32_t i = 0; i < count; i++) {
-        if (s_coronasUsed >= 36) break;
+        if (s_coronasUsed >= 46) break;
         CVector wp{
             pos.x + right.x * bulbs[i].lx + fwd.x * bulbs[i].ly + up.x * bulbs[i].lz,
             pos.y + right.y * bulbs[i].lx + fwd.y * bulbs[i].ly + up.y * bulbs[i].lz,
@@ -1037,15 +1147,15 @@ void RenderStreetLampCorona(CEntityGTA* pEntity) {
         );
         s_coronasUsed++;
 
-        if (s_fnAddLight && s_lightsUsed < 12 && distSq <= 42.0f * 42.0f) {
-            const float lightZ = pos.z + 1.05f;
+        if (s_fnAddLight && s_lightsUsed < 16 && distSq <= 48.0f * 48.0f) {
+            const float lightZ = pos.z + 1.15f;
             CVector groundPos{ wp.x, wp.y, lightZ };
             CVector zeroDir{ 0.0f, 0.0f, 0.0f };
             s_fnAddLight(
                 0u, // PLTYPE_POINTLIGHT
                 groundPos,
                 zeroDir,
-                bulbs[i].poolRad,
+                bulbs[i].poolRad * 1.25f,
                 lr * poolStrength,
                 lg * poolStrength,
                 lb * poolStrength,

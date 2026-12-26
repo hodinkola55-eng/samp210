@@ -369,8 +369,8 @@ void ApplyVisualEnhancer() {
 		c.m_nLightShadowStrength = 0;
 		c.m_nPoleShadowStrength = 0;
 	} else if (s.iShadows == 2) {
-		c.m_nShadowStrength = ClampU16Color(c.m_nShadowStrength * 1.32f);
-		c.m_nLightShadowStrength = ClampU16Color(c.m_nLightShadowStrength * 1.25f);
+		c.m_nShadowStrength = ClampU16Color(c.m_nShadowStrength * 1.38f);
+		c.m_nLightShadowStrength = ClampU16Color(c.m_nLightShadowStrength * 1.32f);
 	}
 
 	// Brightness nudge
@@ -421,8 +421,8 @@ void ApplyVisualEnhancer() {
 		c.m_nSkyBottomGreen = ClampU16Color(c.m_nSkyBottomGreen * nightFactor + (206.0f) * dayBlend);
 		c.m_nSkyBottomBlue = ClampU16Color(c.m_nSkyBottomBlue * nightFactor + (219.0f) * dayBlend);
 
-		// Soft dreamy atmospheric haze pulling distant trees/fences smoothly into blush-lavender horizon
-		c.m_fFogStart = ClampFloat(48.0f + 16.0f * (1.0f - duskFactor), 32.0f, c.m_fFarClip * 0.55f);
+		// Soft dreamy atmospheric haze — crisp foreground & smooth depth
+		c.m_fFogStart = ClampFloat(88.0f + 22.0f * (1.0f - duskFactor), 64.0f, c.m_fFarClip * 0.62f);
 		c.m_fWaterRed = ClampFloat(c.m_fWaterRed * 1.05f, 0.0f, 255.0f);
 		c.m_fWaterGreen = ClampFloat(c.m_fWaterGreen * 1.04f, 0.0f, 255.0f);
 		c.m_fWaterBlue = ClampFloat(c.m_fWaterBlue * 1.14f, 0.0f, 255.0f);
