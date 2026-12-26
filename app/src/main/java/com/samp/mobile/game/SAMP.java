@@ -631,7 +631,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         mHeightProvider = new HeightProvider(this).setHeightListener(this);
 
         mSnowOverlay = new SnowOverlayView(this);
-        mSnowOverlay.setVisibility(View.GONE);
+        mSnowOverlay.setVisibility(android.view.View.GONE);
         addContentView(mSnowOverlay, new android.widget.FrameLayout.LayoutParams(-1, -1));
 
         mHud = new HudManager(this, new HudManager.Callbacks() {

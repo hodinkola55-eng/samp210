@@ -47,7 +47,7 @@ public class SnowOverlayView extends View {
         mDensity = context.getResources().getDisplayMetrics().density;
         setClickable(false);
         setFocusable(false);
-        setImportantForAccessibility(IMPORTANT_FOR_NO_HIDE_DESCENDANTS);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         mCrispPaint.setColor(0xFFFFFFFF);
         mCrispPaint.setStyle(Paint.Style.FILL);
         mBokehPaint.setStyle(Paint.Style.FILL);
