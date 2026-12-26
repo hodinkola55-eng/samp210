@@ -1,8 +1,8 @@
 {
-  "version_code": 146,
-  "version_name": "0.9.3.18",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.18/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.18:\n• Зимняя графика 1 в 1 по референсу: новое лавандово-персиковое небо (day/dusk/night.png), мягкая дымка горизонта, холодный баланс теней и анти-пересвет\n• Плавный 3-слойный снегопад (SnowOverlayView) поверх 3D-мира и под HUD (0% нагрузки в меню)\n• Включены по умолчанию: SkyBox, снег и атмосфера зимних сумерек\n• Всё из v0.9.3.17: /inv, /donate, /gp, 3D-кейсы с рулеткой, /reward, 24/7, переработка оружия и семьи 100%",
+  "version_code": 147,
+  "version_name": "0.9.3.19",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.19/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.19:\n• Мега-реализм графики: процедурное небо Rayleigh/Mie с живыми объёмными облаками, звёздами, Млечным Путём и луной\n• Автомобильный Fresnel-лак и хром на кузовах и стёклах + усиленные солнечные блики\n• Реалистичная вода с каустиками и глубоким оттенком\n• ACES Filmic tone mapping, раздельные холодные тени/тёплый свет, нелинейный туман и усиленные фонари ночью\n• Всё из v0.9.3.18: зимний снегопад, /inv, /donate, /gp, кейсы, 24/7 и семьи",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
