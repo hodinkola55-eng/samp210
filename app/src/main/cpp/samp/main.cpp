@@ -225,6 +225,8 @@ static std::atomic<bool> g_pendingSkinYawReset{false};
 static std::atomic<bool> g_authOverlayOpen{false};
 static std::atomic<bool> g_familyOverlayOpen{false};
 static std::atomic<int> g_pendingFamilyLock{-1};
+static std::atomic<int> g_adminOverlayMode{0}; // 0=hidden, 1=spec (non-blocking + chat visible), 2=modal (/rep, /apanel)
+static std::atomic<int> g_pendingAdminLock{-1};
 static bool s_skinYawInited = false;
 static float s_skinPreviewYaw = 0.0f;
 static std::mutex g_authQueueMutex;
@@ -1221,7 +1223,7 @@ void DrawCustomMapOverlay() {
 }
 
 void DrawMinimapGpsOverlay() {
-	if (!bGameInited || !pGame || g_bCustomMapOpen.load() || g_bCustomPauseOpen.load() || g_authOverlayOpen.load() || g_familyOverlayOpen.load()) return;
+	if (!bGameInited || !pGame || g_bCustomMapOpen.load() || g_bCustomPauseOpen.load() || g_authOverlayOpen.load() || g_familyOverlayOpen.load() || g_adminOverlayMode.load() == 2) return;
 #if !VER_x32
 	if (!g_libGTASA) return;
 	// Wait until map mode flag is strictly 0 so TransformRadarPointToScreenSpace returns direct screen pixels
@@ -1324,7 +1326,7 @@ void SetCustomMapOpen(bool open);
 
 void OpenCleanMap() {
 	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
-	if (g_authOverlayOpen.load() || g_familyOverlayOpen.load()) return;
+	if (g_authOverlayOpen.load() || g_familyOverlayOpen.load() || g_adminOverlayMode.load() == 2) return;
 	if (ShouldSuppressAutoMap()) return;
 	if (g_bCustomMapOpen.load()) return;
 	if (pJavaWrapper) {
@@ -1336,7 +1338,7 @@ void OpenCleanMap() {
 
 void OpenCustomPauseMenu() {
 	if (!bGameInited || !pGame || pGame->bIsGameExiting) return;
-	if (g_authOverlayOpen.load() || g_familyOverlayOpen.load()) return;
+	if (g_authOverlayOpen.load() || g_familyOverlayOpen.load() || g_adminOverlayMode.load() == 2) return;
 	if (g_bCustomPauseOpen.load()) return;
 	g_bCustomPauseOpen.store(true);
 	g_bCustomMapOpen.store(false);
@@ -1412,7 +1414,7 @@ void ResumeFromCustomPause() {
 	ResetMobileMenuMapFlags();
 	if (g_bCustomPauseOpen.load()) {
 		g_bCustomPauseOpen.store(false);
-		if (!g_familyOverlayOpen.load()) {
+		if (!g_familyOverlayOpen.load() && g_adminOverlayMode.load() != 2) {
 			RestorePadControls();
 		}
 	}
@@ -1420,7 +1422,7 @@ void ResumeFromCustomPause() {
 	CTimer::m_UserPause = false;
 	if (pUI) {
 		pUI->setVisible(true);
-		if (pUI->chat() && !g_authOverlayOpen.load() && !g_familyOverlayOpen.load()) pUI->chat()->setVisible(true);
+		if (pUI->chat() && !g_authOverlayOpen.load() && !g_familyOverlayOpen.load() && g_adminOverlayMode.load() != 2) pUI->chat()->setVisible(true);
 	}
 	if (pJavaWrapper) {
 		pJavaWrapper->ShowCleanMap(false);
@@ -1701,6 +1703,39 @@ extern "C" {
 		if (prev != vis) {
 			g_pendingFamilyLock.store(vis ? 1 : 0);
 			g_pendingChatVis.store(vis ? 0 : 1);
+		}
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeAdminAction(JNIEnv* pEnv, jobject thiz, jbyteArray jsonBytes)
+	{
+		if (!pEnv || !jsonBytes) return;
+		jsize len = pEnv->GetArrayLength(jsonBytes);
+		if (len <= 0 || len > 4096) return;
+		jboolean isCopy = JNI_FALSE;
+		jbyte* data = pEnv->GetByteArrayElements(jsonBytes, &isCopy);
+		if (!data) return;
+		std::string payload(reinterpret_cast<const char*>(data), static_cast<size_t>(len));
+		pEnv->ReleaseByteArrayElements(jsonBytes, data, JNI_ABORT);
+
+		std::lock_guard<std::mutex> lock(g_authQueueMutex);
+		if (g_pendingAuthPackets.size() < 16) {
+			g_pendingAuthPackets.emplace_back(246u, std::move(payload));
+		}
+	}
+	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeSetAdminOverlayMode(JNIEnv* pEnv, jobject thiz, jint mode)
+	{
+		int nextMode = (mode < 0) ? 0 : (mode > 2 ? 2 : static_cast<int>(mode));
+		int prevMode = g_adminOverlayMode.exchange(nextMode);
+		if (prevMode != nextMode) {
+			if (nextMode == 2) {
+				g_pendingAdminLock.store(1);
+				g_pendingChatVis.store(0);
+			} else if (prevMode == 2) {
+				g_pendingAdminLock.store(0);
+				g_pendingChatVis.store(1);
+			} else {
+				// mode 1 (compact /sp): keep pad/camera free and chat visible!
+				g_pendingChatVis.store(1);
+			}
 		}
 	}
 	JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_nativeApplySettings(
@@ -1998,7 +2033,17 @@ static void ProcessPendingHudActions()
 	{
 		SaveAndLockPadControls();
 	}
-	else if (famLock == 0 && !g_bCustomPauseOpen.load() && !g_bCustomMapOpen.load())
+	else if (famLock == 0 && !g_bCustomPauseOpen.load() && !g_bCustomMapOpen.load() && g_adminOverlayMode.load() != 2)
+	{
+		RestorePadControls();
+	}
+
+	int admLock = g_pendingAdminLock.exchange(-1);
+	if (admLock == 1)
+	{
+		SaveAndLockPadControls();
+	}
+	else if (admLock == 0 && !g_bCustomPauseOpen.load() && !g_bCustomMapOpen.load() && !g_familyOverlayOpen.load())
 	{
 		RestorePadControls();
 	}
@@ -2006,7 +2051,7 @@ static void ProcessPendingHudActions()
 	int chatVis = g_pendingChatVis.exchange(-1);
 	if (chatVis >= 0 && pUI && pUI->chat())
 	{
-		bool showChat = (chatVis != 0) && !g_authOverlayOpen.load() && !g_familyOverlayOpen.load() && !g_bCustomPauseOpen.load();
+		bool showChat = (chatVis != 0) && !g_authOverlayOpen.load() && !g_familyOverlayOpen.load() && g_adminOverlayMode.load() != 2 && !g_bCustomPauseOpen.load();
 		pUI->chat()->setVisible(showChat);
 	}
 

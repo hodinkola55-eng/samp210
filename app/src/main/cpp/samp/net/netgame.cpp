@@ -696,6 +696,18 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
             pJavaWrapper->ShowFamilyUI(json.c_str());
             break;
         }
+
+        case 245: { // ShowAdminUI (Green City RP Admin/Helper Suite JSON, up to 32 KB)
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json, 32768)) {
+                FLog("Packet 251/245: rejected invalid payload");
+                break;
+            }
+            FLog("Packet 251/245: len=%u", static_cast<unsigned>(json.size()));
+            pJavaWrapper->ShowAdminUI(json.c_str());
+            break;
+        }
     }
 }
 

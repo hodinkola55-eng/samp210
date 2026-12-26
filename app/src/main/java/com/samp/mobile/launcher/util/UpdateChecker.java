@@ -108,6 +108,7 @@ public class UpdateChecker {
             Config.sCacheFilesUrl = obj.optString("cache_files_url", obj.optString("url_cache_files", "")).trim();
             Config.sCacheBaseUrl = obj.optString("cache_base_url", "").trim();
             Config.sStatsApiUrl = obj.optString("stats_api_url", "").trim();
+            Config.sCrashReportUrl = obj.optString("crash_report_url", "").trim();
 
             JSONObject links = root.optJSONObject("links");
             if (links != null) {

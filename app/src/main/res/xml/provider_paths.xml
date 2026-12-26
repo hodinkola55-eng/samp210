@@ -3,4 +3,7 @@
     <external-files-path
         name="download"
         path="download/" />
+    <cache-path
+        name="crash_logs"
+        path="crash_logs/" />
 </paths>

@@ -45,6 +45,7 @@ import com.samp.mobile.launcher.data.FavoritesInfo;
 import com.samp.mobile.launcher.data.StoryItem;
 import com.samp.mobile.launcher.fragments.HomeFragment;
 import com.samp.mobile.launcher.util.ConfigValidator;
+import com.samp.mobile.launcher.util.CrashReportManager;
 import com.samp.mobile.launcher.util.FullscreenHelper;
 import com.samp.mobile.launcher.util.PlayerStatsProvider;
 import com.samp.mobile.launcher.util.SAMPServerInfo;
@@ -91,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
         FullscreenHelper.apply(this);
 
         ConfigValidator.validateConfigFiles(this);
+        CrashReportManager.installUncaughtHandler(this);
 
         // Clean leftover update APK
         File oldApk = new File(getExternalFilesDir(null), "download/update.apk");
@@ -126,7 +128,10 @@ public class MainActivity extends AppCompatActivity {
             UpdateChecker.fetchRemoteConfig(this, ok -> mMainHandler.post(() -> {
                 pushFullStateToWeb();
                 fetchPlayerStats(Config.loadNickname(this));
+                CrashReportManager.checkAndPrompt(MainActivity.this);
             }));
+        } else {
+            mMainHandler.postDelayed(() -> CrashReportManager.checkAndPrompt(MainActivity.this), 800);
         }
     }
 

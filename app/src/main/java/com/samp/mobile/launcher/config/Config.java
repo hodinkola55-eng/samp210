@@ -54,6 +54,8 @@ public class Config {
     public static volatile String sLinkDiscord = "";
     public static volatile String sLinkWebsite = "";
     public static volatile String sStatsApiUrl = "";
+    public static volatile String sCrashReportUrl = "";
+    public static final String GITHUB_ISSUES_NEW_URL = "https://github.com/hodinkola55-eng/samp210/issues/new";
 
     public static String getTelegramUrl() {
         return !TextUtils.isEmpty(sLinkTelegram) ? sLinkTelegram : DEFAULT_TELEGRAM_URL;
