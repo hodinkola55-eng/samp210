@@ -1,8 +1,8 @@
 {
-  "version_code": 144,
-  "version_name": "0.9.3.16",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.16/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.16:\n• Перенос и обрезка чата строго внутри рамки (бан/варн/деморган/мут больше не лезут в HUD)\n• Все SA-MP диалоги переведены в стиль Green City RP (тёмное стекло + #1ED760 вместо красного шаблона)\n• Убраны тех. надписи (ATRIUM, CARS.IMG, 2.1 Client started), системные сообщения на русском\n• Новый мод: /mm, /help, /a, интерактивный /ahelp, /check, /armour, /hp, /spawncars, /bonus, /event+/goevent\n• Развлечения и контент: /loginbonus (7 дней), /case (джекпот 150 000 р.), /coin, /dice, /fun, викторина /q",
+  "version_code": 145,
+  "version_name": "0.9.3.17",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.17/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.17:\n• Новый инвентарь (/inv): левое меню только внутри инвентаря, слоты экипировки, 3 слота оружия с патронами, вес и реальные предметы\n• Донат-хаб (/donate): отдельный полноэкранный интерфейс (Донат | Green Pass | Кейсы | Награды), VIP SILVER/GOLD/PLATINUM, авто Atrium и услуги\n• Green Pass (/gp): сезон 1, 15 уровней FREE/PREMIUM, задания дня и GP-маркет\n• Кейсы (/cases): 4 новые 3D-иконки кейсов, анимированная рулетка и выпадение призов в /reward\n• Система /reward, новый магазин 24/7 (включая магазины 9mm/12G/7.62mm), переработка оружия и патронов (/ammo, /reload, /dropgun, /giveammo)\n• Семья 100%: атомарное создание/выход/склад, лимит 40, /famcar, квесты, /bizwar и зарплата с сейфа",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
