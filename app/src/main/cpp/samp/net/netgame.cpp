@@ -708,6 +708,18 @@ void CNetGame::Packet_CustomRPC(Packet *p) {
             pJavaWrapper->ShowAdminUI(json.c_str());
             break;
         }
+
+        case 247: { // ShowEconUI (Green City RP Inv/Donate/GP/Cases/Reward/24-7 JSON, up to 32 KB)
+            if (!pJavaWrapper) break;
+            std::string json;
+            if (!ReadCustomJsonPayload(bs, json, 32768)) {
+                FLog("Packet 251/247: rejected invalid payload");
+                break;
+            }
+            FLog("Packet 251/247: len=%u", static_cast<unsigned>(json.size()));
+            pJavaWrapper->ShowEconUI(json.c_str());
+            break;
+        }
     }
 }
 

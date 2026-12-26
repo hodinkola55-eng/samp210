@@ -151,6 +151,7 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
     s_showAuthError = env->GetMethodID(clas, "showAuthError", "(Ljava/lang/String;)V");
     s_showFamilyUI = env->GetMethodID(clas, "showFamilyUI", "(Ljava/lang/String;)V");
     s_showAdminUI = env->GetMethodID(clas, "showAdminUI", "(Ljava/lang/String;)V");
+    s_showEconUI = env->GetMethodID(clas, "showEconUI", "(Ljava/lang/String;)V");
 
     env->DeleteLocalRef(clas);
 }
@@ -503,6 +504,19 @@ void CJavaWrapper::ShowAdminUI(const char* jsonUtf8)
     if (jJson && !env->ExceptionCheck())
     {
         env->CallVoidMethod(this->activity, this->s_showAdminUI, jJson);
+    }
+    if (jJson) env->DeleteLocalRef(jJson);
+}
+
+void CJavaWrapper::ShowEconUI(const char* jsonUtf8)
+{
+    ScopedJNIEnv jni;
+    if (!jni || !activity || !s_showEconUI) return;
+    JNIEnv* env = jni.get();
+    jstring jJson = MakeUtf8JString(env, jsonUtf8 ? jsonUtf8 : "{}");
+    if (jJson && !env->ExceptionCheck())
+    {
+        env->CallVoidMethod(this->activity, this->s_showEconUI, jJson);
     }
     if (jJson) env->DeleteLocalRef(jJson);
 }

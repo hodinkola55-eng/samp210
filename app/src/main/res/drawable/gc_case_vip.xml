@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="140dp"
+    android:height="120dp"
+    android:viewportWidth="140"
+    android:viewportHeight="120">
+    <!-- Ground shadow -->
+    <path android:fillColor="#99000000"
+        android:pathData="M22,106a48,9 0 1,0 96,0a48,9 0 1,0 -96,0" />
+    <!-- Left face -->
+    <path android:pathData="M18,46 L70,74 L70,104 L18,76 Z"
+        android:strokeWidth="1.1" android:strokeColor="#73BAE6FD">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="18" android:startY="46" android:endX="18" android:endY="104">
+                <item android:offset="0" android:color="#FF1A242D"/>
+                <item android:offset="1" android:color="#FF070B0F"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Right face -->
+    <path android:pathData="M70,74 L122,46 L122,76 L70,104 Z"
+        android:strokeWidth="1.1" android:strokeColor="#59BAE6FD">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="70" android:startY="46" android:endX="70" android:endY="104">
+                <item android:offset="0" android:color="#FF101820"/>
+                <item android:offset="1" android:color="#FF05080B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Top lid -->
+    <path android:pathData="M70,18 L122,44 L70,70 L18,44 Z"
+        android:strokeWidth="1.6" android:strokeColor="#FFBAE6FD">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="18" android:startY="18" android:endX="122" android:endY="70">
+                <item android:offset="0" android:color="#FF344759"/>
+                <item android:offset="1" android:color="#FF1A242D"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner platinum bevel -->
+    <path android:pathData="M70,26 L106,44 L70,62 L34,44 Z"
+        android:fillColor="#47000000"
+        android:strokeWidth="1.2" android:strokeColor="#B37DD3FC" />
+    <!-- Glowing ice-platinum energy seam -->
+    <path android:pathData="M18,46 L70,74 L122,46"
+        android:strokeWidth="7" android:strokeColor="#387DD3FC" android:strokeLineCap="round" />
+    <path android:pathData="M18,46 L70,74 L122,46"
+        android:strokeWidth="2.5" android:strokeColor="#FFBAE6FD" android:strokeLineCap="round" />
+    <!-- Platinum straps -->
+    <path android:pathData="M34,54 L42,58 L42,88 L34,84 Z" android:fillColor="#B3E0F2FE" />
+    <path android:pathData="M98,58 L106,54 L106,84 L98,88 Z" android:fillColor="#80BAE6FD" />
+    <!-- Diamond emblem on lid -->
+    <path android:pathData="M70,33 L85,43 L70,53 L55,43 Z"
+        android:fillColor="#4D7DD3FC" android:strokeWidth="1.2" android:strokeColor="#FFE0F2FE" />
+    <!-- Front core lock -->
+    <path android:pathData="M62,67 L78,67 L80,82 L70,88 L60,82 Z"
+        android:fillColor="#FF0A1118" android:strokeWidth="1.5" android:strokeColor="#FFE0F2FE" />
+    <path android:pathData="M70,70 L76,76 L70,84 L64,76 Z" android:fillColor="#FF7DD3FC" />
+</vector>
