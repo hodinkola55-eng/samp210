@@ -1,8 +1,8 @@
 {
-  "version_code": 141,
-  "version_name": "0.9.3.13",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.13/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.13:\n• Новая панель администратора /apanel (6 вкладок: Игроки, Наказания, Транспорт, Фракции, Телепорты, Сервер и мир)\n• Компактная слежка /sp (~90% экрана свободно, камера и чат открыты, /a и Инфо по тапу)\n• Рабочее окно репортов /rep с очередью, перепиской и нейтральными шаблонами ответов\n• AI-эмблема щита и векторные иконки интерфейса\n• Окно отправки краш-лога при вылете (GitHub Issues / Поделиться / HTTPS-релей)",
+  "version_code": 142,
+  "version_name": "0.9.3.14",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.14/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.14:\n• Исправлена бесконечная «Проверка обновлений...» (таймаут 3.5 с + зеркало jsDelivr + сторожевой таймер 6.5 с)\n• Админ-панель /apanel (6 вкладок), компактный /sp, окно репортов /rep и безопасный репортер вылетов",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
