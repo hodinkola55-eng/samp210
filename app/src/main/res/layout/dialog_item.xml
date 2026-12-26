@@ -15,7 +15,7 @@
 		app:layout_constraintEnd_toEndOf="parent" 
 		app:layout_constraintStart_toStartOf="parent" 
 		app:layout_constraintTop_toTopOf="parent" 
-		app:srcCompat="@drawable/ic_dialog_select" />
+		app:srcCompat="@drawable/gc_dialog_item_select" />
 	
     <TextView 
 		android:textSize="@dimen/_8sdp"

@@ -43,7 +43,6 @@ bool CStreaming::TryLoadModel(int modelId) {
 
             if (count > 16) {
                 FLog("TryLoadModel %d: timeout", modelId);
-                if (pUI && pUI->chat()) pUI->chat()->addDebugMessage("{ff0000} Error loading model %d", modelId);
                 return false;
             }
         }

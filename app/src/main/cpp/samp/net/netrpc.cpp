@@ -153,7 +153,7 @@ void InitGame(RPCParameters* rpcParams)
 	Log::addParameter("szHostName", pNetGame->m_szHostName);
 	Log::addParameter("iVehicleFriendlyFire", pNetGame->m_pNetSet->iVehicleFriendlyFire);
 
-	if (pUI) pUI->chat()->addDebugMessage("Connected to {B9C9BF}%.64s", Encoding::cp2utf(pNetGame->m_szHostName).c_str());
+	if (pUI) pUI->chat()->addDebugMessage("{1ED760}Добро пожаловать на {FFFFFF}%.64s", Encoding::cp2utf(pNetGame->m_szHostName).c_str());
 
 	pNetGame->SetGameState(GAMESTATE_CONNECTED);
 	if (pJavaWrapper) {
@@ -492,22 +492,20 @@ void ConnectionRejected(RPCParameters *rpcParams)
 	switch (byteRejectReason)
 	{
 	case REJECT_REASON_BAD_VERSION:
-		if (pUI) pUI->chat()->addInfoMessage("CONNECTION REJECTED: Incorrect Version.");
+		if (pUI) pUI->chat()->addInfoMessage("Подключение отклонено: устаревшая версия клиента.");
 		break;
 
 	case REJECT_REASON_BAD_NICKNAME:
-		if (pUI) pUI->chat()->addInfoMessage("CONNECTION REJECTED: Unacceptable NickName");
-		if (pUI) pUI->chat()->addInfoMessage("Please choose another nick between and 3-20 characters");
-		if (pUI) pUI->chat()->addInfoMessage("Please use only a-z, A-z, 0-9");
-		if (pUI) pUI->chat()->addInfoMessage("Use /quit to exit or press ESC and select Quit Game");
+		if (pUI) pUI->chat()->addInfoMessage("Подключение отклонено: недопустимый никнейм.");
+		if (pUI) pUI->chat()->addInfoMessage("Используйте ник длиной от 3 до 20 символов (A-Z, a-z, 0-9, _).");
 		pNetGame->SetGameState(GAMESTATE_WAIT_CONNECT);
 		break;
 
 	case REJECT_REASON_BAD_MOD:
-		if (pUI) pUI->chat()->addInfoMessage("CONNECTION REJECTED: Bad mod version.");
+		if (pUI) pUI->chat()->addInfoMessage("Подключение отклонено: несовместимая версия мода.");
 		break;
 	case REJECT_REASON_BAD_PLAYERID:
-		if (pUI) pUI->chat()->addInfoMessage("CONNECTION REJECTED: Unable to allocate a player slot.");
+		if (pUI) pUI->chat()->addInfoMessage("Подключение отклонено: нет свободного слота.");
 		break;
 	}
 

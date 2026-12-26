@@ -167,6 +167,12 @@ public class DialogManager {
         }
 
         loadDialog();
+        int screenW = this.activity.getResources().getDisplayMetrics().widthPixels;
+        if (screenW > 0) {
+            int maxW = Math.round(screenW * 0.74f);
+            this.mDialogCaption.setMaxWidth(maxW);
+            this.mDialogText.setMaxWidth(maxW);
+        }
         Util.ShowLayout(this.mMainLayout, true);
     }
 

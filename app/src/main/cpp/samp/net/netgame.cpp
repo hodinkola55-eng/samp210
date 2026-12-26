@@ -111,7 +111,7 @@ CNetGame::CNetGame(const char* szHostOrIp, int iPort, const char *szPlayerName, 
     if(pSettings)
         sampVer = pSettings->Get().szVersion;
 
-	if (pUI) pUI->chat()->addDebugMessage("{FFFFFF}2.1 Client started", sampVer);
+	if (pUI) pUI->chat()->addDebugMessage("{1ED760}[Green City RP]{FFFFFF} Подготовка игрового мира...");
 }
 // 0.3.7
 CNetGame::~CNetGame()
@@ -793,7 +793,7 @@ void CNetGame::ShutdownForGameModeRestart()
 	//MicroIcon::Hide();
 	//Network::OnRaknetDisconnect();
 
-	if (pUI) pUI->chat()->addInfoMessage("The server is restarting..");
+	if (pUI) pUI->chat()->addInfoMessage("Выполняется перезапуск сервера...");
 }
 
 int iVehiclePoolProcessFlag = 0;
@@ -833,7 +833,7 @@ void CNetGame::ProcessConnecting()
 	if (GetTickCount() - m_dwLastConnectAttempt > 1000/*3000*/)
 	{
 		//if (pUI) pUI->chat()->addDebugMessage("Connecting to %s:%d...", m_szHostOrIp, m_iPort);
-		if (pUI) pUI->chat()->addDebugMessage("Connecting to Server...");
+		if (pUI) pUI->chat()->addDebugMessage("{1ED760}[Green City RP]{FFFFFF} Подключение к серверу...");
 
 		m_pRakClient->Connect(m_szHostOrIp, m_iPort, 0, 0, 2);
 		
@@ -872,7 +872,7 @@ void CNetGame::Packet_AuthKey(Packet *pkt)
 // 0.3.7
 void CNetGame::Packet_ConnectAttemptFailed(Packet *pkt)
 {
-	if (pUI) pUI->chat()->addDebugMessage("The server didn't respond. Retrying..");
+	if (pUI) pUI->chat()->addDebugMessage("Сервер не отвечает. Повторное подключение...");
 	if (pAudioStream) { //add new
 		pAudioStream->Stop(true);
 	}
@@ -886,7 +886,7 @@ void CNetGame::Packet_ConnectAttemptFailed(Packet *pkt)
 // 0.3.7
 void CNetGame::Packet_NoFreeIncomingConnections(Packet *pkt)
 {
-	if(pUI) pUI->chat()->addDebugMessage("The server is full. Retrying...");
+	if(pUI) pUI->chat()->addDebugMessage("Сервер заполнен. Повторное подключение...");
 	SpeakerList::Hide(); //addnew
 	MicroIcon::Hide();
 	SetGameState(GAMESTATE_WAIT_CONNECT);
@@ -897,7 +897,7 @@ void CNetGame::Packet_NoFreeIncomingConnections(Packet *pkt)
 // 0.3.7
 void CNetGame::Packet_DisconnectionNotification(Packet *pkt)
 {
-	if (pUI) pUI->chat()->addDebugMessage("Server closed the connection.");
+	if (pUI) pUI->chat()->addDebugMessage("Соединение с сервером закрыто.");
 	if (pAudioStream) {
 		pAudioStream->Stop(true);
 	}
@@ -923,7 +923,7 @@ void CNetGame::Packet_ConnectionSucceeded(Packet *pkt)
 	bsSuccAuth.Read(uiChallenge);
 	uiChallenge ^= iVersion;
 
-	if (pUI) pUI->chat()->addDebugMessage("Connected. Joining the game...");
+	if (pUI) pUI->chat()->addDebugMessage("Соединение установлено. Вход в игру...");
 
 	SetGameState(GAMESTATE_AWAIT_JOIN);
 	if (pJavaWrapper) pJavaWrapper->UpdateLoadingScreen(94, "Вход в игру");
@@ -961,17 +961,17 @@ void CNetGame::Packet_ConnectionSucceeded(Packet *pkt)
 // 0.3.7
 void CNetGame::Packet_FailedInitializeEncription(Packet *pkt)
 {
-	if (pUI) pUI->chat()->addDebugMessage("Failed to initialize encryption.");
+	if (pUI) pUI->chat()->addDebugMessage("Ошибка защиты соединения. Перезапустите клиент.");
 }
 // 0.3.7
 void CNetGame::Packet_ConnectionBanned(Packet *pkt)
 {
-	if (pUI) pUI->chat()->addDebugMessage("You are banned from this server.");
+	if (pUI) pUI->chat()->addDebugMessage("{F45D61}Вы заблокированы на этом сервере.");
 }
 // 0.3.7
 void CNetGame::Packet_InvalidPassword(Packet *pkt)
 {
-	if (pUI) pUI->chat()->addDebugMessage("Wrong server password.");
+	if (pUI) pUI->chat()->addDebugMessage("{F45D61}Неверный пароль сервера.");
 	m_pRakClient->Disconnect(0);
 }
 // 0.3.7
@@ -981,7 +981,7 @@ void CNetGame::Packet_ConnectionLost(Packet *pkt)
 		m_pRakClient->Disconnect(0);
 	}
 
-	if (pUI) pUI->chat()->addDebugMessage("Lost connection to the server. Reconnecting..");
+	if (pUI) pUI->chat()->addDebugMessage("Соединение потеряно. Переподключение...");
 	ShutdownForGameModeRestart();
 
 	CPlayerPool *pPlayerPool = GetPlayerPool();

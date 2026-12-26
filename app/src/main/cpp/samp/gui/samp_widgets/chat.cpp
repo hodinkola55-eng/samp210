@@ -4,8 +4,166 @@
 #include "../../net/netgame.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <vector>
 #include "../settings.h"
 #include "java/jniutil.h"
+
+namespace {
+bool isHexDigitChar(char c)
+{
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+bool isColorTagAt(const std::string& s, size_t i)
+{
+	if (i + 7 >= s.size() || s[i] != '{' || s[i + 7] != '}')
+		return false;
+	for (size_t k = 1; k <= 6; ++k)
+	{
+		if (!isHexDigitChar(s[i + k]))
+			return false;
+	}
+	return true;
+}
+
+size_t utf8CharLen(unsigned char lead)
+{
+	if ((lead & 0x80) == 0) return 1;
+	if ((lead & 0xE0) == 0xC0) return 2;
+	if ((lead & 0xF0) == 0xE0) return 3;
+	if ((lead & 0xF8) == 0xF0) return 4;
+	return 1;
+}
+
+float calcChunkWidth(const char* begin, const char* end, float fontSize)
+{
+	if (!begin || begin >= end) return 0.0f;
+	if (!ImGui::GetIO().Fonts || ImGui::GetIO().Fonts->Fonts.Size <= 0)
+		return static_cast<float>(end - begin) * (fontSize * 0.55f);
+	ImFont* font = ImGui::GetIO().Fonts->Fonts[0];
+	if (!font) return static_cast<float>(end - begin) * (fontSize * 0.55f);
+	return font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, begin, end).x;
+}
+
+std::vector<std::string> wrapColoredChatText(const std::string& input, float maxWidth, float fontSize)
+{
+	std::vector<std::string> lines;
+	if (input.empty()) return lines;
+	if (maxWidth < 80.0f)
+	{
+		lines.push_back(input);
+		return lines;
+	}
+
+	std::string cur;
+	std::string activeTag;
+	float curW = 0.0f;
+	size_t lastBreakPos = std::string::npos;
+	float lastBreakW = 0.0f;
+	std::string lastBreakTag;
+
+	size_t i = 0;
+	while (i < input.size())
+	{
+		if (input[i] == '\r')
+		{
+			++i;
+			continue;
+		}
+		if (input[i] == '\n')
+		{
+			lines.push_back(cur);
+			cur = activeTag;
+			curW = 0.0f;
+			lastBreakPos = std::string::npos;
+			lastBreakW = 0.0f;
+			lastBreakTag = activeTag;
+			++i;
+			continue;
+		}
+		if (isColorTagAt(input, i))
+		{
+			std::string tag = input.substr(i, 8);
+			cur.append(tag);
+			activeTag = tag;
+			i += 8;
+			continue;
+		}
+
+		size_t step = utf8CharLen(static_cast<unsigned char>(input[i]));
+		if (i + step > input.size()) step = input.size() - i;
+		const char* chPtr = input.c_str() + i;
+		float chW = calcChunkWidth(chPtr, chPtr + step, fontSize);
+
+		if (curW > 0.0f && curW + chW > maxWidth)
+		{
+			if (lastBreakPos != std::string::npos && lastBreakPos > 0)
+			{
+				std::string head = cur.substr(0, lastBreakPos);
+				std::string tail = cur.substr(lastBreakPos);
+				while (!head.empty() && head.back() == ' ') head.pop_back();
+				lines.push_back(head);
+				while (!tail.empty() && tail.front() == ' ') tail.erase(tail.begin());
+				cur = lastBreakTag + tail;
+				curW = 0.0f;
+				size_t p = 0;
+				while (p < tail.size())
+				{
+					if (isColorTagAt(tail, p)) { p += 8; continue; }
+					size_t cs = utf8CharLen(static_cast<unsigned char>(tail[p]));
+					if (p + cs > tail.size()) cs = tail.size() - p;
+					curW += calcChunkWidth(tail.c_str() + p, tail.c_str() + p + cs, fontSize);
+					p += cs;
+				}
+			}
+			else
+			{
+				lines.push_back(cur);
+				cur = activeTag;
+				curW = 0.0f;
+			}
+			lastBreakPos = std::string::npos;
+			lastBreakW = 0.0f;
+			lastBreakTag = activeTag;
+		}
+
+		if (input[i] == ' ' && curW > 0.0f)
+		{
+			lastBreakPos = cur.size();
+			lastBreakW = curW;
+			lastBreakTag = activeTag;
+		}
+
+		cur.append(input, i, step);
+		curW += chW;
+		i += step;
+	}
+
+	if (!cur.empty())
+		lines.push_back(cur);
+	return lines;
+}
+
+std::string imColorToHexTag(const ImColor& col)
+{
+	int r = std::clamp(static_cast<int>(col.Value.x * 255.0f + 0.5f), 0, 255);
+	int g = std::clamp(static_cast<int>(col.Value.y * 255.0f + 0.5f), 0, 255);
+	int b = std::clamp(static_cast<int>(col.Value.z * 255.0f + 0.5f), 0, 255);
+	char buf[10];
+	snprintf(buf, sizeof(buf), "{%02X%02X%02X}", r, g, b);
+	return std::string(buf);
+}
+
+float calcSafeChatRight(const ImVec2& absPos, float chatWidth, float padX)
+{
+	ImVec2 display = ImGui::GetIO().DisplaySize;
+	// Reserve space for top-right HUD card (218dp + 14dp marginEnd + 20dp gap = 252dp)
+	float dpScale = std::max(1.5f, display.y / 390.0f);
+	float maxRight = display.x > 0.0f ? (display.x - 252.0f * dpScale) : (absPos.x + chatWidth + padX);
+	return std::min(absPos.x + chatWidth + padX, std::max(absPos.x + 120.0f, maxRight));
+}
+} // namespace
 
 extern UI* pUI;
 extern CGame* pGame;
@@ -33,7 +191,7 @@ void Chat::addInfoMessage(const std::string& format, ...)
 	vsnprintf(tmp_buf, sizeof(tmp_buf), format.c_str(), args);
 	va_end(args);
 
-	addMessage(std::string(tmp_buf), ImColor(0x00, 0xc8, 0xc8));
+	addMessage(std::string(tmp_buf), ImColor(0x1E, 0xD7, 0x60));
 }
 
 void Chat::addDebugMessage(const std::string& format, ...)
@@ -45,7 +203,7 @@ void Chat::addDebugMessage(const std::string& format, ...)
 	vsnprintf(tmp_buf, sizeof(tmp_buf), format.c_str(), args);
 	va_end(args);
 
-	addMessage(std::string(tmp_buf), ImColor(0xbe, 0xbe, 0xbe));
+	addMessage(std::string(tmp_buf), ImColor(0xC8, 0xD2, 0xDA));
 }
 
 void Chat::addClientMessage(const std::string& message, const ImColor& color)
@@ -55,26 +213,30 @@ void Chat::addClientMessage(const std::string& message, const ImColor& color)
 
 void Chat::addMessage(const std::string& message, const ImColor& color)
 {
-	if (this->itemsCount() > UISettings::chatMaxMessages())
-	{
-		this->removeItem(0);
-	}
+	float padX = 6.0f;
+	float boxRight = calcSafeChatRight(this->absolutePosition(), this->width(), padX);
+	float wrapW = std::max(110.0f, boxRight - this->absolutePosition().x - 12.0f);
+	float fontSize = UISettings::fontSize() / 2.0f;
 
-	MessageItem* item = new MessageItem(message, color);
-	this->addItem(item);
+	std::vector<std::string> wrapped = wrapColoredChatText(message, wrapW, fontSize);
+	if (wrapped.empty()) wrapped.push_back(message);
+
+	for (const std::string& line : wrapped)
+	{
+		while (this->itemsCount() >= UISettings::chatMaxMessages())
+		{
+			this->removeItem(0);
+		}
+		MessageItem* item = new MessageItem(line, color);
+		this->addItem(item);
+	}
 	/*if(!active())*/ this->setScrollY(1.0f);
 }
 
 void Chat::addPlayerMessage(const std::string& message, const std::string& nick, const ImColor& nick_color)
 {
-	if (this->itemsCount() > UISettings::chatMaxMessages())
-	{
-		this->removeItem(0);
-	}
-
-	PlayerMessageItem* item = new PlayerMessageItem(message, nick, nick_color);
-	this->addItem(item);
-	/*if(!active())*/ this->setScrollY(1.0f);
+	std::string combined = imColorToHexTag(nick_color) + nick + "{FFFFFF}: " + message;
+	addMessage(combined, ImColor(1.0f, 1.0f, 1.0f));
 }
 
 void Chat::draw(ImGuiRenderer* renderer)
@@ -90,19 +252,23 @@ void Chat::draw(ImGuiRenderer* renderer)
 			ImVec2 p = this->absolutePosition();
 			float padX = 6.0f;
 			float padY = 4.0f;
-			ImVec2 display = ImGui::GetIO().DisplaySize;
-			// Reserve space for top-right HUD card (218dp + 14dp marginEnd + 20dp gap = 252dp)
-			float dpScale = std::max(1.5f, display.y / 390.0f);
-			float maxRight = display.x > 0.0f ? (display.x - 252.0f * dpScale) : (p.x + this->width() + padX);
-			float boxRight = std::min(p.x + this->width() + padX, std::max(p.x + 120.0f, maxRight));
+			float boxRight = calcSafeChatRight(p, this->width(), padX);
 			renderer->drawRect(
 				ImVec2(p.x - padX, p.y - padY),
 				ImVec2(boxRight, p.y + contentH + padY),
-				ImColor(10, 14, 18, 72),
+				ImColor(10, 14, 18, 88),
 				true,
 				1.0f,
 				9.0f
 			);
+			renderer->pushClipRect(
+				ImVec2(p.x - padX + 2.0f, p.y - padY),
+				ImVec2(boxRight - 3.0f, p.y + contentH + padY),
+				true
+			);
+			ListBox::draw(renderer);
+			renderer->popClipRect();
+			return;
 		}
 	}
 	ListBox::draw(renderer);

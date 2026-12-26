@@ -1169,7 +1169,7 @@ public class AdminOverlayManager {
                 sendVehSpawn(parseIntSafe(modelInp.getText().toString().trim(), 596))), wrapHLp(dp(34), 0, 0));
         main.addView(spRow, rowLp(0, 9));
 
-        main.addView(makeText("РЕАЛЬНЫЙ АВТОПАРК ATRIUM (ПРОВЕРЕНО ПО CARS.IMG)", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
+        main.addView(makeText("АВТОПАРК GREEN CITY RP", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
         for (int i = 0; i < VEH_PRESETS.length; i += 2) {
             LinearLayout r = makeRow();
             for (int j = 0; j < 2 && i + j < VEH_PRESETS.length; j++) {
@@ -1180,7 +1180,7 @@ public class AdminOverlayManager {
             }
             main.addView(r, rowLp(0, 5));
         }
-        main.addView(makeText("Отсутствуют в кэше (не спавнить): 481, 505, 531, 532, 544, 584, 604", 8.5f, COL_MUTED, false), rowLp(2, 10));
+        main.addView(makeText("Недоступные модели: 481, 505, 531, 532, 544, 584, 604", 8.5f, COL_MUTED, false), rowLp(2, 10));
 
         main.addView(makeText("УПРАВЛЕНИЕ ТРАНСПОРТОМ", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
         LinearLayout ops1 = makeRow();
@@ -1257,7 +1257,7 @@ public class AdminOverlayManager {
                         parseIntSafe(intInp.getText().toString().trim(), 0))), fixedLp(48, 34, 0, 0));
         main.addView(coordRow, rowLp(0, 10));
 
-        main.addView(makeText("ТОЧКИ ГОРОДА (ATRIUM)", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
+        main.addView(makeText("ТОЧКИ ГОРОДА", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
         for (int i = 0; i < TP_PRESETS.length; i += 2) {
             LinearLayout row = makeRow();
             for (int j = 0; j < 2 && i + j < TP_PRESETS.length; j++) {

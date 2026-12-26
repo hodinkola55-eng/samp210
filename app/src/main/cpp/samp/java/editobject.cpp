@@ -18,7 +18,7 @@ extern CNetGame *pNetGame;
 void CObjectEditor::startEditPlayerAttach(int slot)
 {
     if(!pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->GetAttachedObject(slot)){
-        pUI->chat()->addDebugMessage("Invalid attach slot %d", slot);
+        FLog("Invalid attach slot %d", slot);
         return;
     }
     CObjectEditor::iEditedId = slot;
@@ -32,7 +32,7 @@ void CObjectEditor::startEditObject(uint16_t objectId)
 {
     auto pObject = pNetGame->GetObjectPool()->GetAt(objectId);
     if(!pObject) {
-        pUI->chat()->addDebugMessage("Invalid object id %d", objectId);
+        FLog("Invalid object id %d", objectId);
         return;
     }
     CObjectEditor::iEditedId = objectId;

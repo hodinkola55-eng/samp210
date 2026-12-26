@@ -511,8 +511,10 @@
                 android:id="@+id/hud_notify_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:fontFamily="@font/montserrat_black"
                 android:includeFontPadding="false"
+                android:maxLines="1"
                 android:text=""
                 android:textColor="#FFFFFFFF"
                 android:textSize="7.5sp" />
@@ -523,9 +525,11 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
                 android:breakStrategy="simple"
+                android:ellipsize="end"
                 android:fontFamily="@font/muller_medium"
                 android:hyphenationFrequency="none"
                 android:includeFontPadding="false"
+                android:maxLines="3"
                 android:text=""
                 android:textColor="#FFB7C9DB"
                 android:textSize="7sp" />
