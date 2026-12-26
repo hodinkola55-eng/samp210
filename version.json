@@ -1,8 +1,8 @@
 {
-  "version_code": 143,
-  "version_name": "0.9.3.15",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.15/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.15:\n• Убран лишний верхний бар-переключатель /sp | /rep | /apanel\n• Полностью переверстан интерфейс /sp, /rep и /apanel — ровные отступы, ничего не сползает\n• Реальный автопарк Atrium вместо стоковых названий GTA SA\n• В /apanel разделены «Активные наказания» и история (нельзя повторно снять уже снятый джаил)\n• В семье добавлены модалки причин при выговоре и исключении",
+  "version_code": 144,
+  "version_name": "0.9.3.16",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.16/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.16:\n• Перенос и обрезка чата строго внутри рамки (бан/варн/деморган/мут больше не лезут в HUD)\n• Все SA-MP диалоги переведены в стиль Green City RP (тёмное стекло + #1ED760 вместо красного шаблона)\n• Убраны тех. надписи (ATRIUM, CARS.IMG, 2.1 Client started), системные сообщения на русском\n• Новый мод: /mm, /help, /a, интерактивный /ahelp, /check, /armour, /hp, /spawncars, /bonus, /event+/goevent\n• Развлечения и контент: /loginbonus (7 дней), /case (джекпот 150 000 р.), /coin, /dice, /fun, викторина /q",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
