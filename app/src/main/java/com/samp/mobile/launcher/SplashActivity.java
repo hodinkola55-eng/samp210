@@ -23,6 +23,7 @@ public class SplashActivity extends AppCompatActivity {
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private TextView mStatusText;
     private boolean mNavigated = false;
+    private boolean mConfigResolved = false;
 
     private void installLauncherCrashHandler() {
         final android.content.Context appCtx = getApplicationContext();
@@ -69,13 +70,26 @@ public class SplashActivity extends AppCompatActivity {
         }
 
         setStatus("Проверка обновлений...");
-        UpdateChecker.fetchRemoteConfig(this, success -> {
-            if (isFinishing() || isDestroyed() || mNavigated) {
+        // Hard watchdog so Splash NEVER hangs infinitely on slow DNS / blocked raw.githubusercontent.com
+        final Runnable watchdog = () -> {
+            if (isFinishing() || isDestroyed() || mNavigated || mConfigResolved) {
                 return;
             }
+            mConfigResolved = true;
+            setStatus("Запуск лаунчера...");
+            mHandler.postDelayed(this::openMain, 250);
+        };
+        mHandler.postDelayed(watchdog, 6500);
+
+        UpdateChecker.fetchRemoteConfig(this, success -> {
+            if (isFinishing() || isDestroyed() || mNavigated || mConfigResolved) {
+                return;
+            }
+            mConfigResolved = true;
+            mHandler.removeCallbacks(watchdog);
             if (!success) {
                 setStatus("Запуск лаунчера...");
-                mHandler.postDelayed(this::openMain, 450);
+                mHandler.postDelayed(this::openMain, 350);
                 return;
             }
 

@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
@@ -14,14 +16,6 @@ import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.android.volley.DefaultRetryPolicy;
-import com.android.volley.NetworkResponse;
-import com.android.volley.Request;
-import com.android.volley.RequestQueue;
-import com.android.volley.Response;
-import com.android.volley.toolbox.HttpHeaderParser;
-import com.android.volley.toolbox.StringRequest;
-import com.android.volley.toolbox.Volley;
 import com.samp.mobile.R;
 import com.samp.mobile.launcher.UpdateActivity;
 import com.samp.mobile.launcher.config.Config;
@@ -29,7 +23,14 @@ import com.samp.mobile.launcher.config.Config;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class UpdateChecker {
 
@@ -37,57 +38,74 @@ public class UpdateChecker {
         void onResult(boolean success);
     }
 
-    private static RequestQueue sQueue;
-
-    private static RequestQueue getQueue(Context ctx) {
-        if (sQueue == null) {
-            sQueue = Volley.newRequestQueue(ctx.getApplicationContext());
-        }
-        return sQueue;
-    }
+    private static final int CONNECT_TIMEOUT_MS = 3500;
+    private static final int READ_TIMEOUT_MS = 3500;
+    private static final int MAX_CONFIG_BYTES = 64 * 1024;
+    private static final ExecutorService sExec = Executors.newCachedThreadPool();
+    private static final Handler sMain = new Handler(Looper.getMainLooper());
 
     public static void fetchRemoteConfig(Context context, Callback callback) {
-        // Use direct GitHub raw URL (no api.github.com 60 req/hr unauthenticated IP rate limit).
-        fetchFromUrl(context, Config.cacheBust(Config.VERSION_URL), false, callback);
+        final AtomicBoolean done = new AtomicBoolean(false);
+        sExec.execute(() -> {
+            String raw = fetchVersionJsonSync();
+            boolean ok = !TextUtils.isEmpty(raw) && parseVersionJson(raw);
+            if (done.compareAndSet(false, true) && callback != null) {
+                sMain.post(() -> callback.onResult(ok));
+            }
+        });
     }
 
-    private static void fetchFromUrl(Context context, String url, boolean isGitHubApi, Callback callback) {
-        StringRequest req = new StringRequest(
-                Request.Method.GET,
-                url,
-                response -> {
-                    boolean ok = parseVersionJson(response);
-                    if (callback != null) {
-                        callback.onResult(ok);
-                    }
-                },
-                error -> {
-                    Log.w(Config.TAG, "version.json fetch failed (" + url + "): " + error);
-                    if (callback != null) {
-                        callback.onResult(false);
-                    }
-                }
-        ) {
-            @Override
-            public java.util.Map<String, String> getHeaders() {
-                java.util.Map<String, String> headers = new java.util.HashMap<>();
-                headers.put("Cache-Control", "no-cache, no-store, must-revalidate");
-                headers.put("Pragma", "no-cache");
-                if (isGitHubApi) {
-                    headers.put("Accept", "application/vnd.github.raw+json");
-                }
-                return headers;
-            }
-
-            @Override
-            protected Response<String> parseNetworkResponse(NetworkResponse response) {
-                String utf8 = new String(response.data, StandardCharsets.UTF_8);
-                return Response.success(utf8, null);
-            }
+    public static String fetchVersionJsonSync() {
+        String[] urls = {
+                Config.cacheBust(Config.VERSION_URL),
+                Config.cacheBust(Config.VERSION_FALLBACK_URL)
         };
-        req.setShouldCache(false);
-        req.setRetryPolicy(new DefaultRetryPolicy(7000, 1, 1.0f));
-        getQueue(context).add(req);
+        for (String urlStr : urls) {
+            String body = httpGetUtf8(urlStr);
+            if (!TextUtils.isEmpty(body) && body.trim().startsWith("{")) {
+                return body;
+            }
+        }
+        return null;
+    }
+
+    private static String httpGetUtf8(String urlStr) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+            conn.setRequestProperty("Pragma", "no-cache");
+            conn.setRequestProperty("Connection", "close");
+            conn.setRequestProperty("User-Agent", "GreenCityRP-Launcher/1.0");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                Log.w(Config.TAG, "version.json HTTP " + code + " (" + urlStr + ")");
+                return null;
+            }
+            try (InputStream is = conn.getInputStream();
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[4096];
+                int n;
+                int total = 0;
+                while ((n = is.read(buf)) != -1) {
+                    total += n;
+                    if (total > MAX_CONFIG_BYTES) return null;
+                    out.write(buf, 0, n);
+                }
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } catch (Throwable t) {
+            Log.w(Config.TAG, "version.json fetch failed (" + urlStr + "): " + t);
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     public static boolean parseVersionJson(String raw) {

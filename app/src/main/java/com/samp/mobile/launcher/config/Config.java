@@ -26,6 +26,7 @@ public class Config {
     // Public GitHub raw configs (repo: hodinkola55-eng/samp210)
     public static final String BASE_RAW_URL = "https://raw.githubusercontent.com/hodinkola55-eng/samp210/main/";
     public static final String VERSION_URL = BASE_RAW_URL + "version.json";
+    public static final String VERSION_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/hodinkola55-eng/samp210@main/version.json";
     public static final String SERVERS_URL = BASE_RAW_URL + "servers.json";
     public static final String STORIES_URL = BASE_RAW_URL + "stories.json";
 

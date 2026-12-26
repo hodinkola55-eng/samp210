@@ -247,7 +247,7 @@ public class UpdateService extends Service {
             return;
         }
         sendProgress(UpdateActivity.UpdateStatus.CheckUpdate, "Загрузка конфигурации...", 0, 0, 0, 0);
-        String json = httpGetString(Config.cacheBust(Config.VERSION_URL));
+        String json = UpdateChecker.fetchVersionJsonSync();
         if (!TextUtils.isEmpty(json)) {
             UpdateChecker.parseVersionJson(json);
         }
