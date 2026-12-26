@@ -1,8 +1,8 @@
 {
-  "version_code": 145,
-  "version_name": "0.9.3.17",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.17/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.17:\n• Новый инвентарь (/inv): левое меню только внутри инвентаря, слоты экипировки, 3 слота оружия с патронами, вес и реальные предметы\n• Донат-хаб (/donate): отдельный полноэкранный интерфейс (Донат | Green Pass | Кейсы | Награды), VIP SILVER/GOLD/PLATINUM, авто Atrium и услуги\n• Green Pass (/gp): сезон 1, 15 уровней FREE/PREMIUM, задания дня и GP-маркет\n• Кейсы (/cases): 4 новые 3D-иконки кейсов, анимированная рулетка и выпадение призов в /reward\n• Система /reward, новый магазин 24/7 (включая магазины 9mm/12G/7.62mm), переработка оружия и патронов (/ammo, /reload, /dropgun, /giveammo)\n• Семья 100%: атомарное создание/выход/склад, лимит 40, /famcar, квесты, /bizwar и зарплата с сейфа",
+  "version_code": 146,
+  "version_name": "0.9.3.18",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.18/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.18:\n• Зимняя графика 1 в 1 по референсу: новое лавандово-персиковое небо (day/dusk/night.png), мягкая дымка горизонта, холодный баланс теней и анти-пересвет\n• Плавный 3-слойный снегопад (SnowOverlayView) поверх 3D-мира и под HUD (0% нагрузки в меню)\n• Включены по умолчанию: SkyBox, снег и атмосфера зимних сумерек\n• Всё из v0.9.3.17: /inv, /donate, /gp, 3D-кейсы с рулеткой, /reward, 24/7, переработка оружия и семьи 100%",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
