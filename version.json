@@ -1,8 +1,8 @@
 {
-  "version_code": 142,
-  "version_name": "0.9.3.14",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.14/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.14:\n• Исправлена бесконечная «Проверка обновлений...» (таймаут 3.5 с + зеркало jsDelivr + сторожевой таймер 6.5 с)\n• Админ-панель /apanel (6 вкладок), компактный /sp, окно репортов /rep и безопасный репортер вылетов",
+  "version_code": 143,
+  "version_name": "0.9.3.15",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.15/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.15:\n• Убран лишний верхний бар-переключатель /sp | /rep | /apanel\n• Полностью переверстан интерфейс /sp, /rep и /apanel — ровные отступы, ничего не сползает\n• Реальный автопарк Atrium вместо стоковых названий GTA SA\n• В /apanel разделены «Активные наказания» и история (нельзя повторно снять уже снятый джаил)\n• В семье добавлены модалки причин при выговоре и исключении",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
