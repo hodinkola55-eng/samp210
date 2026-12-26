@@ -1,8 +1,8 @@
 {
-  "version_code": 140,
-  "version_name": "0.9.3.12",
-  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.12/app-debug.apk",
-  "changelog": "GREEN CITY RP v0.9.3.12:\n• Настоящая тёмная ночь и фикс засветов на персонажах\n• Точная привязка фонарей Atrium по DFF (убрано смещение на ультра-графике)\n• Логотип «Красная площадь» в левом нижнем углу HUD\n• Фикс /famsklad → Склад, кнопка «Снять выг.», улучшенный ввод суммы сейфа",
+  "version_code": 141,
+  "version_name": "0.9.3.13",
+  "apk_url": "https://github.com/hodinkola55-eng/samp210/releases/download/v0.9.3.13/app-debug.apk",
+  "changelog": "GREEN CITY RP v0.9.3.13:\n• Новая панель администратора /apanel (6 вкладок: Игроки, Наказания, Транспорт, Фракции, Телепорты, Сервер и мир)\n• Компактная слежка /sp (~90% экрана свободно, камера и чат открыты, /a и Инфо по тапу)\n• Рабочее окно репортов /rep с очередью, перепиской и нейтральными шаблонами ответов\n• AI-эмблема щита и векторные иконки интерфейса\n• Окно отправки краш-лога при вылете (GitHub Issues / Поделиться / HTTPS-релей)",
   "force_update": true,
   "cache_version": 3,
   "cache_size_mb": 843,
@@ -11,6 +11,7 @@
   "cache_files_url": "",
   "cache_base_url": "",
   "stats_api_url": "",
+  "crash_report_url": "",
   "links": {
     "telegram": "https://t.me/GreenCityrolerp",
     "discord": "",
