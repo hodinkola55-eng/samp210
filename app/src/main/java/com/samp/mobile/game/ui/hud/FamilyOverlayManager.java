@@ -1476,7 +1476,7 @@ public class FamilyOverlayManager {
         LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(-1, -2);
         r2lp.topMargin = dp(6);
         TextView bWarn = makeBtn("Выговор", false, false);
-        bWarn.setOnClickListener(v -> { sendMemberAction(mid, nick, "warn"); closeModal(); });
+        bWarn.setOnClickListener(v -> openMemberReasonModal(mid, nick, "warn"));
         TextView bUnwarn = makeBtn("Снять выг.", false, false);
         bUnwarn.setOnClickListener(v -> { sendMemberAction(mid, nick, "unwarn"); closeModal(); });
         TextView bBon = makeBtn("Премия +10k", true, false);
@@ -1491,8 +1491,55 @@ public class FamilyOverlayManager {
         TextView bKick = makeBtn("Исключить из семьи", false, true);
         LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(-1, dp(32));
         klp.topMargin = dp(6);
-        bKick.setOnClickListener(v -> { sendMemberAction(mid, nick, "kick"); closeModal(); });
+        bKick.setOnClickListener(v -> openMemberReasonModal(mid, nick, "kick"));
         box.addView(bKick, klp);
+        showModal(box, 390);
+    }
+
+    private void openMemberReasonModal(int id, String nick, String sub) {
+        boolean isKick = "kick".equals(sub);
+        String title = isKick ? "Исключить: " + nick : "Выговор: " + nick;
+        LinearLayout box = makeModalBox(title, 390);
+        box.addView(text("Укажите причину (увидят все участники в /fam):", 10f, Color.parseColor("#B8C8C4"), false));
+
+        EditText reasonInput = makeInput(isKick ? "Причина исключения..." : "Причина выговора...", 64);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, dp(36));
+        ilp.topMargin = dp(6);
+        box.addView(reasonInput, ilp);
+
+        String[] quickReasons = isKick
+                ? new String[]{"Нар. устава", "Неактив", "По решению", "ПСЖ"}
+                : new String[]{"Нар. устава", "Неявка", "Флуд / конфликт", "Игнор"};
+        LinearLayout qRow = row();
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
+        qlp.topMargin = dp(6);
+        for (int i = 0; i < quickReasons.length; i++) {
+            final String rText = quickReasons[i];
+            TextView qBtn = makeBtn(rText, false, false);
+            qBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
+            qBtn.setOnClickListener(v -> reasonInput.setText(rText));
+            qRow.addView(qBtn, new LinearLayout.LayoutParams(0, dp(28), 1f));
+            if (i < quickReasons.length - 1) qRow.addView(spaceX(4));
+        }
+        box.addView(qRow, qlp);
+
+        LinearLayout foot = modalFooter();
+        TextView cancel = makeBtn("Отмена", false, false);
+        cancel.setOnClickListener(v -> closeModal());
+        foot.addView(cancel, new LinearLayout.LayoutParams(-2, dp(32)));
+        foot.addView(spaceX(6));
+        TextView ok = makeBtn(isKick ? "Исключить" : "Выдать выговор", !isKick, isKick);
+        ok.setOnClickListener(v -> {
+            String rsn = reasonInput.getText().toString().trim();
+            if (rsn.isEmpty()) {
+                showToast("Введите причину!", true);
+                return;
+            }
+            sendMemberActionWithReason(id, nick, sub, rsn);
+            closeModal();
+        });
+        foot.addView(ok, new LinearLayout.LayoutParams(-2, dp(32)));
+        box.addView(foot);
         showModal(box, 390);
     }
 
@@ -1600,6 +1647,14 @@ public class FamilyOverlayManager {
 
     private void sendMemberAction(int id, String nick, String sub) {
         sendAction(makeAction("member_action").putIntSafe("memberId", id).putOptSafe("nick", nick).putOptSafe("sub", sub));
+    }
+
+    private void sendMemberActionWithReason(int id, String nick, String sub, String reason) {
+        sendAction(makeAction("member_action")
+                .putIntSafe("memberId", id)
+                .putOptSafe("nick", nick)
+                .putOptSafe("sub", sub)
+                .putOptSafe("reason", reason));
     }
 
     private void sendAction(SafeJson payload) {

@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -18,7 +19,6 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -46,10 +46,10 @@ import java.util.Locale;
 
 /**
  * Native Green City RP Admin & Helper Suite overlay (Packet 251: S->C 245, C->S 246).
+ * Each command (/sp, /rep, /apanel) opens its own clean window — NO fake switcher bar.
  * Mode 0: hidden
- * Mode 1: compact edge-hugging /sp spectate (~90% of viewport open, camera free, chat visible)
+ * Mode 1: compact edge-hugging /sp spectate (~90% screen open, camera & chat live)
  * Mode 2: modal /rep workspace or 6-tab /apanel (pad locked, chat hidden)
- * Strictly neutral CRMP/RP content with zero coupling to the family system.
  */
 public class AdminOverlayManager {
     private static final String TAG = "AdminOverlay";
@@ -58,21 +58,20 @@ public class AdminOverlayManager {
     public static final int MODE_SPEC = 1;
     public static final int MODE_MODAL = 2;
 
-    // Color palette matching approved v2 mockup
-    private static final int COL_BG_SCRIM = Color.parseColor("#B8050A0C");
-    private static final int COL_GLASS = Color.parseColor("#D10B1114");
-    private static final int COL_GLASS_SOLID = Color.parseColor("#F00C1215");
-    private static final int COL_CARD = Color.parseColor("#10FFFFFF");
-    private static final int COL_BORDER = Color.parseColor("#24FFFFFF");
-    private static final int COL_BORDER_G = Color.parseColor("#731ED760");
+    private static final int COL_BG_SCRIM = Color.parseColor("#BA050A0C");
+    private static final int COL_GLASS = Color.parseColor("#D60B1114");
+    private static final int COL_GLASS_SOLID = Color.parseColor("#F40C1215");
+    private static final int COL_CARD = Color.parseColor("#12FFFFFF");
+    private static final int COL_BORDER = Color.parseColor("#26FFFFFF");
+    private static final int COL_BORDER_G = Color.parseColor("#781ED760");
     private static final int COL_GREEN = Color.parseColor("#1ED760");
-    private static final int COL_GREEN_DIM = Color.parseColor("#261ED760");
+    private static final int COL_GREEN_DIM = Color.parseColor("#281ED760");
     private static final int COL_GREEN_TXT = Color.parseColor("#6EFFAE");
     private static final int COL_AMBER = Color.parseColor("#F5B336");
-    private static final int COL_AMBER_DIM = Color.parseColor("#29F5B336");
+    private static final int COL_AMBER_DIM = Color.parseColor("#2BF5B336");
     private static final int COL_AMBER_TXT = Color.parseColor("#FCD34D");
     private static final int COL_RED = Color.parseColor("#EF4444");
-    private static final int COL_RED_DIM = Color.parseColor("#2BEF4444");
+    private static final int COL_RED_DIM = Color.parseColor("#2EEF4444");
     private static final int COL_RED_TXT = Color.parseColor("#FCA5A5");
     private static final int COL_BLUE = Color.parseColor("#38BDF8");
     private static final int COL_BLUE_DIM = Color.parseColor("#2638BDF8");
@@ -80,9 +79,7 @@ public class AdminOverlayManager {
     private static final int COL_TEXT = Color.parseColor("#F2F7F5");
     private static final int COL_MUTED = Color.parseColor("#93A7A2");
 
-    private static final String[][] REP_TEMPLATE_CATS = {
-            {"Жалобы", "Вопросы", "Отказ"},
-    };
+    private static final String[] REP_TEMPLATE_CATS = {"Жалобы", "Вопросы", "Отказ"};
     private static final String[][] REP_TEMPLATES = {
             {
                     "Принял вашу жалобу, начинаю наблюдение за игроком.",
@@ -94,7 +91,7 @@ public class AdminOverlayManager {
                     "Используйте /gps для быстрого маршрута к нужному месту.",
                     "Список команд и помощи доступен через /menu и /help.",
                     "Подробности по работе доступны в центре занятости (/gps).",
-                    "Технические обращения принимаются в официальной поддержке."
+                    "Технические обращения принимаются в поддержке проекта."
             },
             {
                     "Укажите корректный ID игрока и суть жалобы.",
@@ -104,6 +101,7 @@ public class AdminOverlayManager {
             }
     };
 
+    // Exact verified Atrium coordinates from multirium.pwn
     private static final String[][] TP_PRESETS = {
             {"Автовокзал МСК", "2217.58", "1769.91", "12.03", "0", "0"},
             {"Вокзал СПб", "-2046.05", "-1217.36", "10.73", "0", "0"},
@@ -119,15 +117,16 @@ public class AdminOverlayManager {
             {"АЗС МСК (север)", "1438.79", "142.93", "12.12", "0", "0"}
     };
 
+    // Verified REAL Atrium cars.img / gta3.img models & CRMP display names!
     private static final String[][] VEH_PRESETS = {
-            {"Sultan", "560"},
-            {"Infernus", "411"},
-            {"Huntley", "579"},
-            {"Premier", "426"},
-            {"Elegy", "562"},
-            {"NRG-500", "522"},
-            {"Faggio", "462"},
-            {"Maverick", "487"}
+            {"BMW M5 F90", "596"},
+            {"Audi RS5", "411"},
+            {"Nissan GT-R R35", "541"},
+            {"BMW X7 M50i", "579"},
+            {"Mercedes G63", "546"},
+            {"Camry XV70", "572"},
+            {"BMW M1000RR", "522"},
+            {"Faggio (мопед)", "510"}
     };
 
     private static final String[] FACTION_LIST = {
@@ -149,12 +148,6 @@ public class AdminOverlayManager {
     private final Bitmap mCrestBitmap;
 
     private final FrameLayout mRoot;
-    private final LinearLayout mTopLeftSw;
-    private final TextView mSwSpec;
-    private final TextView mSwRep;
-    private final TextView mSwApanel;
-    private final FrameLayout mTopRightClose;
-
     private final FrameLayout mSpecView;
     private final FrameLayout mPanelShell;
     private final LinearLayout mPanelHeader;
@@ -163,7 +156,6 @@ public class AdminOverlayManager {
     private final TextView mToastView;
 
     // Compact /sp views
-    private LinearLayout mSpPill;
     private TextView mSpTitle;
     private TextView mSpHp;
     private TextView mSpArm;
@@ -171,14 +163,9 @@ public class AdminOverlayManager {
     private TextView mSpPing;
     private final List<View> mSpHideable = new ArrayList<>();
     private LinearLayout mSpDrawer;
-    private TextView mDrHpLbl;
-    private ProgressBar mDrHpBar;
-    private TextView mDrArmLbl;
-    private ProgressBar mDrArmBar;
-    private TextView mDrHunLbl;
-    private ProgressBar mDrHunBar;
+    private TextView mDrHpLbl, mDrArmLbl, mDrHunLbl, mDrIpBtn;
+    private ProgressBar mDrHpBar, mDrArmBar, mDrHunBar;
     private LinearLayout mDrKvHost;
-    private TextView mDrIpBtn;
     private LinearLayout mSpChatPop;
     private LinearLayout mAChatList;
     private ScrollView mAChatScroll;
@@ -188,29 +175,27 @@ public class AdminOverlayManager {
 
     // State
     private int mMode = MODE_HIDDEN;
-    private String mActiveView = "spec"; // spec | reports | apanel
+    private String mActiveView = "spec";
     private int mMyRank = 1;
 
-    // /sp state
     private JSONObject mSpecTarget = new JSONObject();
     private final List<JSONObject> mAChatLines = new ArrayList<>();
 
-    // /rep state
-    private int mRepFilter = 0; // 0=all,1=urgent,2=question,3=work
+    private int mRepFilter = 0;
     private int mRepOpen = 0, mRepWork = 0, mRepDone = 0;
     private JSONArray mRepItems = new JSONArray();
     private JSONArray mRepStaff = new JSONArray();
     private int mSelectedRepId = -1;
     private int mTplCat = 0;
 
-    // /apanel state
-    private int mApTab = 0; // 0=players,1=punish,2=veh,3=factions,4=tp,5=world
+    private int mApTab = 0;
     private String mApPlayerQuery = "";
     private int mApOnline = 0, mApMaxPlayers = 1000, mApBonus = 1;
     private int mApHour = 12, mApMinute = 0, mApWeather = 1, mApAutoWeather = 1, mApChatLocked = 0;
     private int mApWarnsTot = 0, mApBansTot = 0, mApMutesAct = 0, mApJailsAct = 0;
     private JSONArray mApPlayers = new JSONArray();
-    private JSONArray mApPunish = new JSONArray();
+    private JSONArray mApActivePunish = new JSONArray();
+    private JSONArray mApPunishLog = new JSONArray();
 
     private final Runnable mHideToastTask;
 
@@ -226,13 +211,13 @@ public class AdminOverlayManager {
         mRoot.setVisibility(View.GONE);
         mRoot.setBackgroundColor(Color.TRANSPARENT);
 
-        // Build /sp compact edge-hugging view
+        // /sp view
         mSpecView = new FrameLayout(activity);
         mSpecView.setVisibility(View.GONE);
         buildSpecView();
         mRoot.addView(mSpecView, new FrameLayout.LayoutParams(-1, -1));
 
-        // Build shared panel shell for /rep and /apanel
+        // Shared panel shell for /rep and /apanel (fills full screen with sleek 10dp inset — NO switcher bar!)
         LinearLayout panelCol = new LinearLayout(activity);
         panelCol.setOrientation(LinearLayout.VERTICAL);
         panelCol.setBackground(roundRect(COL_GLASS_SOLID, 14, COL_BORDER, 1));
@@ -241,11 +226,11 @@ public class AdminOverlayManager {
         mPanelHeader = new LinearLayout(activity);
         mPanelHeader.setOrientation(LinearLayout.HORIZONTAL);
         mPanelHeader.setGravity(Gravity.CENTER_VERTICAL);
-        mPanelHeader.setPadding(dp(12), dp(8), dp(12), dp(8));
-        panelCol.addView(mPanelHeader, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        mPanelHeader.setPadding(dp(12), dp(8), dp(10), dp(8));
+        panelCol.addView(mPanelHeader, new LinearLayout.LayoutParams(-1, dp(48)));
 
         View hDiv = new View(activity);
-        hDiv.setBackgroundColor(Color.parseColor("#1AFFFFFF"));
+        hDiv.setBackgroundColor(Color.parseColor("#1DFFFFFF"));
         panelCol.addView(hDiv, new LinearLayout.LayoutParams(-1, dp(1)));
 
         mPanelBody = new FrameLayout(activity);
@@ -254,44 +239,14 @@ public class AdminOverlayManager {
         mPanelShell = new FrameLayout(activity);
         mPanelShell.setVisibility(View.GONE);
         FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(-1, -1);
-        panelLp.setMargins(dp(10), dp(46), dp(10), dp(10));
+        panelLp.setMargins(dp(10), dp(10), dp(10), dp(10));
         mPanelShell.addView(panelCol, panelLp);
         mRoot.addView(mPanelShell, new FrameLayout.LayoutParams(-1, -1));
-
-        // Top-left slim pill switcher
-        mTopLeftSw = new LinearLayout(activity);
-        mTopLeftSw.setOrientation(LinearLayout.HORIZONTAL);
-        mTopLeftSw.setGravity(Gravity.CENTER_VERTICAL);
-        mTopLeftSw.setPadding(dp(3), dp(3), dp(3), dp(3));
-        mTopLeftSw.setBackground(roundRect(COL_GLASS, 99, COL_BORDER, 1));
-        mTopLeftSw.setClickable(true);
-
-        mSwSpec = makeSwTab("/sp", v -> sendSimpleOpen("spec", -1));
-        mSwRep = makeSwTab("/rep", v -> sendSimpleOpen("reports", -1));
-        mSwApanel = makeSwTab("/apanel", v -> sendSimpleOpen("apanel", -1));
-        mTopLeftSw.addView(mSwSpec);
-        mTopLeftSw.addView(mSwRep);
-        mTopLeftSw.addView(mSwApanel);
-
-        FrameLayout.LayoutParams swLp = new FrameLayout.LayoutParams(-2, dp(32), Gravity.TOP | Gravity.START);
-        swLp.setMargins(dp(8), dp(8), 0, 0);
-        mRoot.addView(mTopLeftSw, swLp);
-
-        // Top-right slim close button
-        mTopRightClose = new FrameLayout(activity);
-        mTopRightClose.setBackground(roundRect(COL_RED_DIM, 99, COL_RED, 1));
-        mTopRightClose.setClickable(true);
-        ImageView closeIv = makeIcon(R.drawable.gc_adm_ic_close, COL_RED_TXT, 14);
-        mTopRightClose.addView(closeIv, new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER));
-        mTopRightClose.setOnClickListener(v -> onTopCloseClicked());
-        FrameLayout.LayoutParams closeLp = new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP | Gravity.END);
-        closeLp.setMargins(0, dp(8), dp(8), 0);
-        mRoot.addView(mTopRightClose, closeLp);
 
         // Modal layer
         mModalLayer = new FrameLayout(activity);
         mModalLayer.setVisibility(View.GONE);
-        mModalLayer.setBackgroundColor(Color.parseColor("#B5030709"));
+        mModalLayer.setBackgroundColor(Color.parseColor("#BD030709"));
         mModalLayer.setClickable(true);
         mModalLayer.setOnClickListener(v -> closeModal());
         mRoot.addView(mModalLayer, new FrameLayout.LayoutParams(-1, -1));
@@ -302,10 +257,11 @@ public class AdminOverlayManager {
         mToastView.setTypeface(mFontBold);
         mToastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         mToastView.setTextColor(COL_TEXT);
+        mToastView.setGravity(Gravity.CENTER);
         mToastView.setPadding(dp(14), dp(7), dp(14), dp(7));
-        mToastView.setBackground(roundRect(Color.parseColor("#F0091013"), 99, COL_GREEN, 1));
+        mToastView.setBackground(roundRect(Color.parseColor("#F2091013"), 99, COL_GREEN, 1));
         FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        toastLp.topMargin = dp(48);
+        toastLp.topMargin = dp(14);
         mRoot.addView(mToastView, toastLp);
 
         mHideToastTask = () -> mToastView.setVisibility(View.GONE);
@@ -338,7 +294,7 @@ public class AdminOverlayManager {
             mSpChatPop.setVisibility(View.GONE);
             return true;
         }
-        onTopCloseClicked();
+        onCloseClicked();
         return true;
     }
 
@@ -349,11 +305,7 @@ public class AdminOverlayManager {
         }
     }
 
-    public void hideLocalOnly() {
-        setMode(MODE_HIDDEN, "spec");
-    }
-
-    private void onTopCloseClicked() {
+    private void onCloseClicked() {
         if (mMode == MODE_SPEC) {
             sendAct("spec_exit");
         } else {
@@ -362,7 +314,6 @@ public class AdminOverlayManager {
         setMode(MODE_HIDDEN, mActiveView);
     }
 
-    /** Called on UI thread when Packet 251 rpcId=245 arrives from server. */
     public void handleServerJson(String json) {
         if (TextUtils.isEmpty(json)) return;
         try {
@@ -449,8 +400,10 @@ public class AdminOverlayManager {
                 mApJailsAct = obj.optInt("jailsActive", 0);
                 JSONArray pls = obj.optJSONArray("players");
                 mApPlayers = pls != null ? pls : new JSONArray();
-                JSONArray pun = obj.optJSONArray("punish");
-                mApPunish = pun != null ? pun : new JSONArray();
+                JSONArray actP = obj.optJSONArray("activePunish");
+                mApActivePunish = actP != null ? actP : new JSONArray();
+                JSONArray logP = obj.optJSONArray("punish");
+                mApPunishLog = logP != null ? logP : new JSONArray();
                 setMode(MODE_MODAL, "apanel");
                 renderApanel();
             }
@@ -463,8 +416,6 @@ public class AdminOverlayManager {
         int prev = mMode;
         mMode = newMode;
         mActiveView = activeView;
-        updateSwitcherHighlights();
-
         if (newMode == MODE_HIDDEN) {
             mRoot.setVisibility(View.GONE);
             mSpecView.setVisibility(View.GONE);
@@ -473,7 +424,7 @@ public class AdminOverlayManager {
         } else if (newMode == MODE_SPEC) {
             mRoot.setVisibility(View.VISIBLE);
             mRoot.setBackgroundColor(Color.TRANSPARENT);
-            mRoot.setClickable(false); // camera & touch pass through ~90% of screen!
+            mRoot.setClickable(false);
             mSpecView.setVisibility(View.VISIBLE);
             mPanelShell.setVisibility(View.GONE);
         } else {
@@ -483,79 +434,61 @@ public class AdminOverlayManager {
             mSpecView.setVisibility(View.GONE);
             mPanelShell.setVisibility(View.VISIBLE);
         }
-
         if (prev != newMode && mCallbacks != null) {
             mCallbacks.onModeChanged(newMode);
         }
-    }
-
-    private void updateSwitcherHighlights() {
-        styleSwTab(mSwSpec, "spec".equals(mActiveView));
-        styleSwTab(mSwRep, "reports".equals(mActiveView));
-        styleSwTab(mSwApanel, "apanel".equals(mActiveView));
-        String repLbl = mRepOpen > 0 ? "/rep (" + mRepOpen + ")" : "/rep";
-        mSwRep.setText(repLbl);
-    }
-
-    private void styleSwTab(TextView tv, boolean active) {
-        tv.setTextColor(active ? COL_GREEN_TXT : COL_MUTED);
-        tv.setBackground(active ? roundRect(COL_GREEN_DIM, 99, COL_BORDER_G, 1) : null);
     }
 
     // ==================== COMPACT /sp VIEW ====================
 
     private void buildSpecView() {
         // Slim top target capsule ONLY
-        mSpPill = new LinearLayout(mActivity);
-        mSpPill.setOrientation(LinearLayout.HORIZONTAL);
-        mSpPill.setGravity(Gravity.CENTER_VERTICAL);
-        mSpPill.setPadding(dp(8), 0, dp(8), 0);
-        mSpPill.setBackground(roundRect(COL_GLASS, 99, COL_BORDER_G, 1));
-        mSpPill.setClickable(true);
+        LinearLayout pill = makeRow();
+        pill.setPadding(dp(10), 0, dp(10), 0);
+        pill.setBackground(roundRect(COL_GLASS, 99, COL_BORDER_G, 1));
+        pill.setClickable(true);
 
         View recDot = new View(mActivity);
         recDot.setBackground(roundRect(COL_RED, 99, 0, 0));
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
-        dotLp.rightMargin = dp(6);
-        mSpPill.addView(recDot, dotLp);
+        pill.addView(recDot, fixedLp(7, 7, 0, 6));
 
-        View prevBtn = makeIconBtn(R.drawable.gc_adm_ic_prev, COL_TEXT, 22, v -> sendSpecStep(-1));
+        View prevBtn = makeIconBtn(R.drawable.gc_adm_ic_prev, COL_TEXT, 14, v -> sendSpecStep(-1));
         mSpHideable.add(prevBtn);
-        mSpPill.addView(prevBtn);
+        pill.addView(prevBtn, fixedLp(24, 24, 0, 4));
 
         mSpTitle = makeText("[0] —", 10.5f, COL_TEXT, true);
         mSpTitle.setSingleLine(true);
         mSpTitle.setEllipsize(TextUtils.TruncateAt.END);
         mSpTitle.setMaxWidth(dp(170));
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-2, -2);
-        titleLp.setMargins(dp(5), 0, dp(7), 0);
-        mSpPill.addView(mSpTitle, titleLp);
+        pill.addView(mSpTitle, wrapLp(0, 8));
 
         mSpHp = makeText("HP 100", 9.5f, COL_RED_TXT, true);
         mSpArm = makeText("Бр 0", 9.5f, COL_BLUE_TXT, true);
         mSpSpd = makeText("0 км/ч", 9.5f, COL_MUTED, false);
         mSpPing = makeText("0 ms", 9.5f, COL_MUTED, false);
-        addMargin(mSpPill, mSpHp, 0, 0, 6, 0);
-        addMargin(mSpPill, mSpArm, 0, 0, 6, 0);
-        addMargin(mSpPill, mSpSpd, 0, 0, 6, 0);
-        addMargin(mSpPill, mSpPing, 0, 0, 5, 0);
+        mSpHp.setSingleLine(true);
+        mSpArm.setSingleLine(true);
+        mSpSpd.setSingleLine(true);
+        mSpPing.setSingleLine(true);
+        pill.addView(mSpHp, wrapLp(0, 7));
+        pill.addView(mSpArm, wrapLp(0, 7));
+        pill.addView(mSpSpd, wrapLp(0, 7));
+        pill.addView(mSpPing, wrapLp(0, 6));
         mSpHideable.add(mSpSpd);
         mSpHideable.add(mSpPing);
 
-        View nextBtn = makeIconBtn(R.drawable.gc_adm_ic_next, COL_TEXT, 22, v -> sendSpecStep(1));
+        View nextBtn = makeIconBtn(R.drawable.gc_adm_ic_next, COL_TEXT, 14, v -> sendSpecStep(1));
         mSpHideable.add(nextBtn);
-        mSpPill.addView(nextBtn);
+        pill.addView(nextBtn, fixedLp(24, 24, 0, 0));
 
-        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(-2, dp(32), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        pillLp.topMargin = dp(8);
-        mSpecView.addView(mSpPill, pillLp);
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(-2, dp(34), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        pillLp.setMargins(dp(12), dp(8), dp(12), 0);
+        mSpecView.addView(pill, pillLp);
 
-        // Single slim bottom action dock (no giant sidebars!)
+        // Single slim bottom action dock with explicit Exit (X) button
         HorizontalScrollView dockScroll = new HorizontalScrollView(mActivity);
         dockScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout dock = new LinearLayout(mActivity);
-        dock.setOrientation(LinearLayout.HORIZONTAL);
-        dock.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout dock = makeRow();
         dock.setPadding(dp(7), dp(5), dp(7), dp(5));
         dock.setBackground(roundRect(COL_GLASS, 12, COL_BORDER, 1));
         dock.setClickable(true);
@@ -569,57 +502,59 @@ public class AdminOverlayManager {
         };
         for (View b : quickBtns) {
             mSpHideable.add(b);
-            addDockItem(dock, b);
+            dock.addView(b, wrapHLp(dp(28), 0, 4));
         }
         View sep1 = makeSep();
         mSpHideable.add(sep1);
-        addDockItem(dock, sep1);
+        dock.addView(sep1, sepLp());
 
         View[] pBtns = {
-                makeChipBtn("Мут", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> openPunishModal("mute", curSpecPid(), curSpecNick())),
-                makeChipBtn("ДМГ", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> openPunishModal("jail", curSpecPid(), curSpecNick())),
-                makeChipBtn("Варн", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("warn", curSpecPid(), curSpecNick())),
-                makeChipBtn("Кик", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("kick", curSpecPid(), curSpecNick())),
-                makeChipBtn("Бан", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("ban", curSpecPid(), curSpecNick()))
+                makeBtn("Мут", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> openPunishModal("mute", curSpecPid(), curSpecNick())),
+                makeBtn("ДМГ", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> openPunishModal("jail", curSpecPid(), curSpecNick())),
+                makeBtn("Варн", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("warn", curSpecPid(), curSpecNick())),
+                makeBtn("Кик", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("kick", curSpecPid(), curSpecNick())),
+                makeBtn("Бан", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("ban", curSpecPid(), curSpecNick()))
         };
         for (View b : pBtns) {
             mSpHideable.add(b);
-            addDockItem(dock, b);
+            dock.addView(b, wrapHLp(dp(28), 0, 4));
         }
         View sep2 = makeSep();
         mSpHideable.add(sep2);
-        addDockItem(dock, sep2);
+        dock.addView(sep2, sepLp());
 
         View chatBtn = makeDockBtn(R.drawable.gc_adm_ic_chat, "/a", COL_TEXT, COL_CARD, COL_BORDER, v -> togglePopover(mSpChatPop));
         View infoBtn = makeDockBtn(R.drawable.gc_adm_ic_info, "Инфо", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> togglePopover(mSpDrawer));
         mSpHideable.add(chatBtn);
         mSpHideable.add(infoBtn);
-        addDockItem(dock, chatBtn);
-        addDockItem(dock, infoBtn);
+        dock.addView(chatBtn, wrapHLp(dp(28), 0, 4));
+        dock.addView(infoBtn, wrapHLp(dp(28), 0, 4));
 
-        View eyeBtn = makeIconBtn(R.drawable.gc_adm_ic_eye, COL_TEXT, 28, v -> toggleCleanHud());
+        View eyeBtn = makeIconBtn(R.drawable.gc_adm_ic_eye, COL_TEXT, 14, v -> toggleCleanHud());
         eyeBtn.setBackground(roundRect(COL_CARD, 8, COL_BORDER, 1));
-        dock.addView(eyeBtn);
+        dock.addView(eyeBtn, fixedLp(28, 28, 0, 4));
+
+        View exitBtn = makeIconBtn(R.drawable.gc_adm_ic_close, COL_RED_TXT, 13, v -> onCloseClicked());
+        exitBtn.setBackground(roundRect(COL_RED_DIM, 8, COL_RED, 1));
+        dock.addView(exitBtn, fixedLp(28, 28, 0, 0));
 
         dockScroll.addView(dock);
         FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         dockLp.setMargins(dp(10), 0, dp(10), dp(8));
         mSpecView.addView(dockScroll, dockLp);
 
-        // Collapsible right Info Drawer (CLOSED by default!)
+        // Collapsible right Info Drawer
         mSpDrawer = new LinearLayout(mActivity);
         mSpDrawer.setOrientation(LinearLayout.VERTICAL);
-        mSpDrawer.setPadding(dp(10), dp(10), dp(10), dp(10));
+        mSpDrawer.setPadding(dp(11), dp(10), dp(11), dp(10));
         mSpDrawer.setBackground(roundRect(COL_GLASS_SOLID, 12, COL_BORDER, 1));
         mSpDrawer.setVisibility(View.GONE);
         mSpDrawer.setClickable(true);
 
-        LinearLayout dHead = new LinearLayout(mActivity);
-        dHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView dTitle = makeText("ИНФО ОБ ИГРОКЕ", 9f, COL_GREEN_TXT, true);
-        dHead.addView(dTitle, new LinearLayout.LayoutParams(0, -2, 1f));
-        dHead.addView(makeIconBtn(R.drawable.gc_adm_ic_close, COL_MUTED, 20, v -> mSpDrawer.setVisibility(View.GONE)));
-        mSpDrawer.addView(dHead);
+        LinearLayout dHead = makeRow();
+        dHead.addView(makeText("ИНФО ОБ ИГРОКЕ", 9f, COL_GREEN_TXT, true), weightLp(1f, -2, 0, 0));
+        dHead.addView(makeIconBtn(R.drawable.gc_adm_ic_close, COL_MUTED, 12, v -> mSpDrawer.setVisibility(View.GONE)), fixedLp(24, 24, 0, 0));
+        mSpDrawer.addView(dHead, rowLp(0, 4));
 
         mDrHpLbl = makeText("HP: 100/100", 9f, COL_MUTED, true);
         mDrHpBar = makeBar(COL_RED);
@@ -627,12 +562,12 @@ public class AdminOverlayManager {
         mDrArmBar = makeBar(COL_BLUE);
         mDrHunLbl = makeText("Сытость: 100/100", 9f, COL_MUTED, true);
         mDrHunBar = makeBar(COL_AMBER);
-        addMargin(mSpDrawer, mDrHpLbl, 0, 5, 0, 2);
-        mSpDrawer.addView(mDrHpBar, new LinearLayout.LayoutParams(-1, dp(4)));
-        addMargin(mSpDrawer, mDrArmLbl, 0, 5, 0, 2);
-        mSpDrawer.addView(mDrArmBar, new LinearLayout.LayoutParams(-1, dp(4)));
-        addMargin(mSpDrawer, mDrHunLbl, 0, 5, 0, 2);
-        mSpDrawer.addView(mDrHunBar, new LinearLayout.LayoutParams(-1, dp(4)));
+        mSpDrawer.addView(mDrHpLbl, rowLp(2, 2));
+        mSpDrawer.addView(mDrHpBar, new LinearLayout.LayoutParams(-1, dp(5)));
+        mSpDrawer.addView(mDrArmLbl, rowLp(5, 2));
+        mSpDrawer.addView(mDrArmBar, new LinearLayout.LayoutParams(-1, dp(5)));
+        mSpDrawer.addView(mDrHunLbl, rowLp(5, 2));
+        mSpDrawer.addView(mDrHunBar, new LinearLayout.LayoutParams(-1, dp(5)));
 
         ScrollView kvScroll = new ScrollView(mActivity);
         mDrKvHost = new LinearLayout(mActivity);
@@ -642,63 +577,53 @@ public class AdminOverlayManager {
         kvLp.topMargin = dp(6);
         mSpDrawer.addView(kvScroll, kvLp);
 
-        LinearLayout dFoot = new LinearLayout(mActivity);
-        dFoot.setOrientation(LinearLayout.HORIZONTAL);
-        mDrIpBtn = makeChipBtn("IP: скрыт", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> {
+        LinearLayout dFoot = makeRow();
+        mDrIpBtn = makeBtn("Показать IP", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> {
             mShowIp = !mShowIp;
             renderSpecData();
         });
-        TextView spnBtn = makeChipBtn("Спавн", COL_TEXT, COL_CARD, COL_BORDER, v -> sendPidAct("spawn"));
-        dFoot.addView(mDrIpBtn, new LinearLayout.LayoutParams(0, -2, 1f));
-        View spc = new View(mActivity);
-        dFoot.addView(spc, new LinearLayout.LayoutParams(dp(4), 1));
-        dFoot.addView(spnBtn, new LinearLayout.LayoutParams(0, -2, 1f));
-        addMargin(mSpDrawer, dFoot, 0, 6, 0, 0);
+        TextView spnBtn = makeBtn("Спавн", COL_TEXT, COL_CARD, COL_BORDER, v -> sendPidAct("spawn"));
+        dFoot.addView(mDrIpBtn, weightLp(1f, dp(30), 0, 3));
+        dFoot.addView(spnBtn, weightLp(1f, dp(30), 3, 0));
+        mSpDrawer.addView(dFoot, rowLp(7, 0));
 
-        FrameLayout.LayoutParams drLp = new FrameLayout.LayoutParams(dp(224), -1, Gravity.END);
-        drLp.setMargins(0, dp(46), dp(8), dp(54));
+        FrameLayout.LayoutParams drLp = new FrameLayout.LayoutParams(dp(236), -1, Gravity.END);
+        drLp.setMargins(0, dp(48), dp(10), dp(54));
         mSpecView.addView(mSpDrawer, drLp);
 
-        // Collapsible /a Admin Chat Popover (CLOSED by default!)
+        // Collapsible /a Admin Chat Popover
         mSpChatPop = new LinearLayout(mActivity);
         mSpChatPop.setOrientation(LinearLayout.VERTICAL);
-        mSpChatPop.setPadding(dp(9), dp(8), dp(9), dp(8));
+        mSpChatPop.setPadding(dp(10), dp(8), dp(10), dp(8));
         mSpChatPop.setBackground(roundRect(COL_GLASS_SOLID, 12, COL_BORDER, 1));
         mSpChatPop.setVisibility(View.GONE);
         mSpChatPop.setClickable(true);
 
-        LinearLayout cHead = new LinearLayout(mActivity);
-        cHead.setGravity(Gravity.CENTER_VERTICAL);
-        cHead.addView(makeText("АДМИН-ЧАТ (/a)", 9f, COL_GREEN_TXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        cHead.addView(makeIconBtn(R.drawable.gc_adm_ic_close, COL_MUTED, 20, v -> mSpChatPop.setVisibility(View.GONE)));
-        mSpChatPop.addView(cHead);
+        LinearLayout cHead = makeRow();
+        cHead.addView(makeText("АДМИН-ЧАТ (/a)", 9f, COL_GREEN_TXT, true), weightLp(1f, -2, 0, 0));
+        cHead.addView(makeIconBtn(R.drawable.gc_adm_ic_close, COL_MUTED, 12, v -> mSpChatPop.setVisibility(View.GONE)), fixedLp(24, 24, 0, 0));
+        mSpChatPop.addView(cHead, rowLp(0, 4));
 
         mAChatScroll = new ScrollView(mActivity);
         mAChatList = new LinearLayout(mActivity);
         mAChatList.setOrientation(LinearLayout.VERTICAL);
         mAChatScroll.addView(mAChatList);
         LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(-1, dp(96));
-        csLp.setMargins(0, dp(4), 0, dp(5));
+        csLp.bottomMargin = dp(6);
         mSpChatPop.addView(mAChatScroll, csLp);
 
-        LinearLayout cRow = new LinearLayout(mActivity);
-        cRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout cRow = makeRow();
         mAChatInput = makeInput("Сообщение в /a...");
         mAChatInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        mAChatInput.setOnEditorActionListener((tv, id, ev) -> {
-            sendAChat();
-            return true;
-        });
-        cRow.addView(mAChatInput, new LinearLayout.LayoutParams(0, dp(32), 1f));
-        View sendBtn = makeIconBtn(R.drawable.gc_adm_ic_send, Color.parseColor("#052010"), 32, v -> sendAChat());
+        mAChatInput.setOnEditorActionListener((tv, id, ev) -> { sendAChat(); return true; });
+        cRow.addView(mAChatInput, weightLp(1f, dp(32), 0, 5));
+        View sendBtn = makeIconBtn(R.drawable.gc_adm_ic_send, Color.parseColor("#052010"), 14, v -> sendAChat());
         sendBtn.setBackground(roundRect(COL_GREEN, 8, 0, 0));
-        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(32), dp(32));
-        sbLp.leftMargin = dp(5);
-        cRow.addView(sendBtn, sbLp);
-        mSpChatPop.addView(cRow);
+        cRow.addView(sendBtn, fixedLp(32, 32, 0, 0));
+        mSpChatPop.addView(cRow, rowLp(0, 0));
 
-        FrameLayout.LayoutParams cpLp = new FrameLayout.LayoutParams(dp(300), -2, Gravity.START | Gravity.BOTTOM);
-        cpLp.setMargins(dp(8), 0, 0, dp(54));
+        FrameLayout.LayoutParams cpLp = new FrameLayout.LayoutParams(dp(308), -2, Gravity.START | Gravity.BOTTOM);
+        cpLp.setMargins(dp(10), 0, 0, dp(54));
         mSpecView.addView(mSpChatPop, cpLp);
     }
 
@@ -760,7 +685,7 @@ public class AdminOverlayManager {
             TextView tv = makeText("[A] " + line.optString("who", "") + ": " + line.optString("txt", ""),
                     9.5f, Color.parseColor("#C5F5DA"), false);
             tv.setPadding(0, dp(2), 0, dp(2));
-            mAChatList.addView(tv);
+            mAChatList.addView(tv, new LinearLayout.LayoutParams(-1, -2));
         }
         mAChatScroll.post(() -> mAChatScroll.fullScroll(View.FOCUS_DOWN));
     }
@@ -801,67 +726,70 @@ public class AdminOverlayManager {
 
     private void renderReportsPanel() {
         mPanelHeader.removeAllViews();
-        addHeaderBrand(mPanelHeader, "Репорты и обращения");
-        addMargin(mPanelHeader, makePill("В очереди: " + mRepOpen, COL_RED_TXT, COL_RED_DIM, COL_RED), 8, 0, 0, 0);
-        addMargin(mPanelHeader, makePill("В работе: " + mRepWork, COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER), 5, 0, 0, 0);
-        addMargin(mPanelHeader, makePill("Закрыто: " + mRepDone, COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G), 5, 0, 0, 0);
-        mPanelHeader.addView(new View(mActivity), new LinearLayout.LayoutParams(0, 1, 1f));
-        mPanelHeader.addView(makeChipBtn("Состав (" + mRepStaff.length() + ")", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> openStaffModal()));
-        addMargin(mPanelHeader, makeIconBtn(R.drawable.gc_adm_ic_next, COL_TEXT, 26, v -> sendRepRefresh(mRepFilter)), 6, 0, 0, 0);
+        addHeaderBrand(mPanelHeader, "Репорты");
+        mPanelHeader.addView(makePill("Очередь: " + mRepOpen, COL_RED_TXT, COL_RED_DIM, COL_RED), wrapLp(8, 0));
+        mPanelHeader.addView(makePill("В работе: " + mRepWork, COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER), wrapLp(5, 0));
+        mPanelHeader.addView(makePill("Закрыто: " + mRepDone, COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G), wrapLp(5, 0));
+        mPanelHeader.addView(new View(mActivity), weightLp(1f, 1, 0, 0));
+        mPanelHeader.addView(makeBtn("Состав (" + mRepStaff.length() + ")", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> openStaffModal()), wrapHLp(dp(28), 0, 6));
+        View refBtn = makeIconBtn(R.drawable.gc_adm_ic_next, COL_TEXT, 14, v -> sendRepRefresh(mRepFilter));
+        refBtn.setBackground(roundRect(COL_CARD, 8, COL_BORDER, 1));
+        mPanelHeader.addView(refBtn, fixedLp(28, 28, 0, 6));
+        mPanelHeader.addView(makeHeaderCloseBtn());
 
         mPanelBody.removeAllViews();
         LinearLayout split = new LinearLayout(mActivity);
         split.setOrientation(LinearLayout.HORIZONTAL);
 
-        // Left Queue (42%)
+        // Left Queue (40%)
         LinearLayout left = new LinearLayout(mActivity);
         left.setOrientation(LinearLayout.VERTICAL);
 
         HorizontalScrollView fScroll = new HorizontalScrollView(mActivity);
         fScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout fRow = new LinearLayout(mActivity);
+        LinearLayout fRow = makeRow();
         fRow.setPadding(dp(8), dp(7), dp(8), dp(7));
         String[] fNames = {"Все", "Жалобы", "Вопросы", "В работе"};
         for (int i = 0; i < fNames.length; i++) {
             final int fi = i;
             boolean act = (mRepFilter == fi);
-            TextView b = makeChipBtn(fNames[i], act ? COL_GREEN_TXT : COL_MUTED,
+            TextView b = makeBtn(fNames[i], act ? COL_GREEN_TXT : COL_MUTED,
                     act ? COL_GREEN_DIM : COL_CARD, act ? COL_BORDER_G : COL_BORDER, v -> sendRepRefresh(fi));
-            addMargin(fRow, b, 0, 0, 5, 0);
+            fRow.addView(b, wrapHLp(dp(27), 0, 5));
         }
         fScroll.addView(fRow);
-        left.addView(fScroll);
+        left.addView(fScroll, new LinearLayout.LayoutParams(-1, -2));
 
         View fDiv = new View(mActivity);
-        fDiv.setBackgroundColor(Color.parseColor("#14FFFFFF"));
+        fDiv.setBackgroundColor(Color.parseColor("#16FFFFFF"));
         left.addView(fDiv, new LinearLayout.LayoutParams(-1, dp(1)));
 
         ScrollView qScroll = new ScrollView(mActivity);
         LinearLayout qList = new LinearLayout(mActivity);
         qList.setOrientation(LinearLayout.VERTICAL);
-        qList.setPadding(dp(7), dp(7), dp(7), dp(7));
+        qList.setPadding(dp(8), dp(8), dp(8), dp(8));
         if (mRepItems.length() == 0) {
-            qList.addView(makeText("Очередь пуста. Новые обращения появятся здесь.", 10.5f, COL_MUTED, false));
+            qList.addView(makeText("Очередь пуста. Новые обращения появятся здесь.", 10f, COL_MUTED, false));
         } else {
             for (int i = 0; i < mRepItems.length(); i++) {
                 JSONObject it = mRepItems.optJSONObject(i);
                 if (it == null) continue;
-                qList.addView(buildRepQueueCard(it));
+                qList.addView(buildRepQueueCard(it), rowLp(0, 6));
             }
         }
         qScroll.addView(qList);
         left.addView(qScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        split.addView(left, new LinearLayout.LayoutParams(0, -1, 0.43f));
+        split.addView(left, new LinearLayout.LayoutParams(0, -1, 0.40f));
 
         View vDiv = new View(mActivity);
-        vDiv.setBackgroundColor(Color.parseColor("#14FFFFFF"));
+        vDiv.setBackgroundColor(Color.parseColor("#16FFFFFF"));
         split.addView(vDiv, new LinearLayout.LayoutParams(dp(1), -1));
 
-        // Right Workspace (57%)
+        // Right Workspace (60%)
         LinearLayout right = new LinearLayout(mActivity);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setPadding(dp(11), dp(9), dp(11), dp(9));
+        right.setPadding(dp(12), dp(9), dp(12), dp(9));
         JSONObject sel = findRepById(mSelectedRepId);
         if (sel == null) {
             right.setGravity(Gravity.CENTER);
@@ -869,7 +797,7 @@ public class AdminOverlayManager {
         } else {
             buildRepDetail(right, sel);
         }
-        split.addView(right, new LinearLayout.LayoutParams(0, -1, 0.57f));
+        split.addView(right, new LinearLayout.LayoutParams(0, -1, 0.60f));
 
         mPanelBody.addView(split, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -884,7 +812,7 @@ public class AdminOverlayManager {
         LinearLayout card = new LinearLayout(mActivity);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setBackground(roundRect(selected ? COL_GREEN_DIM : COL_CARD, 9,
-                selected ? COL_BORDER_G : Color.parseColor("#14FFFFFF"), 1));
+                selected ? COL_BORDER_G : Color.parseColor("#16FFFFFF"), 1));
         card.setClickable(true);
         card.setOnClickListener(v -> {
             mSelectedRepId = rid;
@@ -899,25 +827,23 @@ public class AdminOverlayManager {
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setPadding(dp(8), dp(7), dp(8), dp(7));
 
-        LinearLayout top = new LinearLayout(mActivity);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(makeText("#" + rid + " " + it.optString("from", ""), 10f, COL_TEXT, true),
-                new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout top = makeRow();
+        TextView fromTv = makeText("#" + rid + " " + it.optString("from", ""), 9.8f, COL_TEXT, true);
+        fromTv.setSingleLine(true);
+        fromTv.setEllipsize(TextUtils.TruncateAt.END);
+        top.addView(fromTv, weightLp(1f, -2, 0, 4));
         if ("work".equals(status)) {
-            addMargin(top, makePill("В работе", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER), 0, 0, 4, 0);
+            top.addView(makePill("В работе", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER), wrapLp(0, 4));
         }
-        top.addView(makeText(it.optString("age", ""), 8.8f, COL_MUTED, false));
-        inner.addView(top);
+        top.addView(makeText(it.optString("age", ""), 8.5f, COL_MUTED, false), wrapLp(0, 0));
+        inner.addView(top, rowLp(0, 3));
 
-        TextView msg = makeText(it.optString("text", ""), 9.6f, Color.parseColor("#D7E4E0"), false);
+        TextView msg = makeText(it.optString("text", ""), 9.5f, Color.parseColor("#D7E4E0"), false);
         msg.setMaxLines(2);
         msg.setEllipsize(TextUtils.TruncateAt.END);
-        addMargin(inner, msg, 0, 3, 0, 0);
+        inner.addView(msg, new LinearLayout.LayoutParams(-1, -2));
 
         card.addView(inner, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(5);
-        card.setLayoutParams(lp);
         return card;
     }
 
@@ -926,27 +852,27 @@ public class AdminOverlayManager {
         final int pid = sel.optInt("pid", -1);
         String claimed = sel.optString("claimed", "");
 
-        // Top action strip
-        LinearLayout top = new LinearLayout(mActivity);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout meta = new LinearLayout(mActivity);
-        meta.setOrientation(LinearLayout.VERTICAL);
-        meta.addView(makeText("Тикет #" + rid + " · " + sel.optString("from", ""), 11.5f, COL_TEXT, true));
+        // Clean title line
+        TextView titleTv = makeText("Тикет #" + rid + " · " + sel.optString("from", ""), 11.5f, COL_TEXT, true);
+        titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        host.addView(titleTv, rowLp(0, 1));
         String sub = claimed.isEmpty() ? "Ожидает ответа · " + sel.optString("age", "") : "Ведёт: " + claimed;
-        meta.addView(makeText(sub, 9f, COL_MUTED, false));
-        top.addView(meta, new LinearLayout.LayoutParams(0, -2, 1f));
+        host.addView(makeText(sub, 9f, COL_MUTED, false), rowLp(0, 6));
 
-        addMargin(top, makeChipBtn("Взять", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> sendRepIdAct("rep_claim", rid)), 0, 0, 4, 0);
-        addMargin(top, makeChipBtn("/sp", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendSimpleOpen("spec", pid)), 0, 0, 4, 0);
-        addMargin(top, makeChipBtn("ТП", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendTargetAct("goto", pid)), 0, 0, 4, 0);
-        top.addView(makeChipBtn("Закрыть", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> sendRepIdAct("rep_close", rid)));
-        host.addView(top);
+        // Dedicated equal-width action strip (zero overlap!)
+        LinearLayout acts = makeRow();
+        acts.addView(makeBtn("Взять", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> sendRepIdAct("rep_claim", rid)), weightLp(1f, dp(29), 0, 4));
+        acts.addView(makeBtn("Слежка", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendSimpleOpen("spec", pid)), weightLp(1f, dp(29), 0, 4));
+        acts.addView(makeBtn("ТП", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendTargetAct("goto", pid)), weightLp(1f, dp(29), 0, 4));
+        acts.addView(makeBtn("Закрыть", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> sendRepIdAct("rep_close", rid)), weightLp(1f, dp(29), 0, 0));
+        host.addView(acts, rowLp(0, 6));
 
-        // Message history
+        // History
         ScrollView hScroll = new ScrollView(mActivity);
         LinearLayout hList = new LinearLayout(mActivity);
         hList.setOrientation(LinearLayout.VERTICAL);
-        hList.setPadding(dp(2), dp(6), dp(2), dp(6));
+        hList.setPadding(dp(2), dp(4), dp(2), dp(4));
         JSONArray hist = sel.optJSONArray("hist");
         if (hist != null) {
             for (int i = 0; i < hist.length(); i++) {
@@ -955,83 +881,75 @@ public class AdminOverlayManager {
                 boolean isIn = m.optInt("in", 1) != 0;
                 LinearLayout bWrap = new LinearLayout(mActivity);
                 bWrap.setGravity(isIn ? Gravity.START : Gravity.END);
-                TextView bubble = makeText(m.optString("who", "") + ": " + m.optString("txt", ""),
-                        9.8f, COL_TEXT, false);
+                TextView bubble = makeText(m.optString("who", "") + ": " + m.optString("txt", ""), 9.8f, COL_TEXT, false);
                 bubble.setPadding(dp(9), dp(6), dp(9), dp(6));
                 bubble.setBackground(roundRect(isIn ? COL_CARD : COL_GREEN_DIM, 9,
                         isIn ? COL_BORDER : COL_BORDER_G, 1));
-                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
-                blp.bottomMargin = dp(4);
-                bWrap.addView(bubble, blp);
-                hList.addView(bWrap, new LinearLayout.LayoutParams(-1, -2));
+                bWrap.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
+                hList.addView(bWrap, rowLp(0, 4));
             }
         }
         hScroll.addView(hList);
         LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        hsLp.setMargins(0, dp(5), 0, dp(5));
+        hsLp.bottomMargin = dp(6);
         host.addView(hScroll, hsLp);
         hScroll.post(() -> hScroll.fullScroll(View.FOCUS_DOWN));
 
-        // Reply input
-        LinearLayout rRow = new LinearLayout(mActivity);
-        rRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Reply input row
+        LinearLayout rRow = makeRow();
         final EditText replyInp = makeInput("Введите ответ игроку...");
-        rRow.addView(replyInp, new LinearLayout.LayoutParams(0, dp(34), 1f));
-        TextView sendBtn = makeChipBtn("Отправить", Color.parseColor("#052010"), COL_GREEN, 0, v -> {
+        rRow.addView(replyInp, weightLp(1f, dp(34), 0, 6));
+        rRow.addView(makeBtn("Отправить", Color.parseColor("#052010"), COL_GREEN, 0, v -> {
             String txt = replyInp.getText().toString().trim();
             if (txt.isEmpty()) return;
             sendRepReply(rid, txt);
             replyInp.setText("");
-        });
-        addMargin(rRow, sendBtn, 6, 0, 0, 0);
-        host.addView(rRow);
+        }), wrapHLp(dp(34), 0, 0));
+        host.addView(rRow, rowLp(0, 6));
 
-        // Neutral categorized templates
-        LinearLayout catRow = new LinearLayout(mActivity);
-        catRow.setGravity(Gravity.CENTER_VERTICAL);
-        addMargin(catRow, makeText("ШАБЛОНЫ:", 8.5f, COL_GREEN_TXT, true), 0, 0, 6, 0);
-        for (int c = 0; c < REP_TEMPLATE_CATS[0].length; c++) {
+        // Categories + neutral templates
+        LinearLayout catRow = makeRow();
+        catRow.addView(makeText("ШАБЛОНЫ:", 8.5f, COL_GREEN_TXT, true), wrapLp(0, 6));
+        for (int c = 0; c < REP_TEMPLATE_CATS.length; c++) {
             final int ci = c;
             boolean act = (mTplCat == ci);
-            addMargin(catRow, makeChipBtn(REP_TEMPLATE_CATS[0][c], act ? COL_GREEN_TXT : COL_MUTED,
+            catRow.addView(makeBtn(REP_TEMPLATE_CATS[c], act ? COL_GREEN_TXT : COL_MUTED,
                     act ? COL_GREEN_DIM : COL_CARD, act ? COL_BORDER_G : COL_BORDER, v -> {
                         mTplCat = ci;
                         renderReportsPanel();
-                    }), 0, 0, 4, 0);
+                    }), wrapHLp(dp(25), 0, 4));
         }
-        addMargin(host, catRow, 0, 6, 0, 4);
+        host.addView(catRow, rowLp(0, 4));
 
         HorizontalScrollView tScroll = new HorizontalScrollView(mActivity);
         tScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout tRow = new LinearLayout(mActivity);
+        LinearLayout tRow = makeRow();
         for (String tpl : REP_TEMPLATES[mTplCat]) {
             String shortLbl = tpl.length() > 30 ? tpl.substring(0, 29) + "…" : tpl;
-            TextView chip = makeChipBtn(shortLbl, COL_TEXT, COL_CARD, COL_BORDER, v -> replyInp.setText(tpl));
-            addMargin(tRow, chip, 0, 0, 5, 0);
+            tRow.addView(makeBtn(shortLbl, COL_TEXT, COL_CARD, COL_BORDER, v -> replyInp.setText(tpl)), wrapHLp(dp(27), 0, 5));
         }
         tScroll.addView(tRow);
-        host.addView(tScroll);
+        host.addView(tScroll, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void openStaffModal() {
-        LinearLayout box = openModalBox("СОСТАВ ОНЛАЙН", 360);
+        LinearLayout box = openModalBox("СОСТАВ ОНЛАЙН", 380);
         if (mRepStaff.length() == 0) {
-            box.addView(makeText("Нет активных администраторов.", 10.5f, COL_MUTED, false));
+            box.addView(makeText("Нет активных администраторов.", 10.5f, COL_MUTED, false), rowLp(0, 4));
         } else {
             for (int i = 0; i < mRepStaff.length(); i++) {
                 JSONObject s = mRepStaff.optJSONObject(i);
                 if (s == null) continue;
-                LinearLayout row = new LinearLayout(mActivity);
-                row.setPadding(dp(8), dp(6), dp(8), dp(6));
+                LinearLayout row = makeRow();
+                row.setPadding(dp(9), dp(7), dp(9), dp(7));
                 row.setBackground(roundRect(COL_CARD, 8, COL_BORDER, 1));
-                row.addView(makeText("[" + s.optInt("id", 0) + "] " + s.optString("nick", ""), 10.5f, COL_TEXT, true),
-                        new LinearLayout.LayoutParams(0, -2, 1f));
-                addMargin(row, makePill("Ур. " + s.optInt("rank", 1), COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G), 0, 0, 5, 0);
-                row.addView(makeText(s.optString("status", "В игре"), 9.5f, COL_MUTED, false));
-                addMargin(box, row, 0, 0, 0, 4);
+                row.addView(makeText("[" + s.optInt("id", 0) + "] " + s.optString("nick", ""), 10f, COL_TEXT, true), weightLp(1f, -2, 0, 6));
+                row.addView(makePill("Ур. " + s.optInt("rank", 1), COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G), wrapLp(0, 6));
+                row.addView(makeText(s.optString("status", "В игре"), 9.2f, COL_MUTED, false), wrapLp(0, 0));
+                box.addView(row, rowLp(0, 4));
             }
         }
-        addMargin(box, makeChipBtn("Закрыть", COL_TEXT, COL_CARD, COL_BORDER, v -> closeModal()), 0, 6, 0, 0);
+        box.addView(makeBtn("Закрыть", COL_TEXT, COL_CARD, COL_BORDER, v -> closeModal()), rowHeightLp(dp(32), 6, 0));
     }
 
     // ==================== /apanel 6-TAB ADMIN PANEL ====================
@@ -1039,20 +957,21 @@ public class AdminOverlayManager {
     private void renderApanel() {
         mPanelHeader.removeAllViews();
         addHeaderBrand(mPanelHeader, "Панель администратора");
-        addMargin(mPanelHeader, makePill("Онлайн: " + mApOnline + " / " + mApMaxPlayers, COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G), 8, 0, 0, 0);
-        addMargin(mPanelHeader, makePill("PayDay: x" + mApBonus, COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER), 5, 0, 0, 0);
-        mPanelHeader.addView(new View(mActivity), new LinearLayout.LayoutParams(0, 1, 1f));
-        mPanelHeader.addView(makePill("Доступ: Ур. " + mMyRank, COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE));
+        mPanelHeader.addView(makePill("Онлайн: " + mApOnline + "/" + mApMaxPlayers, COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G), wrapLp(8, 0));
+        mPanelHeader.addView(makePill("PayDay x" + mApBonus, COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER), wrapLp(5, 0));
+        mPanelHeader.addView(new View(mActivity), weightLp(1f, 1, 0, 0));
+        mPanelHeader.addView(makePill("Ур. " + mMyRank, COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE), wrapLp(0, 8));
+        mPanelHeader.addView(makeHeaderCloseBtn());
 
         mPanelBody.removeAllViews();
         LinearLayout shell = new LinearLayout(mActivity);
         shell.setOrientation(LinearLayout.HORIZONTAL);
 
-        // Left Nav Rail with crisp vector icons
+        // Left Nav Rail
         ScrollView navScroll = new ScrollView(mActivity);
         LinearLayout nav = new LinearLayout(mActivity);
         nav.setOrientation(LinearLayout.VERTICAL);
-        nav.setPadding(dp(7), dp(8), dp(7), dp(8));
+        nav.setPadding(dp(8), dp(8), dp(8), dp(8));
 
         String[] tNames = {"Игроки", "Наказания", "Транспорт", "Фракции", "Телепорты", "Сервер и мир"};
         int[] tIcons = {
@@ -1062,35 +981,29 @@ public class AdminOverlayManager {
         for (int i = 0; i < tNames.length; i++) {
             final int ti = i;
             boolean act = (mApTab == ti);
-            LinearLayout tab = new LinearLayout(mActivity);
-            tab.setOrientation(LinearLayout.HORIZONTAL);
-            tab.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout tab = makeRow();
             tab.setPadding(dp(9), dp(8), dp(9), dp(8));
             tab.setBackground(act ? roundRect(COL_GREEN_DIM, 9, COL_BORDER_G, 1) : null);
             tab.setClickable(true);
-            tab.setOnClickListener(v -> {
-                mApTab = ti;
-                renderApanel();
-            });
-            ImageView ic = makeIcon(tIcons[i], act ? COL_GREEN_TXT : COL_MUTED, 15);
-            tab.addView(ic);
-            addMargin(tab, makeText(tNames[i], 10.5f, act ? COL_GREEN_TXT : COL_MUTED, true), 7, 0, 0, 0);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = dp(3);
-            nav.addView(tab, lp);
+            tab.setOnClickListener(v -> { mApTab = ti; renderApanel(); });
+            tab.addView(makeIcon(tIcons[i], act ? COL_GREEN_TXT : COL_MUTED, 15), fixedLp(15, 15, 0, 7));
+            TextView lbl = makeText(tNames[i], 10.2f, act ? COL_GREEN_TXT : COL_MUTED, true);
+            lbl.setSingleLine(true);
+            tab.addView(lbl, weightLp(1f, -2, 0, 0));
+            nav.addView(tab, rowLp(0, 3));
         }
         navScroll.addView(nav);
-        shell.addView(navScroll, new LinearLayout.LayoutParams(dp(142), -1));
+        shell.addView(navScroll, new LinearLayout.LayoutParams(dp(146), -1));
 
         View vDiv = new View(mActivity);
-        vDiv.setBackgroundColor(Color.parseColor("#14FFFFFF"));
+        vDiv.setBackgroundColor(Color.parseColor("#16FFFFFF"));
         shell.addView(vDiv, new LinearLayout.LayoutParams(dp(1), -1));
 
-        // Right tab body
+        // Right Content
         ScrollView mainScroll = new ScrollView(mActivity);
         LinearLayout main = new LinearLayout(mActivity);
         main.setOrientation(LinearLayout.VERTICAL);
-        main.setPadding(dp(11), dp(10), dp(11), dp(10));
+        main.setPadding(dp(12), dp(10), dp(12), dp(12));
         switch (mApTab) {
             case 0: buildApPlayers(main); break;
             case 1: buildApPunish(main); break;
@@ -1106,17 +1019,16 @@ public class AdminOverlayManager {
     }
 
     private void buildApPlayers(LinearLayout main) {
-        LinearLayout sRow = new LinearLayout(mActivity);
-        sRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout sRow = makeRow();
         final EditText search = makeInput("Поиск по нику или ID...");
         search.setText(mApPlayerQuery);
-        sRow.addView(search, new LinearLayout.LayoutParams(0, dp(34), 1f));
-        addMargin(sRow, makeChipBtn("Обновить", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendSimpleOpen("apanel", -1)), 6, 0, 0, 0);
-        main.addView(sRow);
+        sRow.addView(search, weightLp(1f, dp(34), 0, 6));
+        sRow.addView(makeBtn("Обновить", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendSimpleOpen("apanel", -1)), wrapHLp(dp(34), 0, 0));
+        main.addView(sRow, rowLp(0, 8));
 
         final LinearLayout list = new LinearLayout(mActivity);
         list.setOrientation(LinearLayout.VERTICAL);
-        addMargin(main, list, 0, 7, 0, 0);
+        main.addView(list, new LinearLayout.LayoutParams(-1, -2));
         fillApPlayers(list, mApPlayerQuery);
 
         search.addTextChangedListener(new TextWatcher() {
@@ -1141,224 +1053,233 @@ public class AdminOverlayManager {
             if (!q.isEmpty() && !nick.toLowerCase(Locale.ROOT).contains(q) && !String.valueOf(pid).equals(q)) continue;
             shown++;
 
-            LinearLayout row = new LinearLayout(mActivity);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(9), dp(7), dp(9), dp(7));
+            LinearLayout row = makeRow();
+            row.setPadding(dp(10), dp(7), dp(10), dp(7));
             row.setBackground(roundRect(COL_CARD, 9, COL_BORDER, 1));
 
             LinearLayout info = new LinearLayout(mActivity);
             info.setOrientation(LinearLayout.VERTICAL);
-            info.addView(makeText("[" + pid + "] " + nick, 10.5f, COL_TEXT, true));
-            info.addView(makeText("Ур. " + p.optInt("lvl", 1) + " · HP " + p.optInt("hp", 0)
-                    + " · " + p.optInt("ping", 0) + " ms · " + p.optString("veh", "Пешком"),
-                    9f, COL_MUTED, false));
-            row.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView nTv = makeText("[" + pid + "] " + nick, 10.5f, COL_TEXT, true);
+            nTv.setSingleLine(true);
+            nTv.setEllipsize(TextUtils.TruncateAt.END);
+            info.addView(nTv);
+            TextView mTv = makeText("Ур. " + p.optInt("lvl", 1) + " · HP " + p.optInt("hp", 0)
+                    + " · " + p.optInt("ping", 0) + " ms · " + p.optString("veh", "Пешком"), 9f, COL_MUTED, false);
+            mTv.setSingleLine(true);
+            mTv.setEllipsize(TextUtils.TruncateAt.END);
+            info.addView(mTv);
+            row.addView(info, weightLp(1f, -2, 0, 8));
 
-            addMargin(row, makeChipBtn("/sp", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendSimpleOpen("spec", pid)), 0, 0, 4, 0);
-            addMargin(row, makeChipBtn("ТП", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendTargetAct("goto", pid)), 0, 0, 4, 0);
-            addMargin(row, makeChipBtn("ДМГ", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> openPunishModal("jail", pid, nick)), 0, 0, 4, 0);
-            row.addView(makeChipBtn("Бан", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("ban", pid, nick)));
+            row.addView(makeBtn("/sp", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendSimpleOpen("spec", pid)), fixedLp(46, 28, 0, 4));
+            row.addView(makeBtn("ТП", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendTargetAct("goto", pid)), fixedLp(42, 28, 0, 4));
+            row.addView(makeBtn("ДМГ", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> openPunishModal("jail", pid, nick)), fixedLp(48, 28, 0, 4));
+            row.addView(makeBtn("Бан", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openPunishModal("ban", pid, nick)), fixedLp(46, 28, 0, 0));
 
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = dp(4);
-            list.addView(row, lp);
+            list.addView(row, rowLp(0, 5));
         }
         if (shown == 0) list.addView(makeText("Игроки не найдены.", 10.5f, COL_MUTED, false));
     }
 
     private void buildApPunish(LinearLayout main) {
-        LinearLayout stats = new LinearLayout(mActivity);
-        stats.setOrientation(LinearLayout.HORIZONTAL);
-        stats.addView(makeStatBox("Варнов", String.valueOf(mApWarnsTot)), new LinearLayout.LayoutParams(0, -2, 1f));
-        View b2 = makeStatBox("Банов", String.valueOf(mApBansTot));
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, -2, 1f); l2.leftMargin = dp(5);
-        stats.addView(b2, l2);
-        View b3 = makeStatBox("Мутов", String.valueOf(mApMutesAct));
-        LinearLayout.LayoutParams l3 = new LinearLayout.LayoutParams(0, -2, 1f); l3.leftMargin = dp(5);
-        stats.addView(b3, l3);
-        View b4 = makeStatBox("Деморган", String.valueOf(mApJailsAct));
-        LinearLayout.LayoutParams l4 = new LinearLayout.LayoutParams(0, -2, 1f); l4.leftMargin = dp(5);
-        stats.addView(b4, l4);
-        main.addView(stats);
+        // 4 equal-weight stat tiles
+        LinearLayout stats = makeRow();
+        stats.addView(makeStatBox("Варны", String.valueOf(mApWarnsTot)), weightLp(1f, -2, 0, 4));
+        stats.addView(makeStatBox("Баны", String.valueOf(mApBansTot)), weightLp(1f, -2, 0, 4));
+        stats.addView(makeStatBox("Муты", String.valueOf(mApMutesAct)), weightLp(1f, -2, 0, 4));
+        stats.addView(makeStatBox("Деморган", String.valueOf(mApJailsAct)), weightLp(1f, -2, 0, 0));
+        main.addView(stats, rowLp(0, 8));
 
-        // Offline unpunish bar
-        LinearLayout off = new LinearLayout(mActivity);
-        off.setGravity(Gravity.CENTER_VERTICAL);
-        final EditText nickInp = makeInput("Никнейм для снятия...");
-        off.addView(nickInp, new LinearLayout.LayoutParams(0, dp(34), 1f));
-        addMargin(off, makeChipBtn("Снять бан", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendOfflineUnpunish("unban", nickInp.getText().toString().trim())), 5, 0, 4, 0);
-        addMargin(off, makeChipBtn("Снять варн", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> sendOfflineUnpunish("unwarn", nickInp.getText().toString().trim())), 0, 0, 4, 0);
-        off.addView(makeChipBtn("Снять мут", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendOfflineUnpunish("unmute", nickInp.getText().toString().trim())));
-        addMargin(main, off, 0, 8, 0, 8);
+        // Clean 2-row offline unpunish card (no button overflow!)
+        LinearLayout offCard = new LinearLayout(mActivity);
+        offCard.setOrientation(LinearLayout.VERTICAL);
+        offCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+        offCard.setBackground(roundRect(COL_CARD, 9, COL_BORDER, 1));
+        offCard.addView(makeText("СНЯТЬ НАКАЗАНИЕ ПО НИКНЕЙМУ", 8.5f, COL_GREEN_TXT, true), rowLp(0, 5));
+        final EditText nickInp = makeInput("Введите никнейм игрока...");
+        offCard.addView(nickInp, rowHeightLp(dp(34), 0, 5));
+        LinearLayout offBtns = makeRow();
+        offBtns.addView(makeBtn("Снять бан", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> sendOfflineUnpunish("unban", nickInp.getText().toString().trim())), weightLp(1f, dp(30), 0, 4));
+        offBtns.addView(makeBtn("Снять варн", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> sendOfflineUnpunish("unwarn", nickInp.getText().toString().trim())), weightLp(1f, dp(30), 0, 4));
+        offBtns.addView(makeBtn("Снять мут", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendOfflineUnpunish("unmute", nickInp.getText().toString().trim())), weightLp(1f, dp(30), 0, 4));
+        offBtns.addView(makeBtn("Снять джаил", COL_TEXT, COL_CARD, COL_BORDER, v -> sendOfflineUnpunish("unjail", nickInp.getText().toString().trim())), weightLp(1f, dp(30), 0, 0));
+        offCard.addView(offBtns, new LinearLayout.LayoutParams(-1, -2));
+        main.addView(offCard, rowLp(0, 10));
 
-        main.addView(makeText("ЖУРНАЛ НАКАЗАНИЙ", 9f, COL_GREEN_TXT, true));
-        if (mApPunish.length() == 0) {
-            addMargin(main, makeText("Записей пока нет.", 10f, COL_MUTED, false), 0, 4, 0, 0);
+        // SECTION 1: LIVE ACTIVE PUNISHMENTS ONLY (real DB rows — releasing removes the row immediately!)
+        main.addView(makeText("АКТИВНЫЕ НАКАЗАНИЯ", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
+        if (mApActivePunish.length() == 0) {
+            main.addView(makeText("Активных наказаний сейчас нет.", 9.8f, COL_MUTED, false), rowLp(0, 10));
+        } else {
+            for (int i = 0; i < mApActivePunish.length(); i++) {
+                JSONObject it = mApActivePunish.optJSONObject(i);
+                if (it == null) continue;
+                final String kind = it.optString("kind", "");
+                final String tgt = it.optString("target", "");
+                String badge = kind.toUpperCase(Locale.ROOT);
+                int bCol = COL_AMBER_TXT, bBg = COL_AMBER_DIM, bSt = COL_AMBER;
+                if ("ban".equals(kind)) { badge = "БАН"; bCol = COL_RED_TXT; bBg = COL_RED_DIM; bSt = COL_RED; }
+                else if ("jail".equals(kind)) { badge = "ДМГ"; }
+                else if ("mute".equals(kind)) { badge = "МУТ"; bCol = COL_BLUE_TXT; bBg = COL_BLUE_DIM; bSt = COL_BLUE; }
+                else if ("warn".equals(kind)) { badge = "ВАРН"; bCol = COL_RED_TXT; bBg = COL_RED_DIM; bSt = COL_RED; }
+
+                LinearLayout row = makeRow();
+                row.setPadding(dp(9), dp(7), dp(9), dp(7));
+                row.setBackground(roundRect(COL_CARD, 8, COL_BORDER, 1));
+                row.addView(makePill(badge, bCol, bBg, bSt), fixedLp(52, 22, 0, 8));
+                LinearLayout mid = new LinearLayout(mActivity);
+                mid.setOrientation(LinearLayout.VERTICAL);
+                mid.addView(makeText(tgt, 10f, COL_TEXT, true));
+                mid.addView(makeText(it.optString("detail", ""), 8.8f, COL_MUTED, false));
+                row.addView(mid, weightLp(1f, -2, 0, 6));
+                row.addView(makeBtn("Снять", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G,
+                        v -> sendOfflineUnpunish("un" + kind, tgt)), fixedLp(64, 28, 0, 0));
+                main.addView(row, rowLp(0, 4));
+            }
+            main.addView(new View(mActivity), new LinearLayout.LayoutParams(1, dp(8)));
+        }
+
+        // SECTION 2: READ-ONLY AUDIT HISTORY (NO stale "Снять" button!)
+        main.addView(makeText("ИСТОРИЯ ДЕЙСТВИЙ (ТОЛЬКО ЧТЕНИЕ)", 9f, COL_MUTED, true), rowLp(0, 5));
+        if (mApPunishLog.length() == 0) {
+            main.addView(makeText("Записей пока нет.", 9.8f, COL_MUTED, false));
             return;
         }
-        for (int i = 0; i < mApPunish.length(); i++) {
-            JSONObject it = mApPunish.optJSONObject(i);
+        for (int i = 0; i < mApPunishLog.length(); i++) {
+            JSONObject it = mApPunishLog.optJSONObject(i);
             if (it == null) continue;
-            final String act = it.optString("action", "");
-            final String tgt = it.optString("target", "");
-            LinearLayout row = new LinearLayout(mActivity);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(8), dp(6), dp(8), dp(6));
-            row.setBackground(roundRect(COL_CARD, 8, COL_BORDER, 1));
-            row.addView(makeText(act.toUpperCase(Locale.ROOT), 9f, COL_AMBER_TXT, true), new LinearLayout.LayoutParams(dp(64), -2));
-            row.addView(makeText(tgt + " ← " + it.optString("actor", ""), 9.8f, COL_TEXT, false),
-                    new LinearLayout.LayoutParams(0, -2, 1f));
-            addMargin(row, makeText(it.optString("age", ""), 8.8f, COL_MUTED, false), 0, 0, 6, 0);
-            if ("ban".equals(act) || "warn".equals(act) || "mute".equals(act) || "jail".equals(act)) {
-                row.addView(makeChipBtn("Снять", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G,
-                        v -> sendOfflineUnpunish("un" + act, tgt)));
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(4);
-            main.addView(row, lp);
+            LinearLayout row = makeRow();
+            row.setPadding(dp(9), dp(6), dp(9), dp(6));
+            row.setBackground(roundRect(Color.parseColor("#0BFFFFFF"), 8, Color.parseColor("#14FFFFFF"), 1));
+            row.addView(makeText(it.optString("action", "").toUpperCase(Locale.ROOT), 8.8f, COL_AMBER_TXT, true), fixedLp(68, -2, 0, 6));
+            TextView mid = makeText(it.optString("target", "") + " ← " + it.optString("actor", ""), 9.5f, COL_TEXT, false);
+            mid.setSingleLine(true);
+            mid.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(mid, weightLp(1f, -2, 0, 6));
+            row.addView(makeText(it.optString("age", ""), 8.5f, COL_MUTED, false), wrapLp(0, 0));
+            main.addView(row, rowLp(0, 3));
         }
     }
 
     private void buildApVehicles(LinearLayout main) {
-        LinearLayout spRow = new LinearLayout(mActivity);
-        spRow.setGravity(Gravity.CENTER_VERTICAL);
-        final EditText modelInp = makeInput("ID модели (400-611), напр. 560");
+        LinearLayout spRow = makeRow();
+        final EditText modelInp = makeInput("ID модели (400-611), напр. 596");
         modelInp.setInputType(InputType.TYPE_CLASS_NUMBER);
-        spRow.addView(modelInp, new LinearLayout.LayoutParams(0, dp(34), 1f));
-        addMargin(spRow, makeChipBtn("Создать авто", Color.parseColor("#052010"), COL_GREEN, 0, v -> {
-            int m = parseIntSafe(modelInp.getText().toString().trim(), 560);
-            sendVehSpawn(m);
-        }), 6, 0, 0, 0);
-        main.addView(spRow);
+        spRow.addView(modelInp, weightLp(1f, dp(34), 0, 6));
+        spRow.addView(makeBtn("Создать авто", Color.parseColor("#052010"), COL_GREEN, 0, v ->
+                sendVehSpawn(parseIntSafe(modelInp.getText().toString().trim(), 596))), wrapHLp(dp(34), 0, 0));
+        main.addView(spRow, rowLp(0, 9));
 
-        addMargin(main, makeText("БЫСТРЫЙ СПАВН", 9f, COL_GREEN_TXT, true), 0, 9, 0, 4);
-        LinearLayout g1 = new LinearLayout(mActivity);
-        LinearLayout g2 = new LinearLayout(mActivity);
-        for (int i = 0; i < VEH_PRESETS.length; i++) {
-            final int model = Integer.parseInt(VEH_PRESETS[i][1]);
-            View btn = makeChipBtn(VEH_PRESETS[i][0] + " (" + model + ")", COL_TEXT, COL_CARD, COL_BORDER, v -> sendVehSpawn(model));
-            LinearLayout row = (i < 4) ? g1 : g2;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.rightMargin = dp(4);
-            row.addView(btn, lp);
+        main.addView(makeText("РЕАЛЬНЫЙ АВТОПАРК ATRIUM (ПРОВЕРЕНО ПО CARS.IMG)", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
+        for (int i = 0; i < VEH_PRESETS.length; i += 2) {
+            LinearLayout r = makeRow();
+            for (int j = 0; j < 2 && i + j < VEH_PRESETS.length; j++) {
+                final int model = Integer.parseInt(VEH_PRESETS[i + j][1]);
+                String label = VEH_PRESETS[i + j][0] + " · " + model;
+                r.addView(makeBtn(label, COL_TEXT, COL_CARD, COL_BORDER, v -> sendVehSpawn(model)),
+                        weightLp(1f, dp(34), 0, j == 0 ? 5 : 0));
+            }
+            main.addView(r, rowLp(0, 5));
         }
-        main.addView(g1);
-        addMargin(main, g2, 0, 5, 0, 0);
+        main.addView(makeText("Отсутствуют в кэше (не спавнить): 481, 505, 531, 532, 544, 584, 604", 8.5f, COL_MUTED, false), rowLp(2, 10));
 
-        addMargin(main, makeText("УПРАВЛЕНИЕ ТРАНСПОРТОМ", 9f, COL_GREEN_TXT, true), 0, 10, 0, 5);
-        LinearLayout ops = new LinearLayout(mActivity);
-        ops.setOrientation(LinearLayout.HORIZONTAL);
-        String[][] opDefs = {
-                {"Починить", "fix"}, {"Топливо", "fuel"}, {"Флип", "flip"},
-                {"Удалить", "del"}, {"Респавн пустых", "respawn_all"}
-        };
-        for (int i = 0; i < opDefs.length; i++) {
-            final String op = opDefs[i][1];
-            boolean danger = "del".equals(op);
-            View b = makeChipBtn(opDefs[i][0], danger ? COL_RED_TXT : COL_TEXT,
-                    danger ? COL_RED_DIM : COL_CARD, danger ? COL_RED : COL_BORDER, v -> sendVehOp(op));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            if (i < opDefs.length - 1) lp.rightMargin = dp(4);
-            ops.addView(b, lp);
-        }
-        main.addView(ops);
+        main.addView(makeText("УПРАВЛЕНИЕ ТРАНСПОРТОМ", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
+        LinearLayout ops1 = makeRow();
+        ops1.addView(makeBtn("Починить", COL_TEXT, COL_CARD, COL_BORDER, v -> sendVehOp("fix")), weightLp(1f, dp(32), 0, 5));
+        ops1.addView(makeBtn("Топливо", COL_TEXT, COL_CARD, COL_BORDER, v -> sendVehOp("fuel")), weightLp(1f, dp(32), 0, 5));
+        ops1.addView(makeBtn("Флип", COL_TEXT, COL_CARD, COL_BORDER, v -> sendVehOp("flip")), weightLp(1f, dp(32), 0, 0));
+        main.addView(ops1, rowLp(0, 5));
+
+        LinearLayout ops2 = makeRow();
+        ops2.addView(makeBtn("Удалить текущее", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> sendVehOp("del")), weightLp(1f, dp(32), 0, 5));
+        ops2.addView(makeBtn("Респавн пустых", COL_AMBER_TXT, COL_AMBER_DIM, COL_AMBER, v -> sendVehOp("respawn_all")), weightLp(1f, dp(32), 0, 0));
+        main.addView(ops2, rowLp(0, 0));
     }
 
     private void buildApFactions(LinearLayout main) {
-        main.addView(makeText("МНОЖИТЕЛЬ PAYDAY", 9f, COL_GREEN_TXT, true));
-        LinearLayout bRow = new LinearLayout(mActivity);
+        main.addView(makeText("МНОЖИТЕЛЬ PAYDAY", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
+        LinearLayout bRow = makeRow();
         for (int m = 1; m <= 3; m++) {
             final int mult = m;
             boolean act = (mApBonus == mult);
-            View btn = makeChipBtn("PayDay x" + mult, act ? Color.parseColor("#052010") : COL_TEXT,
-                    act ? COL_GREEN : COL_CARD, act ? 0 : COL_BORDER, v -> sendSetBonus(mult));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            if (m < 3) lp.rightMargin = dp(5);
-            bRow.addView(btn, lp);
+            bRow.addView(makeBtn("PayDay x" + mult, act ? Color.parseColor("#052010") : COL_TEXT,
+                    act ? COL_GREEN : COL_CARD, act ? 0 : COL_BORDER, v -> sendSetBonus(mult)),
+                    weightLp(1f, dp(34), 0, m < 3 ? 5 : 0));
         }
-        addMargin(main, bRow, 0, 5, 0, 10);
+        main.addView(bRow, rowLp(0, 10));
 
-        main.addView(makeText("ВЫДАТЬ / ЗАБРАТЬ ДЕНЬГИ И СКИН", 9f, COL_GREEN_TXT, true));
-        LinearLayout mRow = new LinearLayout(mActivity);
-        final EditText pidInp = makeInput("ID игрока");
+        main.addView(makeText("ВЫДАТЬ / ЗАБРАТЬ ДЕНЬГИ И СКИН", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
+        LinearLayout mRow = makeRow();
+        final EditText pidInp = makeInput("ID");
         pidInp.setInputType(InputType.TYPE_CLASS_NUMBER);
-        final EditText valInp = makeInput("Сумма (+/-)");
+        final EditText valInp = makeInput("Сумма (+/-) или скин");
         valInp.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        mRow.addView(pidInp, new LinearLayout.LayoutParams(dp(84), dp(34)));
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, dp(34), 1f); vlp.leftMargin = dp(5);
-        mRow.addView(valInp, vlp);
-        addMargin(mRow, makeChipBtn("Деньги", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v -> {
-            int p = parseIntSafe(pidInp.getText().toString().trim(), -1);
-            int a = parseIntSafe(valInp.getText().toString().trim(), 0);
-            sendSetMoney(p, a);
-        }), 5, 0, 0, 0);
-        addMargin(mRow, makeChipBtn("Скин ID", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> {
-            int p = parseIntSafe(pidInp.getText().toString().trim(), -1);
-            int s = parseIntSafe(valInp.getText().toString().trim(), -1);
-            sendSetSkin(p, s);
-        }), 4, 0, 0, 0);
-        addMargin(main, mRow, 0, 5, 0, 10);
+        mRow.addView(pidInp, fixedLp(66, 34, 0, 5));
+        mRow.addView(valInp, weightLp(1f, dp(34), 0, 5));
+        mRow.addView(makeBtn("Деньги", COL_GREEN_TXT, COL_GREEN_DIM, COL_BORDER_G, v ->
+                sendSetMoney(parseIntSafe(pidInp.getText().toString().trim(), -1),
+                        parseIntSafe(valInp.getText().toString().trim(), 0))), fixedLp(66, 34, 0, 4));
+        mRow.addView(makeBtn("Скин", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v ->
+                sendSetSkin(parseIntSafe(pidInp.getText().toString().trim(), -1),
+                        parseIntSafe(valInp.getText().toString().trim(), -1))), fixedLp(58, 34, 0, 0));
+        main.addView(mRow, rowLp(0, 10));
 
-        main.addView(makeText("ОРГАНИЗАЦИИ СЕРВЕРА", 9f, COL_GREEN_TXT, true));
+        main.addView(makeText("ОРГАНИЗАЦИИ СЕРВЕРА", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
         for (int i = 0; i < FACTION_LIST.length; i += 2) {
-            LinearLayout r = new LinearLayout(mActivity);
+            LinearLayout r = makeRow();
             for (int j = 0; j < 2 && i + j < FACTION_LIST.length; j++) {
-                LinearLayout card = new LinearLayout(mActivity);
-                card.setPadding(dp(9), dp(7), dp(9), dp(7));
+                LinearLayout card = makeRow();
+                card.setPadding(dp(10), dp(8), dp(10), dp(8));
                 card.setBackground(roundRect(COL_CARD, 8, COL_BORDER, 1));
                 card.addView(makeText((i + j + 1) + ". " + FACTION_LIST[i + j], 10f, COL_TEXT, true));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                if (j == 0) lp.rightMargin = dp(5);
-                r.addView(card, lp);
+                r.addView(card, weightLp(1f, -2, 0, j == 0 ? 5 : 0));
             }
-            addMargin(main, r, 0, 4, 0, 0);
+            main.addView(r, rowLp(0, 4));
         }
     }
 
     private void buildApTeleports(LinearLayout main) {
-        LinearLayout coordRow = new LinearLayout(mActivity);
+        LinearLayout coordRow = makeRow();
         final EditText xInp = makeInput("X");
         final EditText yInp = makeInput("Y");
         final EditText zInp = makeInput("Z");
         final EditText vwInp = makeInput("VW");
         final EditText intInp = makeInput("Int");
         vwInp.setText("0"); intInp.setText("0");
-        EditText[] eds = {xInp, yInp, zInp, vwInp, intInp};
-        float[] ws = {1f, 1f, 1f, 0.55f, 0.55f};
-        for (int i = 0; i < eds.length; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), ws[i]);
-            lp.rightMargin = dp(4);
-            coordRow.addView(eds[i], lp);
-        }
-        coordRow.addView(makeChipBtn("ТП", Color.parseColor("#052010"), COL_GREEN, 0, v ->
+        coordRow.addView(xInp, weightLp(1f, dp(34), 0, 4));
+        coordRow.addView(yInp, weightLp(1f, dp(34), 0, 4));
+        coordRow.addView(zInp, weightLp(1f, dp(34), 0, 4));
+        coordRow.addView(vwInp, weightLp(0.55f, dp(34), 0, 4));
+        coordRow.addView(intInp, weightLp(0.55f, dp(34), 0, 5));
+        coordRow.addView(makeBtn("ТП", Color.parseColor("#052010"), COL_GREEN, 0, v ->
                 sendTp(xInp.getText().toString().trim(), yInp.getText().toString().trim(),
                         zInp.getText().toString().trim(),
                         parseIntSafe(vwInp.getText().toString().trim(), 0),
-                        parseIntSafe(intInp.getText().toString().trim(), 0))));
-        main.addView(coordRow);
+                        parseIntSafe(intInp.getText().toString().trim(), 0))), fixedLp(48, 34, 0, 0));
+        main.addView(coordRow, rowLp(0, 10));
 
-        addMargin(main, makeText("ТОЧКИ ГОРОДА (ATRIUM)", 9f, COL_GREEN_TXT, true), 0, 9, 0, 4);
+        main.addView(makeText("ТОЧКИ ГОРОДА (ATRIUM)", 9f, COL_GREEN_TXT, true), rowLp(0, 5));
         for (int i = 0; i < TP_PRESETS.length; i += 2) {
-            LinearLayout row = new LinearLayout(mActivity);
+            LinearLayout row = makeRow();
             for (int j = 0; j < 2 && i + j < TP_PRESETS.length; j++) {
                 final String[] p = TP_PRESETS[i + j];
-                View btn = makeChipBtn(p[0], COL_TEXT, COL_CARD, COL_BORDER,
-                        v -> sendTp(p[1], p[2], p[3], Integer.parseInt(p[4]), Integer.parseInt(p[5])));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                if (j == 0) lp.rightMargin = dp(5);
-                row.addView(btn, lp);
+                row.addView(makeBtn(p[0], COL_TEXT, COL_CARD, COL_BORDER,
+                        v -> sendTp(p[1], p[2], p[3], Integer.parseInt(p[4]), Integer.parseInt(p[5]))),
+                        weightLp(1f, dp(32), 0, j == 0 ? 5 : 0));
             }
-            addMargin(main, row, 0, 4, 0, 0);
+            main.addView(row, rowLp(0, 5));
         }
     }
 
     private void buildApWorld(LinearLayout main) {
         LinearLayout timeCard = new LinearLayout(mActivity);
         timeCard.setOrientation(LinearLayout.VERTICAL);
-        timeCard.setPadding(dp(10), dp(9), dp(10), dp(9));
+        timeCard.setPadding(dp(11), dp(9), dp(11), dp(9));
         timeCard.setBackground(roundRect(COL_CARD, 10, COL_BORDER, 1));
+        LinearLayout tHead = makeRow();
         final TextView tLbl = makeText(String.format(Locale.US, "Время сервера: %02d:%02d", mApHour, mApMinute), 10.5f, COL_TEXT, true);
-        timeCard.addView(tLbl);
+        tHead.addView(tLbl, weightLp(1f, -2, 0, 8));
+        tHead.addView(makeBtn("Авто-время", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendWorldTime(-1)), wrapHLp(dp(28), 0, 0));
+        timeCard.addView(tHead, rowLp(0, 6));
         SeekBar tBar = new SeekBar(mActivity);
         tBar.setMax(23);
         tBar.setProgress(clamp(mApHour, 0, 23));
@@ -1369,43 +1290,37 @@ public class AdminOverlayManager {
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) { sendWorldTime(s.getProgress()); }
         });
-        addMargin(timeCard, tBar, 0, 4, 0, 2);
-        timeCard.addView(makeChipBtn("Авто-время", COL_BLUE_TXT, COL_BLUE_DIM, COL_BLUE, v -> sendWorldTime(-1)));
-        main.addView(timeCard);
+        timeCard.addView(tBar, new LinearLayout.LayoutParams(-1, -2));
+        main.addView(timeCard, rowLp(0, 8));
 
-        LinearLayout wRow = new LinearLayout(mActivity);
+        main.addView(makeText("ПОГОДА", 9f, COL_GREEN_TXT, true), rowLp(0, 4));
+        LinearLayout wRow1 = makeRow();
+        LinearLayout wRow2 = makeRow();
         String[][] wDefs = {{"Ясно", "1"}, {"Солнечно", "0"}, {"Облачно", "7"}, {"Дождь", "8"}, {"Туман", "9"}, {"Авто", "-1"}};
         for (int i = 0; i < wDefs.length; i++) {
             final int w = Integer.parseInt(wDefs[i][1]);
             boolean act = (w == -1 && mApAutoWeather == 1) || (w >= 0 && mApAutoWeather == 0 && mApWeather == w);
-            View b = makeChipBtn(wDefs[i][0], act ? COL_GREEN_TXT : COL_TEXT,
-                    act ? COL_GREEN_DIM : COL_CARD, act ? COL_BORDER_G : COL_BORDER, v -> sendWorldWeather(w));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            if (i < wDefs.length - 1) lp.rightMargin = dp(4);
-            wRow.addView(b, lp);
+            LinearLayout targetRow = (i < 3) ? wRow1 : wRow2;
+            targetRow.addView(makeBtn(wDefs[i][0], act ? COL_GREEN_TXT : COL_TEXT,
+                    act ? COL_GREEN_DIM : COL_CARD, act ? COL_BORDER_G : COL_BORDER, v -> sendWorldWeather(w)),
+                    weightLp(1f, dp(31), 0, (i % 3) < 2 ? 5 : 0));
         }
-        addMargin(main, wRow, 0, 7, 0, 7);
+        main.addView(wRow1, rowLp(0, 5));
+        main.addView(wRow2, rowLp(0, 9));
 
-        LinearLayout ctrlRow = new LinearLayout(mActivity);
-        View lockBtn = makeChipBtn(mApChatLocked != 0 ? "Открыть чат" : "Блок чата",
+        LinearLayout ctrlRow = makeRow();
+        ctrlRow.addView(makeBtn(mApChatLocked != 0 ? "Открыть чат" : "Блок чата",
                 mApChatLocked != 0 ? COL_GREEN_TXT : COL_AMBER_TXT,
                 mApChatLocked != 0 ? COL_GREEN_DIM : COL_AMBER_DIM,
-                mApChatLocked != 0 ? COL_BORDER_G : COL_AMBER, v -> sendAct("chat_lock"));
-        View ccBtn = makeChipBtn("Очистить чат", COL_TEXT, COL_CARD, COL_BORDER, v -> sendAct("clear_chat"));
-        View rstBtn = makeChipBtn("Рестарт (10с)", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openRestartConfirm());
-        View[] ctrls = {lockBtn, ccBtn, rstBtn};
-        for (int i = 0; i < ctrls.length; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            if (i < ctrls.length - 1) lp.rightMargin = dp(5);
-            ctrlRow.addView(ctrls[i], lp);
-        }
-        main.addView(ctrlRow);
+                mApChatLocked != 0 ? COL_BORDER_G : COL_AMBER, v -> sendAct("chat_lock")), weightLp(1f, dp(33), 0, 5));
+        ctrlRow.addView(makeBtn("Очистить чат", COL_TEXT, COL_CARD, COL_BORDER, v -> sendAct("clear_chat")), weightLp(1f, dp(33), 0, 5));
+        ctrlRow.addView(makeBtn("Рестарт (10с)", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> openRestartConfirm()), weightLp(1f, dp(33), 0, 0));
+        main.addView(ctrlRow, rowLp(0, 9));
 
-        LinearLayout aoRow = new LinearLayout(mActivity);
-        aoRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout aoRow = makeRow();
         final EditText aoInp = makeInput("Объявление на весь сервер (/msg)...");
-        aoRow.addView(aoInp, new LinearLayout.LayoutParams(0, dp(34), 1f));
-        addMargin(aoRow, makeChipBtn("Отправить /msg", Color.parseColor("#052010"), COL_GREEN, 0, v -> {
+        aoRow.addView(aoInp, weightLp(1f, dp(34), 0, 6));
+        aoRow.addView(makeBtn("Отправить /msg", Color.parseColor("#052010"), COL_GREEN, 0, v -> {
             String txt = aoInp.getText().toString().trim();
             if (txt.isEmpty()) return;
             try {
@@ -1415,14 +1330,14 @@ public class AdminOverlayManager {
                 sendPayload(o);
                 aoInp.setText("");
             } catch (Throwable ignored) {}
-        }), 6, 0, 0, 0);
-        addMargin(main, aoRow, 0, 8, 0, 0);
+        }), wrapHLp(dp(34), 0, 0));
+        main.addView(aoRow, new LinearLayout.LayoutParams(-1, -2));
     }
 
     // ==================== MODALS ====================
 
     private void openPunishModal(final String kind, final int pid, final String nick) {
-        String title = "Наказание";
+        String title;
         String[] durs;
         int[] vals;
         String[] reasons;
@@ -1449,44 +1364,51 @@ public class AdminOverlayManager {
         final int[] selVal = {vals[0]};
         final String[] selReason = {reasons[0]};
 
-        final LinearLayout box = openModalBox(title + " · [" + pid + "] " + nick, 390);
+        final LinearLayout box = openModalBox(title + " · [" + pid + "] " + nick, 410);
         final EditText rsnInp = makeInput("Причина...");
         rsnInp.setText(selReason[0]);
 
-        final LinearLayout durRow = new LinearLayout(mActivity);
-        final LinearLayout rsnRow = new LinearLayout(mActivity);
+        final LinearLayout durRow = makeRow();
+        final LinearLayout rsnRow = makeRow();
         final Runnable[] refresh = new Runnable[1];
         refresh[0] = () -> {
             durRow.removeAllViews();
             for (int i = 0; i < durs.length; i++) {
                 final int vNum = vals[i];
                 boolean act = (selVal[0] == vNum);
-                addMargin(durRow, makeChipBtn(durs[i], act ? COL_GREEN_TXT : COL_MUTED,
+                durRow.addView(makeBtn(durs[i], act ? COL_GREEN_TXT : COL_MUTED,
                         act ? COL_GREEN_DIM : COL_CARD, act ? COL_BORDER_G : COL_BORDER, v -> {
                             selVal[0] = vNum; refresh[0].run();
-                        }), 0, 0, 4, 0);
+                        }), wrapHLp(dp(29), 0, 5));
             }
             rsnRow.removeAllViews();
             for (final String r : reasons) {
                 boolean act = r.equals(selReason[0]);
-                addMargin(rsnRow, makeChipBtn(r, act ? COL_AMBER_TXT : COL_MUTED,
+                rsnRow.addView(makeBtn(r, act ? COL_AMBER_TXT : COL_MUTED,
                         act ? COL_AMBER_DIM : COL_CARD, act ? COL_AMBER : COL_BORDER, v -> {
                             selReason[0] = r; rsnInp.setText(r); refresh[0].run();
-                        }), 0, 0, 4, 0);
+                        }), wrapHLp(dp(29), 0, 5));
             }
         };
         refresh[0].run();
 
-        box.addView(makeText("СРОК", 8.5f, COL_GREEN_TXT, true));
-        addMargin(box, durRow, 0, 3, 0, 7);
-        box.addView(makeText("ПРИЧИНА", 8.5f, COL_GREEN_TXT, true));
-        addMargin(box, rsnRow, 0, 3, 0, 5);
-        box.addView(rsnInp, new LinearLayout.LayoutParams(-1, dp(34)));
+        box.addView(makeText("СРОК", 8.5f, COL_GREEN_TXT, true), rowLp(0, 3));
+        HorizontalScrollView ds = new HorizontalScrollView(mActivity);
+        ds.setHorizontalScrollBarEnabled(false);
+        ds.addView(durRow);
+        box.addView(ds, rowLp(0, 7));
 
-        LinearLayout acts = new LinearLayout(mActivity);
-        acts.addView(makeChipBtn("Отмена", COL_TEXT, COL_CARD, COL_BORDER, v -> closeModal()),
-                new LinearLayout.LayoutParams(0, -2, 1f));
-        View applyBtn = makeChipBtn("Применить", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> {
+        box.addView(makeText("ПРИЧИНА", 8.5f, COL_GREEN_TXT, true), rowLp(0, 3));
+        HorizontalScrollView rs = new HorizontalScrollView(mActivity);
+        rs.setHorizontalScrollBarEnabled(false);
+        rs.addView(rsnRow);
+        box.addView(rs, rowLp(0, 6));
+
+        box.addView(rsnInp, rowHeightLp(dp(34), 0, 10));
+
+        LinearLayout acts = makeRow();
+        acts.addView(makeBtn("Отмена", COL_TEXT, COL_CARD, COL_BORDER, v -> closeModal()), weightLp(1f, dp(33), 0, 4));
+        acts.addView(makeBtn("Применить", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> {
             try {
                 JSONObject o = new JSONObject();
                 o.put("act", "punish");
@@ -1497,27 +1419,17 @@ public class AdminOverlayManager {
                 sendPayload(o);
             } catch (Throwable ignored) {}
             closeModal();
-        });
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, -2, 1f);
-        alp.leftMargin = dp(6);
-        acts.addView(applyBtn, alp);
-        addMargin(box, acts, 0, 9, 0, 0);
+        }), weightLp(1f, dp(33), 4, 0));
+        box.addView(acts, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void openRestartConfirm() {
-        LinearLayout box = openModalBox("ПЕРЕЗАПУСК СЕРВЕРА", 330);
-        box.addView(makeText("Запустить плановый перезапуск (GMX) с отсчётом 10 секунд для всех игроков?", 10.5f, COL_MUTED, false));
-        LinearLayout acts = new LinearLayout(mActivity);
-        acts.addView(makeChipBtn("Отмена", COL_TEXT, COL_CARD, COL_BORDER, v -> closeModal()),
-                new LinearLayout.LayoutParams(0, -2, 1f));
-        View go = makeChipBtn("Запустить", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> {
-            closeModal();
-            sendAct("restart");
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-        lp.leftMargin = dp(6);
-        acts.addView(go, lp);
-        addMargin(box, acts, 0, 10, 0, 0);
+        LinearLayout box = openModalBox("ПЕРЕЗАПУСК СЕРВЕРА", 340);
+        box.addView(makeText("Запустить плановый перезапуск (GMX) с отсчётом 10 секунд для всех игроков?", 10.5f, COL_MUTED, false), rowLp(0, 10));
+        LinearLayout acts = makeRow();
+        acts.addView(makeBtn("Отмена", COL_TEXT, COL_CARD, COL_BORDER, v -> closeModal()), weightLp(1f, dp(33), 0, 4));
+        acts.addView(makeBtn("Запустить", COL_RED_TXT, COL_RED_DIM, COL_RED, v -> { closeModal(); sendAct("restart"); }), weightLp(1f, dp(33), 4, 0));
+        box.addView(acts, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private LinearLayout openModalBox(String title, int widthDp) {
@@ -1528,11 +1440,13 @@ public class AdminOverlayManager {
         box.setBackground(roundRect(COL_GLASS_SOLID, 13, COL_BORDER_G, 1));
         box.setClickable(true);
 
-        LinearLayout hdr = new LinearLayout(mActivity);
-        hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.addView(makeText(title, 11f, COL_TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        hdr.addView(makeIconBtn(R.drawable.gc_adm_ic_close, COL_MUTED, 22, v -> closeModal()));
-        addMargin(box, hdr, 0, 0, 0, 7);
+        LinearLayout hdr = makeRow();
+        TextView tTv = makeText(title, 11f, COL_TEXT, true);
+        tTv.setSingleLine(true);
+        tTv.setEllipsize(TextUtils.TruncateAt.END);
+        hdr.addView(tTv, weightLp(1f, -2, 0, 6));
+        hdr.addView(makeIconBtn(R.drawable.gc_adm_ic_close, COL_MUTED, 13, v -> closeModal()), fixedLp(26, 26, 0, 0));
+        box.addView(hdr, rowLp(0, 8));
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(widthDp), -2, Gravity.CENTER);
         mModalLayer.addView(box, lp);
@@ -1548,186 +1462,102 @@ public class AdminOverlayManager {
     // ==================== PACKET 251 HELPERS ====================
 
     private void sendAct(String act) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", act);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", act); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendSimpleOpen(String view, int target) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "open");
-            o.put("view", view);
-            o.put("target", target);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "open"); o.put("view", view); o.put("target", target); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendSpecStep(int dir) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "spec_step");
-            o.put("dir", dir);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "spec_step"); o.put("dir", dir); sendPayload(o); } catch (Throwable ignored) {}
     }
 
-    private void sendPidAct(String act) {
-        sendTargetAct(act, curSpecPid());
-    }
+    private void sendPidAct(String act) { sendTargetAct(act, curSpecPid()); }
 
     private void sendTargetAct(String act, int pid) {
         if (pid < 0) return;
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", act);
-            o.put("pid", pid);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", act); o.put("pid", pid); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendRepRefresh(int filter) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "rep_refresh");
-            o.put("filter", filter);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "rep_refresh"); o.put("filter", filter); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendRepIdAct(String act, int rid) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", act);
-            o.put("id", rid);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", act); o.put("id", rid); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendRepReply(int rid, String txt) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "rep_reply");
-            o.put("id", rid);
-            o.put("text", txt);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "rep_reply"); o.put("id", rid); o.put("text", txt); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendOfflineUnpunish(String kind, String nick) {
-        if (nick.isEmpty()) {
-            showToast("Введите никнейм.", true);
-            return;
-        }
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "offline_unpunish");
-            o.put("kind", kind);
-            o.put("nick", nick);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        if (nick.isEmpty()) { showToast("Введите никнейм.", true); return; }
+        try { JSONObject o = new JSONObject(); o.put("act", "offline_unpunish"); o.put("kind", kind); o.put("nick", nick); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendVehSpawn(int model) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "veh_spawn");
-            o.put("model", model);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "veh_spawn"); o.put("model", model); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendVehOp(String op) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "veh_op");
-            o.put("op", op);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "veh_op"); o.put("op", op); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendSetBonus(int mult) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "set_bonus");
-            o.put("mult", mult);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "set_bonus"); o.put("mult", mult); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendSetMoney(int pid, int amount) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "set_money");
-            o.put("pid", pid);
-            o.put("amount", amount);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "set_money"); o.put("pid", pid); o.put("amount", amount); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendSetSkin(int pid, int skin) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "set_skin");
-            o.put("pid", pid);
-            o.put("skin", skin);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "set_skin"); o.put("pid", pid); o.put("skin", skin); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendTp(String x, String y, String z, int vw, int intr) {
-        if (x.isEmpty() || y.isEmpty() || z.isEmpty()) {
-            showToast("Заполните X / Y / Z.", true);
-            return;
-        }
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "tp_pos");
-            o.put("x", x);
-            o.put("y", y);
-            o.put("z", z);
-            o.put("vw", vw);
-            o.put("int", intr);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        if (x.isEmpty() || y.isEmpty() || z.isEmpty()) { showToast("Заполните X / Y / Z.", true); return; }
+        try { JSONObject o = new JSONObject(); o.put("act", "tp_pos"); o.put("x", x); o.put("y", y); o.put("z", z); o.put("vw", vw); o.put("int", intr); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendWorldTime(int hour) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "world_time");
-            o.put("hour", hour);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "world_time"); o.put("hour", hour); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendWorldWeather(int w) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("act", "world_weather");
-            o.put("weather", w);
-            sendPayload(o);
-        } catch (Throwable ignored) {}
+        try { JSONObject o = new JSONObject(); o.put("act", "world_weather"); o.put("weather", w); sendPayload(o); } catch (Throwable ignored) {}
     }
 
     private void sendPayload(JSONObject obj) {
-        if (mCallbacks != null && obj != null) {
-            mCallbacks.onAdminAction(obj);
-        }
+        if (mCallbacks != null && obj != null) mCallbacks.onAdminAction(obj);
     }
 
     private void showToast(String msg, boolean isErr) {
         if (TextUtils.isEmpty(msg)) return;
         mToastView.setText(msg);
-        mToastView.setBackground(roundRect(Color.parseColor("#F0091013"), 99, isErr ? COL_RED : COL_GREEN, 1));
+        mToastView.setBackground(roundRect(Color.parseColor("#F2091013"), 99, isErr ? COL_RED : COL_GREEN, 1));
         mToastView.setVisibility(View.VISIBLE);
         mHandler.removeCallbacks(mHideToastTask);
         mHandler.postDelayed(mHideToastTask, 2600);
     }
 
-    // ==================== UI PRIMITIVES ====================
+    // ==================== STRICT LAYOUT HELPERS (zero shifting!) ====================
+
+    private LinearLayout makeRow() {
+        LinearLayout ll = new LinearLayout(mActivity);
+        ll.setOrientation(LinearLayout.HORIZONTAL);
+        ll.setGravity(Gravity.CENTER_VERTICAL);
+        return ll;
+    }
+
+    private View makeHeaderCloseBtn() {
+        View c = makeIconBtn(R.drawable.gc_adm_ic_close, COL_RED_TXT, 13, v -> onCloseClicked());
+        c.setBackground(roundRect(COL_RED_DIM, 8, COL_RED, 1));
+        c.setLayoutParams(fixedLp(28, 28, 0, 0));
+        return c;
+    }
 
     private void addHeaderBrand(LinearLayout parent, String title) {
         if (mCrestBitmap != null) {
@@ -1742,65 +1572,60 @@ public class AdminOverlayManager {
                 });
                 crest.setClipToOutline(true);
             }
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(26), dp(26));
-            clp.rightMargin = dp(8);
-            parent.addView(crest, clp);
+            parent.addView(crest, fixedLp(26, 26, 0, 8));
         }
-        parent.addView(makeText(title, 13f, COL_TEXT, true));
-    }
-
-    private TextView makeSwTab(String label, View.OnClickListener l) {
-        TextView tv = makeText(label, 10f, COL_MUTED, true);
-        tv.setPadding(dp(9), dp(4), dp(9), dp(4));
-        tv.setGravity(Gravity.CENTER);
-        tv.setClickable(true);
-        tv.setOnClickListener(l);
-        return tv;
+        TextView t = makeText(title, 13f, COL_TEXT, true);
+        t.setSingleLine(true);
+        parent.addView(t, wrapLp(0, 0));
     }
 
     private View makeDockBtn(int iconRes, String label, int txtColor, int bg, int stroke, View.OnClickListener l) {
-        LinearLayout b = new LinearLayout(mActivity);
-        b.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout b = makeRow();
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(7), dp(5), dp(8), dp(5));
+        b.setPadding(dp(8), 0, dp(9), 0);
         b.setBackground(roundRect(bg, 8, stroke, stroke == 0 ? 0 : 1));
         b.setClickable(true);
         b.setOnClickListener(l);
-        b.addView(makeIcon(iconRes, txtColor, 13));
-        addMargin(b, makeText(label, 9.5f, txtColor, true), 4, 0, 0, 0);
+        b.addView(makeIcon(iconRes, txtColor, 13), fixedLp(13, 13, 0, 4));
+        TextView tv = makeText(label, 9.5f, txtColor, true);
+        tv.setSingleLine(true);
+        b.addView(tv, wrapLp(0, 0));
         return b;
     }
 
-    private TextView makeChipBtn(String label, int txtColor, int bg, int stroke, View.OnClickListener l) {
+    private TextView makeBtn(String label, int txtColor, int bg, int stroke, View.OnClickListener l) {
         TextView tv = makeText(label, 9.5f, txtColor, true);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(8), dp(5), dp(8), dp(5));
+        tv.setPadding(dp(8), 0, dp(8), 0);
         tv.setBackground(roundRect(bg, 8, stroke, stroke == 0 ? 0 : 1));
         tv.setClickable(true);
         tv.setOnClickListener(l);
         return tv;
     }
 
-    private View makeIconBtn(int iconRes, int tint, int sizeDp, View.OnClickListener l) {
+    private FrameLayout makeIconBtn(int iconRes, int tint, int iconDp, View.OnClickListener l) {
         FrameLayout f = new FrameLayout(mActivity);
-        f.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         f.setClickable(true);
         f.setOnClickListener(l);
-        f.addView(makeIcon(iconRes, tint, Math.max(12, sizeDp - 12)),
-                new FrameLayout.LayoutParams(dp(Math.max(12, sizeDp - 12)), dp(Math.max(12, sizeDp - 12)), Gravity.CENTER));
+        ImageView iv = makeIcon(iconRes, tint, iconDp);
+        f.addView(iv, new FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER));
         return f;
     }
 
     private ImageView makeIcon(int resId, int tint, int sizeDp) {
         ImageView iv = new ImageView(mActivity);
         iv.setImageResource(resId);
-        iv.setColorFilter(tint);
-        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        iv.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         return iv;
     }
 
     private TextView makePill(String label, int txtColor, int bg, int stroke) {
-        TextView tv = makeText(label, 9f, txtColor, true);
+        TextView tv = makeText(label, 8.8f, txtColor, true);
+        tv.setSingleLine(true);
+        tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(7), dp(2), dp(7), dp(2));
         tv.setBackground(roundRect(bg, 99, stroke, 1));
         return tv;
@@ -1809,7 +1634,7 @@ public class AdminOverlayManager {
     private View makeStatBox(String label, String val) {
         LinearLayout b = new LinearLayout(mActivity);
         b.setOrientation(LinearLayout.VERTICAL);
-        b.setPadding(dp(9), dp(7), dp(9), dp(7));
+        b.setPadding(dp(10), dp(7), dp(10), dp(7));
         b.setBackground(roundRect(COL_CARD, 9, COL_BORDER, 1));
         b.addView(makeText(label.toUpperCase(Locale.ROOT), 8.2f, COL_MUTED, true));
         b.addView(makeText(val, 14f, COL_TEXT, true));
@@ -1819,9 +1644,6 @@ public class AdminOverlayManager {
     private View makeSep() {
         View s = new View(mActivity);
         s.setBackgroundColor(Color.parseColor("#24FFFFFF"));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(1), dp(18));
-        lp.setMargins(dp(2), 0, dp(2), 0);
-        s.setLayoutParams(lp);
         return s;
     }
 
@@ -1829,7 +1651,7 @@ public class AdminOverlayManager {
         ProgressBar pb = new ProgressBar(mActivity, null, android.R.attr.progressBarStyleHorizontal);
         pb.setMax(100);
         pb.setProgress(0);
-        pb.getProgressDrawable().setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN);
+        pb.getProgressDrawable().setColorFilter(color, PorterDuff.Mode.SRC_IN);
         return pb;
     }
 
@@ -1838,40 +1660,26 @@ public class AdminOverlayManager {
         et.setHint(hint);
         et.setHintTextColor(COL_MUTED);
         et.setTextColor(COL_TEXT);
-        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.2f);
         et.setSingleLine(true);
         et.setTypeface(mFontMed);
-        et.setPadding(dp(9), dp(5), dp(9), dp(5));
-        et.setBackground(roundRect(Color.parseColor("#D1050A0C"), 8, COL_BORDER, 1));
+        et.setGravity(Gravity.CENTER_VERTICAL);
+        et.setPadding(dp(9), 0, dp(9), 0);
+        et.setBackground(roundRect(Color.parseColor("#D4050A0C"), 8, COL_BORDER, 1));
         return et;
     }
 
     private void addKv(LinearLayout host, String k, String v) {
-        LinearLayout r = new LinearLayout(mActivity);
+        LinearLayout r = makeRow();
         r.setPadding(0, dp(3), 0, dp(3));
-        r.addView(makeText(k, 9.5f, COL_MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView val = makeText(v, 9.5f, COL_TEXT, true);
+        r.addView(makeText(k, 9.2f, COL_MUTED, false), weightLp(1f, -2, 0, 6));
+        TextView val = makeText(v, 9.2f, COL_TEXT, true);
         val.setGravity(Gravity.END);
-        r.addView(val);
-        host.addView(r);
+        r.addView(val, wrapLp(0, 0));
+        host.addView(r, new LinearLayout.LayoutParams(-1, -2));
         View line = new View(mActivity);
-        line.setBackgroundColor(Color.parseColor("#0FFFFFFF"));
+        line.setBackgroundColor(Color.parseColor("#10FFFFFF"));
         host.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
-    }
-
-    private void addDockItem(LinearLayout dock, View v) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.rightMargin = dp(4);
-        dock.addView(v, lp);
-    }
-
-    private View addMargin(ViewGroup parent, View v, int l, int t, int r, int b) {
-        ViewGroup.MarginLayoutParams lp = v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams
-                ? (ViewGroup.MarginLayoutParams) v.getLayoutParams()
-                : new LinearLayout.LayoutParams(-2, -2);
-        lp.setMargins(dp(l), dp(t), dp(r), dp(b));
-        parent.addView(v, lp);
-        return v;
     }
 
     private TextView makeText(String s, float sp, int color, boolean bold) {
@@ -1880,7 +1688,57 @@ public class AdminOverlayManager {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         tv.setTextColor(color);
         tv.setTypeface(bold ? mFontBold : mFontMed);
+        tv.setIncludeFontPadding(false);
         return tv;
+    }
+
+    private LinearLayout.LayoutParams fixedLp(int wDp, int hDp, int leftDp, int rightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(wDp), hDp < 0 ? hDp : dp(hDp));
+        lp.leftMargin = dp(leftDp);
+        lp.rightMargin = dp(rightDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams weightLp(float weight, int hPx, int leftDp, int rightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, hPx, weight);
+        lp.leftMargin = dp(leftDp);
+        lp.rightMargin = dp(rightDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams wrapLp(int leftDp, int rightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(leftDp);
+        lp.rightMargin = dp(rightDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams wrapHLp(int hPx, int leftDp, int rightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, hPx);
+        lp.leftMargin = dp(leftDp);
+        lp.rightMargin = dp(rightDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams rowLp(int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams rowHeightLp(int hPx, int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, hPx);
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams sepLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(1), dp(18));
+        lp.leftMargin = dp(2);
+        lp.rightMargin = dp(6);
+        return lp;
     }
 
     private GradientDrawable roundRect(int fill, int radiusDp, int stroke, int strokeDp) {
@@ -1891,17 +1749,9 @@ public class AdminOverlayManager {
         return gd;
     }
 
-    private int curSpecPid() {
-        return mSpecTarget.optInt("id", -1);
-    }
-
-    private String curSpecNick() {
-        return mSpecTarget.optString("nick", "");
-    }
-
-    private boolean containsRepId(int id) {
-        return findRepById(id) != null;
-    }
+    private int curSpecPid() { return mSpecTarget.optInt("id", -1); }
+    private String curSpecNick() { return mSpecTarget.optString("nick", ""); }
+    private boolean containsRepId(int id) { return findRepById(id) != null; }
 
     private JSONObject findRepById(int id) {
         for (int i = 0; i < mRepItems.length(); i++) {
@@ -1911,21 +1761,9 @@ public class AdminOverlayManager {
         return null;
     }
 
-    private int dp(int v) {
-        return Math.round(v * mDensity);
-    }
-
-    private static int clamp(int v, int min, int max) {
-        return Math.max(min, Math.min(max, v));
-    }
-
-    private static int parseIntSafe(String s, int def) {
-        try {
-            return Integer.parseInt(s);
-        } catch (Throwable ignored) {
-            return def;
-        }
-    }
+    private int dp(int v) { return Math.round(v * mDensity); }
+    private static int clamp(int v, int min, int max) { return Math.max(min, Math.min(max, v)); }
+    private static int parseIntSafe(String s, int def) { try { return Integer.parseInt(s); } catch (Throwable ignored) { return def; } }
 
     private static String formatRub(long v) {
         DecimalFormatSymbols syms = new DecimalFormatSymbols(Locale.US);
@@ -1937,9 +1775,7 @@ public class AdminOverlayManager {
         try {
             Typeface tf = ResourcesCompat.getFont(a, resId);
             return tf != null ? tf : fallback;
-        } catch (Throwable ignored) {
-            return fallback;
-        }
+        } catch (Throwable ignored) { return fallback; }
     }
 
     private static Bitmap loadCrestBitmap(Activity a) {
